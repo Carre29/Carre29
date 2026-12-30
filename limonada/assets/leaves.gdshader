@@ -14,8 +14,8 @@ void fragment() {
 	ALPHA = c.a * (1.0 + max(0.0, textureQueryLod(tex, UV).x) * 0.25);
 	ALPHA_SCISSOR_THRESHOLD = 0.42;
 	ALBEDO = c.rgb;
-	ROUGHNESS = 0.62;
-	SPECULAR = 0.3;
+	ROUGHNESS = 0.9;
+	SPECULAR = 0.1;
 	BACKLIGHT = c.rgb * 0.5;
 	if (!FRONT_FACING) NORMAL = -NORMAL;
 }

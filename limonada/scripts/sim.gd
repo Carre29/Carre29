@@ -6,7 +6,7 @@ extends RefCounted
 
 signal event(kind: String, data: Dictionary)
 
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
 
 # --- Equilibrio ---
 const GROW_TIME := 35.0
@@ -50,7 +50,12 @@ const SHOP := {
 	"fence": {"tab": "Jardín", "name": "Valla", "desc": "Adiós, ladrones", "cost": [5500]},
 	"key": {"tab": "Jardín", "name": "Llave oxidada", "desc": "¿Qué abrirá?", "cost": [20000]},
 }
-# Meta provisional: independizarse. Todavía no se puede comprar.
+# Etapas para independizarse. El piso todavía no se puede comprar.
+const FAMILY_AFTER := 15  # limonadas servidas
+const FAMILY := [
+	{"name": "Devolver los 15 € a tus padres", "cost": 1500, "line": "Mamá: «¡Anda! Pues va en serio.»"},
+	{"name": "Pagar tu parte de los gastos", "cost": 6000, "line": "Papá: «Vaya. Igual no eres tan inútil.»"},
+]
 const DREAM := 6000000
 
 var rng := RandomNumberGenerator.new()
@@ -64,6 +69,7 @@ var glasses := 0
 var spray := 0
 var saplings := 0
 var rep := 1.0
+var family := 0
 var up := {"plot": 0, "can": 0, "sign": 0, "juicer": 0, "fence": 0, "sprinkler": 0, "key": 0}
 var stats := {"harvested": 0, "squeezed": 0, "served": 0, "lost": 0, "earned": 0, "watered": 0, "planted": 0, "stolen": 0}
 var plots: Array[Dictionary] = []
@@ -96,9 +102,19 @@ func tick(dt: float) -> void:
 	time += dt
 	for i in plots.size():
 		_tick_plot(i, dt)
+	if _stranded():
+		saplings += 1
+		event.emit("rescue", {})
 	_tick_juicer(dt)
 	_tick_customers(dt)
 	_tick_thief(dt)
+
+
+# Sin árboles y sin dinero para uno no habría forma de seguir.
+func _stranded() -> bool:
+	if saplings > 0 or money + lemons / 5 * 100 + glasses * price >= SHOP.sapling.cost[0]:
+		return false
+	return not plots.any(func(p: Dictionary) -> bool: return p.planted)
 
 
 func _tick_plot(i: int, dt: float) -> void:
@@ -309,6 +325,19 @@ func act(action: String, arg: Variant = null) -> String:
 			return _shoo()
 		"buy":
 			return _buy(str(arg))
+		"checkout":
+			return _checkout(arg)
+		"family":
+			if family >= FAMILY.size():
+				return "Ya no les debes nada"
+			var step: Dictionary = FAMILY[family]
+			if not family_open():
+				return "Primero haz que el negocio funcione"
+			if money < step.cost:
+				return "Te faltan %s" % euros(step.cost - money)
+			money -= step.cost
+			family += 1
+			event.emit("family", {"line": step.line})
 		"sell_lemons":
 			if lemons < 5:
 				return "Necesitas 5 limones"
@@ -422,6 +451,43 @@ func cost(item: String) -> int:
 	return info.cost[level] if level < info.cost.size() else -1
 
 
+func family_open() -> bool:
+	return family < FAMILY.size() and stats.served >= FAMILY_AFTER
+
+
+## Total de un carrito {artículo: cantidad}, o -1 si pide algo imposible.
+## Las mejoras suben de precio en cada nivel, por eso se suman una a una.
+func cart_total(cart: Dictionary) -> int:
+	var total := 0
+	for item: Variant in cart:
+		if not SHOP.has(item) or not cart[item] is int or cart[item] < 1 or cart[item] > 99:
+			return -1
+		var info: Dictionary = SHOP[item]
+		if info.has("stock"):
+			total += info.cost[0] * cart[item]
+			continue
+		if up[item] + cart[item] > info.cost.size():
+			return -1
+		for k in cart[item]:
+			total += info.cost[up[item] + k]
+	return total
+
+
+# Todo o nada: si no llega el dinero, no se compra ninguna parte.
+func _checkout(cart: Variant) -> String:
+	if not cart is Dictionary or cart.is_empty():
+		return "El carrito está vacío"
+	var total := cart_total(cart)
+	if total < 0:
+		return "Hay algo en el carrito que no se puede comprar"
+	if money < total:
+		return "Te faltan %s" % euros(total - money)
+	for item: String in cart:
+		for k in cart[item]:
+			_buy(item)
+	return ""
+
+
 func _buy(item: String) -> String:
 	if not SHOP.has(item):
 		return "Ese producto no existe"
@@ -456,8 +522,10 @@ func goal() -> String:
 	if stats.served == 0: return "Sirve a tu primer cliente en la mesa"
 	if up.plot == 0: return "Amplía el huerto desde el portátil"
 	if stats.served < 15: return "Sirve 15 limonadas (%d/15)" % stats.served
+	if family == 0: return "Devuelve los 15 € a tus padres (portátil, Mi negocio)"
 	if up.juicer == 0: return "Ahorra para la exprimidora eléctrica"
 	if up.fence == 0: return "Compra la valla para que no te roben"
+	if family == 1: return "Paga tu parte de los gastos de casa (Mi negocio)"
 	if up.key == 0: return "Descubre qué hay bajo la trampilla: compra la llave"
 	if not hatch_open: return "Abre la trampilla del jardín"
 	return "Fin del prototipo. ¡Puedes seguir jugando!"
@@ -470,7 +538,7 @@ static func euros(cents: int) -> String:
 # --------------------------------------------------------------- Guardado ---
 
 const SAVED: Array[String] = ["started", "time", "money", "price", "lemons", "cups", "glasses", "spray",
-	"saplings", "rep", "up", "stats", "plots", "hatch_open"]
+	"saplings", "rep", "family", "up", "stats", "plots", "hatch_open"]
 
 
 func to_dict() -> Dictionary:

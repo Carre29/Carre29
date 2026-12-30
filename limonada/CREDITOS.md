@@ -1,6 +1,5 @@
-# Recursos de terceros
-Todo permite uso comercial y no obliga a citar (CC0 1.0).
+# Recursos
+Personas, casas, muebles, plantas, texturas, iconos, sonidos y sombreadores están hechos para este juego
+con los scripts de `tools/` (Python + Blender). No se usa ningún modelo ni textura de terceros.
 
-- **Personas** (`assets/people`): cuerpos, ropa, pelo y pieles de MakeHuman y su comunidad (Data Collection AB, Joel Palmius, Jonas Hauquier, Margaret Toigo). Se han quitado los logotipos y cambiado colores. Las animaciones son propias.
-- **Muebles** (`assets/room`) y texturas de roble, madera oscura, ladrillo, yeso, listones, parqué y moqueta (`assets/tex`): Poly Haven.
-- **Todo lo demás** (casas, coches, mesa, plantas, césped, asfalto, tejas, sonidos, sombreadores): hecho para este juego con los scripts de `tools/`.
+Motor: Godot 4.6 (licencia MIT, uso comercial permitido; hay que incluir su aviso de licencia al publicar).

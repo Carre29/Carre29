@@ -60,7 +60,7 @@ func _soil_mat(wet: int) -> StandardMaterial3D:
 	if not _soil.has(wet):
 		var m := StandardMaterial3D.new()
 		Props.texture_set(m, "soil")
-		m.albedo_color = [Color(1.45, 1.35, 1.2), Color(1.0, 0.95, 0.9), Color(0.62, 0.56, 0.52)][wet]
+		m.albedo_color = [Color(1.5, 1.35, 1.15), Color(1.05, 0.98, 0.92), Color(0.68, 0.60, 0.56)][wet]
 		_soil[wet] = m
 	return _soil[wet]
 
@@ -80,7 +80,7 @@ func _make_plot(i: int) -> void:
 	for d: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
 		var along_x := absf(d.z) > 0.5
 		edges[d] = Props.box(bed, Vector3(c + 0.06 if along_x else 0.05, 0.2, 0.05 if along_x else c + 0.06), d * c / 2 + Vector3(0, 0.08, 0), Props.mat("T_dark"))
-	var lawn := Scenery.grass_patch(self, Sim.PLOTS[i], Vector2(c - 0.25, c - 0.25), 380, func(_p: Vector3) -> bool: return true)
+	var lawn := Scenery.grass_patch(self, Sim.PLOTS[i], Vector2(c - 0.25, c - 0.25), 110, func(_p: Vector3) -> bool: return true)
 	var tree := Props.make("props/limonero", root, Vector3(0, 0.05, 0), i * 2.1)
 	var young := Props.make("props/plantel", root, Vector3(0, 0.05, 0), i * 1.3)
 	var fruit: Array[Node3D] = []
@@ -142,7 +142,7 @@ func _make_stand() -> void:
 	s.position = Sim.STAND
 	add_child(s)
 	Props.make("props/mesa", s)
-	Props.make("room/chair_dining", s, Vector3(-0.75, 0, -0.95), 0.35)
+	Props.make("props/silla", s, Vector3(-0.75, 0, -0.95), 0.35)
 	Props.wall(self, Vector3(2.65, 2, 0.8), Sim.STAND + Vector3(0, 1, 0))
 	# Todo esto aparece al empezar el negocio.
 	_business = Node3D.new()

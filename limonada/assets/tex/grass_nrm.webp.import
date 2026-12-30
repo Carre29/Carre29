@@ -2,7 +2,7 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://k4hjgbsvktka"
+uid="uid://beo5hft0st4ok"
 path.s3tc="res://.godot/imported/grass_nrm.webp-71c81da7b22631f81ceef6c2ce1b8353.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
@@ -32,10 +32,10 @@ process/channel_remap/red=0
 process/channel_remap/green=1
 process/channel_remap/blue=2
 process/channel_remap/alpha=3
-process/fix_alpha_border=true
+process/fix_alpha_border=false
 process/premult_alpha=false
 process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=0
+detect_3d/compress_to=1

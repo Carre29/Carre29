@@ -31,7 +31,13 @@ var _laptop: Control
 var _laptop_money: Label
 var _price: Label
 var _rows := {}
-var _pages := {}
+var _cart := {}
+var _shop_page: HBoxContainer
+var _home_page: MarginContainer
+var _cart_list: VBoxContainer
+var _cart_total: Label
+var _pay: Button
+var _family: Array[Button] = []
 var _tabs := {}
 var _sell: Button
 var _dream: ProgressBar
@@ -206,59 +212,130 @@ func toast(text: String, color := PAPER) -> void:
 # ---------------------------------------------------------------- Portátil ---
 
 const HOME := "Mi negocio"
-const SHOP_BLUE := Color("1f5fbf")
+const ALL := "Todo"
+const SHOP_GREEN := Color("3f8a5b")
 
 
-# Una web sencilla: barra del navegador, secciones y pocas tarjetas en cada una.
+# Una web sencilla: secciones arriba, productos a la izquierda y carrito a la derecha.
 func _build_laptop() -> void:
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_laptop.add_child(center)
 	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", _style(Color("17191d"), 14, 10, 10))
+	frame.add_theme_stylebox_override("panel", _style(Color("17191d"), 12, 8, 8))
 	center.add_child(frame)
 	var page := PanelContainer.new()
-	page.custom_minimum_size = Vector2(980, 590)
-	page.add_theme_stylebox_override("panel", _style(Color.WHITE, 8, 0, 0))
+	page.custom_minimum_size = Vector2(1120, 610)
+	page.add_theme_stylebox_override("panel", _style(Color.WHITE, 6, 0, 0))
 	frame.add_child(page)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 0)
 	page.add_child(v)
 
-	var browser := _strip(v, Color("e3e6ea"), 14, 8)
-	var url := PanelContainer.new()
-	url.add_theme_stylebox_override("panel", _style(Color.WHITE, 14, 16, 4))
-	url.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	browser.add_child(url)
-	_label(url, "www.donregadera.com", 16).add_theme_color_override("font_color", Color("5d6672"))
-	var close := _button(browser, "  X  ", func() -> void: closed.emit())
-	_paint(close, Color("d9534f"), Color.WHITE)
-
-	var head := _strip(v, SHOP_BLUE, 24, 12)
-	var logo := _label(head, "Don Regadera", 30)
+	var head := _strip(v, SHOP_GREEN, 22, 10)
+	var logo := _label(head, "Don Regadera", 28)
 	logo.add_theme_color_override("font_color", Color.WHITE)
 	logo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_laptop_money = _label(head, "", 28)
+	_laptop_money = _label(head, "", 26)
 	_laptop_money.add_theme_color_override("font_color", Color.WHITE)
-
-	var nav := _strip(v, Color("f1f3f5"), 18, 8)
+	_paint(_button(head, "X", func() -> void: closed.emit()), Color("d9534f"), Color.WHITE)
+	var nav := _strip(v, SHOP_GREEN.darkened(0.25), 16, 7)
 	nav.add_theme_constant_override("separation", 6)
-	var body := MarginContainer.new()
+
+	_shop_page = HBoxContainer.new()
+	_shop_page.add_theme_constant_override("separation", 0)
+	_shop_page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(_shop_page)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_shop_page.add_child(scroll)
+	var pad := MarginContainer.new()
 	for side in ["left", "right", "top", "bottom"]:
-		body.add_theme_constant_override("margin_" + side, 26)
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	v.add_child(body)
+		pad.add_theme_constant_override("margin_" + side, 16)
+	scroll.add_child(pad)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	pad.add_child(grid)
+	_add_tab(nav, ALL)
 	for item: String in Sim.SHOP:
-		var tab: String = Sim.SHOP[item].tab
-		if not _pages.has(tab):
-			_add_page(nav, body, tab)
-			var cards := HBoxContainer.new()
-			cards.add_theme_constant_override("separation", 22)
-			_pages[tab].add_child(cards)
-		_card(_pages[tab].get_child(0), item)
-	_add_page(nav, body, HOME)
-	_build_home(_pages[HOME])
-	show_tab(_pages.keys()[0])
+		if not _tabs.has(Sim.SHOP[item].tab):
+			_add_tab(nav, Sim.SHOP[item].tab)
+		_card(grid, item)
+	_add_tab(nav, HOME)
+	_build_cart(_shop_page)
+
+	_home_page = MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		_home_page.add_theme_constant_override("margin_" + side, 34)
+	_home_page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(_home_page)
+	var home := VBoxContainer.new()
+	_home_page.add_child(home)
+	_build_home(home)
+	show_tab(ALL)
+
+
+func _build_cart(parent: Node) -> void:
+	var side := PanelContainer.new()
+	side.add_theme_stylebox_override("panel", _style(Color("e9ebe6"), 0, 18, 14))
+	side.custom_minimum_size.x = 300
+	parent.add_child(side)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	side.add_child(v)
+	_label(v, "Carrito", 22)
+	var box := PanelContainer.new()
+	box.add_theme_stylebox_override("panel", _style(Color.WHITE, 8, 10, 10))
+	box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(box)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	_cart_list = VBoxContainer.new()
+	_cart_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_cart_list)
+	_cart_total = _label(v, "", 24)
+	_cart_total.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pay = _button(v, "Comprar", _checkout)
+	_pay.add_theme_font_size_override("font_size", 24)
+
+
+func _add_to_cart(item: String, n: int) -> void:
+	var count: int = _cart.get(item, 0) + n
+	var trial := _cart.duplicate()
+	if count > 0:
+		trial[item] = count
+	else:
+		trial.erase(item)
+	if sim.cart_total(trial) >= 0:
+		_cart = trial
+	_draw_cart()
+
+
+func _checkout() -> void:
+	if sim.cart_total(_cart) > sim.money or _cart.is_empty():
+		return
+	request.emit("checkout", _cart.duplicate())
+	_cart.clear()
+	_draw_cart()
+
+
+func _draw_cart() -> void:
+	for c in _cart_list.get_children():
+		_cart_list.remove_child(c)
+		c.queue_free()
+	for item: String in _cart:
+		var h := HBoxContainer.new()
+		_cart_list.add_child(h)
+		var l := _label(h, "%d × %s" % [_cart[item], Sim.SHOP[item].name], 17)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		var b := _button(h, "−", _add_to_cart.bind(item, -1))
+		b.add_theme_font_size_override("font_size", 16)
+		_paint(b, Color("e3e6e0"), INK)
 
 
 func _strip(parent: Node, color: Color, mx: int, my: int) -> HBoxContainer:
@@ -278,49 +355,48 @@ func _paint(b: Button, back: Color, front: Color) -> void:
 		b.add_theme_color_override(s, front)
 
 
-func _add_page(nav: Node, body: Node, tab: String) -> void:
+func _add_tab(nav: Node, tab: String) -> void:
 	_tabs[tab] = _button(nav, tab, show_tab.bind(tab))
-	var p := VBoxContainer.new()
-	body.add_child(p)
-	_pages[tab] = p
 
 
 func show_tab(tab: String) -> void:
-	for t: String in _pages:
-		_pages[t].visible = t == tab
-		_paint(_tabs[t], SHOP_BLUE if t == tab else Color("f1f3f5"), Color.WHITE if t == tab else INK)
+	_home_page.visible = tab == HOME
+	_shop_page.visible = tab != HOME
+	for item: String in _rows:
+		_rows[item].card.visible = tab == ALL or Sim.SHOP[item].tab == tab
+	for t: String in _tabs:
+		_paint(_tabs[t], Color.WHITE if t == tab else SHOP_GREEN, INK if t == tab else Color.WHITE)
 
 
+# Lo justo a la vista: foto, nombre y precio. La explicación sale al pasar el ratón.
 func _card(parent: Node, item: String) -> void:
 	var info: Dictionary = Sim.SHOP[item]
 	var card := PanelContainer.new()
-	var st := _style(Color.WHITE, 10, 16, 14)
-	st.border_color = Color("dfe3e8")
-	st.set_border_width_all(2)
-	card.add_theme_stylebox_override("panel", st)
-	card.custom_minimum_size = Vector2(290, 0)
+	card.add_theme_stylebox_override("panel", _style(Color("f0f1ed"), 8, 10, 10))
+	card.custom_minimum_size = Vector2(182, 0)
+	card.tooltip_text = info.desc
 	parent.add_child(card)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 4)
+	v.add_theme_constant_override("separation", 2)
 	card.add_child(v)
 	var pic := TextureRect.new()
 	pic.texture = load("res://assets/ui/%s.png" % item)
-	pic.custom_minimum_size = Vector2(0, 170)
+	pic.custom_minimum_size = Vector2(0, 118)
 	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	v.add_child(pic)
-	_label(v, info.name, 23)
-	var grey := Color("6b7480")
-	_label(v, info.desc, 17).add_theme_color_override("font_color", grey)
-	var have := _label(v, "", 17)
-	have.add_theme_color_override("font_color", grey)
-	var cost := _label(v, "", 27)
-	var b := _button(v, "Comprar", func() -> void: request.emit("buy", item))
-	_rows[item] = {"button": b, "cost": cost, "have": have}
+	_label(v, info.name, 18)
+	var cost := _label(v, "", 19)
+	cost.add_theme_color_override("font_color", Color("2f8a4a"))
+	var b := _button(v, "Añadir", _add_to_cart.bind(item, 1))
+	b.add_theme_font_size_override("font_size", 17)
+	for c in [v, pic]:
+		c.mouse_filter = Control.MOUSE_FILTER_PASS
+	_rows[item] = {"button": b, "cost": cost, "card": card}
 
 
 func _build_home(p: VBoxContainer) -> void:
-	p.add_theme_constant_override("separation", 26)
+	p.add_theme_constant_override("separation", 28)
 	var a := _home_row(p, "Precio de la limonada")
 	_button(a, "  −  ", func() -> void: request.emit("price", sim.price - 10))
 	_price = _label(a, "", 28)
@@ -329,7 +405,10 @@ func _build_home(p: VBoxContainer) -> void:
 	_button(a, "  +  ", func() -> void: request.emit("price", sim.price + 10))
 	var b := _home_row(p, "Vender 5 limones sueltos")
 	_sell = _button(b, "Vender por 1,00 €", func() -> void: request.emit("sell_lemons", null))
-	var c := _home_row(p, "Meta: tu primer piso")
+	for i in Sim.FAMILY.size():
+		var f := _home_row(p, Sim.FAMILY[i].name)
+		_family.append(_button(f, "", func() -> void: request.emit("family", null)))
+	var c := _home_row(p, "Ahorrar para tu primer piso")
 	_dream_text = _label(c, "", 20)
 	_dream = ProgressBar.new()
 	_dream.max_value = Sim.DREAM
@@ -354,17 +433,20 @@ func _refresh_laptop() -> void:
 	_sell.disabled = sim.lemons < 5
 	_dream.value = sim.money
 	_dream_text.text = "%s de 60.000 €" % Sim.euros(sim.money)
-	var stock := {"cups": sim.cups, "spray": sim.spray, "sapling": sim.saplings}
+	for i in _family.size():
+		var paid := i < sim.family
+		_family[i].text = "Hecho" if paid else "Pagar %s" % Sim.euros(Sim.FAMILY[i].cost)
+		_family[i].disabled = i != sim.family or not sim.family_open() or sim.money < Sim.FAMILY[i].cost
 	for item: String in _rows:
 		var c := sim.cost(item)
-		var row: Dictionary = _rows[item]
-		row.cost.text = Sim.euros(c) if c >= 0 else " "
-		row.button.text = "Comprar" if c >= 0 else "Comprado"
-		row.button.disabled = c < 0 or sim.money < c
-		if stock.has(item):
-			row.have.text = "Tienes: %d" % stock[item]
-		else:
-			row.have.text = "Nivel %d de %d" % [sim.up[item], Sim.SHOP[item].cost.size()] if Sim.SHOP[item].cost.size() > 1 else " "
+		var trial := _cart.duplicate()
+		trial[item] = _cart.get(item, 0) + 1
+		_rows[item].cost.text = Sim.euros(c) if c >= 0 else "Comprado"
+		_rows[item].button.disabled = sim.cart_total(trial) < 0
+	var total := sim.cart_total(_cart)
+	_cart_total.text = "Total: %s" % Sim.euros(maxi(0, total))
+	_cart_total.add_theme_color_override("font_color", Color("c0392b") if total > sim.money else INK)
+	_pay.disabled = _cart.is_empty() or total < 0 or total > sim.money
 
 
 # ------------------------------------------------------------------- Pausa ---

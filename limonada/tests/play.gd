@@ -89,9 +89,13 @@ func _run() -> void:
 	await look_at(Garden.LAPTOP + Vector3(0, 0.15, 0))
 	await hold(KEY_E, 0.1)
 	check(main.ui.busy(), "abrir el portátil")
-	for item in ["sapling", "sapling", "cups"]:
+	for item in ["sapling", "sapling", "cups", "cups"]:
 		await click(main.ui._tabs[Sim.SHOP[item].tab])
 		await click(main.ui._rows[item].button)
+	check(s.money == 1500 and main.ui._cart == {"sapling": 2, "cups": 2}, "añadir al carrito no cobra")
+	await click(main.ui._cart_list.get_child(1).get_child(1))
+	await click(main.ui._pay)
+	check(main.ui._cart.is_empty(), "el carrito se vacía al comprar")
 	check(s.saplings == 2 and s.cups == 10 and s.money == 1500 - 750, "comprar con el ratón")
 	await hold(KEY_ESCAPE, 0.05)
 	check(not main.ui.busy(), "Esc cierra el portátil")

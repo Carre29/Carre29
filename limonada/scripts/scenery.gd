@@ -14,7 +14,7 @@ static func build(root: Node3D) -> void:
 	Props.box(root, Vector3(130, 0.2, 2.6), Vector3(0, -0.09, 19.8), Props.mat("paving"))
 	Props.box(root, Vector3(130, 0.2, 40), Vector3(0, -0.1, 41), Props.mat("grass"))
 	for i in range(-12, 13):
-		Props.box(root, Vector3(2.2, 0.01, 0.13), Vector3(i * 5.0, -0.117, 14.4), Props.color(Color(0.78, 0.77, 0.72)))
+		Props.box(root, Vector3(2.2, 0.01, 0.13), Vector3(i * 5.0, -0.117, 14.4), Props.color(Color(0.92, 0.88, 0.78)))
 
 	Props.make("props/casa", root, Vector3(0, 0, -9))
 	Props.wall(root, Vector3(12.4, 6, 7), Vector3(0, 3, -9))
@@ -25,24 +25,19 @@ static func build(root: Node3D) -> void:
 	for i in 5:
 		Props.make("props/" + across[i], root, Vector3(-36 + i * 18, 0, 28), PI)
 
-	var trees := [Vector3(-13.5, 0, -3), Vector3(13.8, 0, -4), Vector3(-9.5, 0, -17), Vector3(9, 0, -18), Vector3(0.5, 0, -19),
-		Vector3(-30, 0, -4), Vector3(31, 0, -3), Vector3(-27, 0, 23), Vector3(-9, 0, 23.2), Vector3(9, 0, 22.8), Vector3(27, 0, 23),
-		Vector3(-18, 0, -21), Vector3(19, 0, -20), Vector3(-38, 0, -16), Vector3(38, 0, -15), Vector3(-45, 0, 24), Vector3(45, 0, 24),
-		Vector3(-20, 0, 38), Vector3(0, 0, 39), Vector3(20, 0, 38), Vector3(-30, 0, -24), Vector3(30, 0, -24)]
-	for i in trees.size():
-		Props.make("props/arbol", root, trees[i], i * 1.9, 0.95 + 0.35 * fposmod(i * 0.37, 1.0))
-	# Fondo: más casas y arbolado para cerrar el horizonte.
 	for x in [-39, 39]:
 		Props.make("props/casa3", root, Vector3(x, 0, -10))
-	var far := RandomNumberGenerator.new()
-	far.seed = 3
-	for i in 64:
-		var a := TAU * i / 64.0
-		var at := Vector3(cos(a) * far.randf_range(56, 64), 0, sin(a) * far.randf_range(44, 52) + 4)
-		if at.z < 9.0 or at.z > 20.0:
-			Props.make("props/arbol", root, at, i * 2.4, far.randf_range(1.5, 2.3))
 	for x in [-58, 58]:
 		Props.make("props/casa2", root, Vector3(x, 0, 14), -PI / 2 if x > 0 else PI / 2)
+	for at: Vector3 in [Vector3(-13.6, 0, -2), Vector3(13.8, 0, -4), Vector3(9, 0, -18), Vector3(-27, 0, 22.6), Vector3(9, 0, 22.6), Vector3(31, 0, -3), Vector3(-31, 0, -2)]:
+		Props.make("props/arbol", root, at, at.x, 1.05)
+	for at: Vector3 in [Vector3(-9.5, 0, -16.5), Vector3(0.5, 0, -18), Vector3(-9, 0, 23), Vector3(27, 0, 23), Vector3(-16, 0, -14), Vector3(28.5, 0, -14), Vector3(-45, 0, 23), Vector3(45, 0, 23), Vector3(15, 0, -20), Vector3(-29.5, 0, -14)]:
+		Props.make("props/pino", root, at, at.x, 1.15)
+	_horizon(root)
+	for at: Vector3 in [Vector3(-7.2, 0, 7.35), Vector3(16, 0, 19.3)]:
+		Props.make("props/hidrante", root, at)
+	Props.make("props/papelera", root, Vector3(-5.2, 0, 7.45))
+	_wires(root)
 	for side in [-1, 1]:
 		for i in 5:
 			Props.make("props/seto", root, Vector3(11.0 * side, 0, -11.5 + i * 1.95), PI / 2, 1.05)
@@ -52,10 +47,10 @@ static func build(root: Node3D) -> void:
 	for i in 3:
 		Props.make("props/farola", root, Vector3(-14 + i * 22, 0, 10.05), PI)
 	Props.make("props/buzon", root, Vector3(6.9, 0, 6.95))
-	Props.make("props/coche1", root, Vector3(-9.5, -0.12, 11.7), PI / 2)
+	Props.make("props/coche1", root, Vector3(-9.5, -0.12, 11.9), PI / 2)
 	Props.make("props/coche2", root, Vector3(13.5, -0.12, 17.1), -PI / 2)
 	Props.make("props/coche2", root, Vector3(25.5, 0, -4.2), 0.0)
-	Props.make("room/bench_painted", root, Vector3(-3.6, 0, 7.45), PI / 2)
+	Props.make("props/banco", root, Vector3(-3.6, 0, 7.45), 0.0)
 
 	# Camino de losas de la puerta a la acera
 	for i in 8:
@@ -70,11 +65,64 @@ static func build(root: Node3D) -> void:
 	Props.wall(root, Vector3(30, 6, 1), Vector3(0, 3, -6.0))
 
 
+# Bosque de pinos y tres filas de montañas, cada vez más claras por la neblina.
+static func _horizon(root: Node3D) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 3
+	for i in 110:
+		var a := TAU * i / 110.0
+		var d := r.randf_range(0.0, 16.0)
+		var at := Vector3(cos(a) * (62 + d), 0, sin(a) * (50 + d) + 4)
+		Props.make("props/pino" if i % 2 else "props/pino2", root, at, i * 2.4, r.randf_range(1.5, 2.4))
+	Props.box(root, Vector3(700, 0.2, 700), Vector3(0, -0.35, 0), Props.mat("grass"))
+	var noise := FastNoiseLite.new()
+	noise.frequency = 1.0
+	for row in 3:
+		var radius := 150.0 + row * 55.0
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in 121:
+			var a := TAU * i / 120.0
+			var dir := Vector3(cos(a), 0, sin(a))
+			var h := 10.0 + row * 17.0 + (12.0 + row * 13.0) * noise.get_noise_2d(cos(a) * 3.2 + row * 9.0, sin(a) * 3.2) * 1.8 + 5.0 * absf(noise.get_noise_1d(i * 0.9 + row * 40.0))
+			st.add_vertex(dir * radius + Vector3(0, -2, 0))
+			st.add_vertex(dir * (radius + 12) + Vector3(0, maxf(5.0, h), 0))
+		for i in 120:
+			for k in [0, 2, 1, 1, 2, 3]:
+				st.add_index(i * 2 + k)
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.disable_fog = true
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.albedo_color = [Color(0.50, 0.47, 0.50), Color(0.62, 0.56, 0.61), Color(0.75, 0.66, 0.68)][row]
+		var n := MeshInstance3D.new()
+		n.mesh = st.commit()
+		n.material_override = m
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(n)
+
+
+static func _wires(root: Node3D) -> void:
+	var xs := [-54.0, -28.0, -2.0, 24.0, 50.0]
+	for x in xs:
+		Props.make("props/poste", root, Vector3(x, 0, 20.6), PI / 2)
+	var black := Props.color(Color(0.08, 0.07, 0.08))
+	for i in xs.size() - 1:
+		for off in [-0.8, 0.0, 0.8]:
+			for k in 10:
+				var a := Vector3(lerpf(xs[i], xs[i + 1], k / 10.0), 7.05 - 4.0 * (k / 10.0) * (1.0 - k / 10.0) * 0.9, 20.6 + off)
+				var q := (k + 1) / 10.0
+				var b := Vector3(lerpf(xs[i], xs[i + 1], q), 7.05 - 4.0 * q * (1.0 - q) * 0.9, 20.6 + off)
+				var w := Props.box(root, Vector3(a.distance_to(b), 0.025, 0.025), (a + b) / 2, black)
+				w.rotation.z = atan2(b.y - a.y, b.x - a.x)
+				w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
 static func _light(root: Node3D) -> void:
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-42, 38, 0)
-	sun.light_color = Color(1.0, 0.93, 0.80)
-	sun.light_energy = 1.9
+	sun.rotation_degrees = Vector3(-27, 48, 0)
+	sun.light_color = Color(1.0, 0.80, 0.55)
+	sun.light_energy = 2.1
 	sun.shadow_enabled = true
 	sun.shadow_blur = 1.2
 	sun.shadow_bias = 0.03
@@ -91,7 +139,7 @@ static func _light(root: Node3D) -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.9
+	env.ambient_light_energy = 0.85
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.tonemap_exposure = 0.82
 	env.tonemap_white = 6.0
@@ -102,11 +150,11 @@ static func _light(root: Node3D) -> void:
 	env.glow_intensity = 0.35
 	env.glow_bloom = 0.02
 	env.fog_enabled = true
-	env.fog_light_color = Color(0.66, 0.77, 0.87)
-	env.fog_density = 0.0022
+	env.fog_light_color = Color(0.86, 0.70, 0.60)
+	env.fog_density = 0.0055
 	env.fog_sky_affect = 0.0
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.06
+	env.adjustment_saturation = 1.12
 	var we := WorldEnvironment.new()
 	we.environment = env
 	we.add_to_group("ambiente")
@@ -118,7 +166,7 @@ static func _lawn(root: Node3D) -> void:
 	for gx in range(-3, 3):
 		for gz in range(-1, 2):
 			var c := Vector3(gx * 6.0 + 3.0, 0, gz * 4.6 + 0.1)
-			grass_patch(root, c, Vector2(6.0, 4.6), 1500, func(p: Vector3) -> bool: return not _blocked(p))
+			grass_patch(root, c, Vector2(6.0, 4.6), 620, func(p: Vector3) -> bool: return not _blocked(p))
 
 
 static func _blocked(p: Vector3) -> bool:
@@ -141,8 +189,8 @@ static func grass_patch(root: Node3D, center: Vector3, size: Vector2, count: int
 			var s := r.randf_range(0.6, 1.2)
 			xf.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(s, s * r.randf_range(0.6, 1.1), s)), p - center))
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.2, 0.13)
-	quad.center_offset = Vector3(0, 0.06, 0)
+	quad.size = Vector2(0.26, 0.15)
+	quad.center_offset = Vector3(0, 0.07, 0)
 	var m := ShaderMaterial.new()
 	m.shader = load("res://assets/blades.gdshader")
 	m.set_shader_parameter("tex", load("res://assets/tex/grass_blades.png"))
@@ -155,7 +203,7 @@ static func grass_patch(root: Node3D, center: Vector3, size: Vector2, count: int
 	for i in xf.size():
 		mm.set_instance_transform(i, xf[i])
 		var k := r.randf_range(0.8, 1.15)
-		mm.set_instance_custom_data(i, Color(k * r.randf_range(0.95, 1.15), k * 0.92, k * 0.9))
+		mm.set_instance_custom_data(i, Color(k * 0.92, k * 0.96, k * 0.85))
 	var n := MultiMeshInstance3D.new()
 	n.multimesh = mm
 	n.position = center

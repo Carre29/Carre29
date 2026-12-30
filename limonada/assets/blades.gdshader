@@ -14,7 +14,7 @@ void fragment() {
 	vec4 c = texture(tex, UV);
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.4;
-	ALBEDO = c.rgb * mix(0.55, 1.05, 1.0 - UV.y) * COLOR.rgb;
+	ALBEDO = c.rgb * mix(0.80, 1.05, 1.0 - UV.y) * COLOR.rgb;
 	ROUGHNESS = 0.9;
 	SPECULAR = 0.15;
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);

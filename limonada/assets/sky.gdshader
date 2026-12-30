@@ -15,16 +15,17 @@ float fbm(vec2 p) {
 
 void sky() {
 	float h = max(EYEDIR.y, 0.0);
-	vec3 c = mix(vec3(0.62, 0.76, 0.88), vec3(0.16, 0.36, 0.68), pow(h, 0.55));
+	vec3 c = mix(vec3(0.98, 0.78, 0.56), vec3(0.80, 0.70, 0.74), smoothstep(0.0, 0.16, h));
+	c = mix(c, vec3(0.36, 0.48, 0.72), smoothstep(0.08, 0.75, h));
 	if (EYEDIR.y > 0.01) {
 		vec2 p = EYEDIR.xz / (EYEDIR.y + 0.12) * 1.1;
 		float d = fbm(p + vec2(3.1, 0.4));
 		float lit = fbm(p + vec2(3.1, 0.4) + LIGHT0_DIRECTION.xz * 0.12);
 		float cloud = smoothstep(0.50, 0.74, d) * smoothstep(0.01, 0.16, EYEDIR.y);
-		c = mix(c, mix(vec3(0.98, 0.97, 0.95), vec3(0.66, 0.71, 0.78), smoothstep(0.45, 0.8, lit)), cloud * 0.92);
+		c = mix(c, mix(vec3(1.0, 0.90, 0.78), vec3(0.80, 0.66, 0.68), smoothstep(0.42, 0.75, lit)), cloud * 0.75);
 	}
 	float s = max(dot(EYEDIR, LIGHT0_DIRECTION), 0.0);
 	c += LIGHT0_COLOR * (pow(s, 900.0) * 6.0 + pow(s, 12.0) * 0.10);
-	if (EYEDIR.y < 0.0) c = mix(c, vec3(0.42, 0.45, 0.38), smoothstep(0.0, -0.08, EYEDIR.y));
+	if (EYEDIR.y < 0.0) c = mix(c, vec3(0.60, 0.52, 0.44), smoothstep(0.0, -0.08, EYEDIR.y));
 	COLOR = c;
 }

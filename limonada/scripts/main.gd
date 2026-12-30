@@ -286,6 +286,11 @@ func _on_event(kind: String, data: Dictionary) -> void:
 		"thief": ui.toast("¡Ladrón en el huerto! Corre a echarlo", Color("ffb8a8"))
 		"stolen": ui.toast("¡Te ha robado %d limones! Persíguelo" % data.n, Color("ffb8a8"))
 		"shooed": ui.toast("Ladrón fuera." + (" Recuperas %d limones" % data.n if data.n > 0 else ""), Color("cdf2b8"))
+		"rescue": ui.toast("Mamá te ha comprado un limonero. «No se lo digas a tu padre»", Color("cdf2b8"))
+		"family":
+			ui.toast(data.line, Color("cdf2b8"))
+			sounds.play("bought")
+			_save()
 		"bought":
 			ui.toast("Comprado: %s" % Sim.SHOP[data.item].name)
 			_save()

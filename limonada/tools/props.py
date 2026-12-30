@@ -4,9 +4,9 @@ import bpy, math, os, sys, random, numpy as np
 from mathutils import Vector, Matrix
 MATS={}
 C={'white':(.80,.79,.75,.5,0),'cream':(.78,.70,.55,.6,0),'dark':(.03,.03,.035,.45,0),'metal':(.55,.56,.58,.35,1),'metal_dark':(.09,.09,.10,.4,.8),'rubber':(.02,.02,.02,.9,0),
- 'yellow':(.86,.56,.05,.5,0),'red':(.55,.05,.04,.4,0),'green':(.09,.23,.13,.45,0),'blue':(.06,.18,.36,.4,0),'teal':(.10,.32,.33,.45,0),'orange':(.8,.25,.04,.45,0),
+ 'yellow':(.92,.60,.06,.6,0),'red':(.55,.05,.04,.4,0),'green':(.09,.23,.13,.45,0),'blue':(.06,.18,.36,.4,0),'teal':(.10,.32,.33,.45,0),'orange':(.8,.25,.04,.45,0),
  'glass':(.03,.045,.055,.06,0),'chrome':(.8,.8,.82,.12,1),'screen':(.35,.75,.95,.3,0),'lemon':(.93,.68,.04,.42,0),'lemon_in':(.96,.80,.30,.5,0),'juice':(.95,.72,.18,.15,0),
- 'clear':(.85,.93,.95,.05,0),'straw':(.75,.10,.09,.5,0),'light':(1,.9,.7,.3,0),'brass':(.65,.45,.15,.3,1),'grey':(.35,.36,.37,.7,0),'violet':(.055,.012,.13,.6,0),'carpaint':(.10,.20,.30,.22,.3),'carpaint2':(.62,.60,.55,.25,.2),'terracotta':(.55,.24,.13,.85,0),'plate':(.85,.85,.82,.4,0),'taillight':(.5,.02,.02,.2,0)}
+ 'clear':(.85,.93,.95,.05,0),'straw':(.75,.10,.09,.5,0),'light':(1,.9,.7,.3,0),'brass':(.65,.45,.15,.3,1),'grey':(.35,.36,.37,.7,0),'violet':(.055,.012,.13,.6,0),'carpaint':(.80,.26,.04,.35,.0),'carpaint2':(.05,.30,.12,.35,.0),'cushion':(.13,.30,.33,.8,0),'cushion2':(.10,.24,.27,.8,0),'pillow':(.80,.45,.10,.8,0),'pine':(.045,.115,.055,.9,0),'pine2':(.065,.155,.065,.9,0),'leafy':(.09,.26,.08,.7,0),'hydrant':(.62,.05,.035,.45,0),'pic1':(.25,.48,.62,.9,0),'pic2':(.80,.52,.22,.9,0),'terracotta':(.55,.24,.13,.85,0),'plate':(.85,.85,.82,.4,0),'taillight':(.5,.02,.02,.2,0)}
 def mat(n):
     if n in MATS: return MATS[n]
     m=bpy.data.materials.new(n); m.use_nodes=True; b=m.node_tree.nodes['Principled BSDF']; m.use_backface_culling = not n.startswith('T_leaf')
@@ -149,6 +149,65 @@ for y in(-.25,-1.33): box((1.6,.09,.014),(0,y,.06),'metal_dark',.003)
 box((.10,.13,.05),(0,-1.45,.085),'brass',.012); tube(arc((0,-1.40,.11),.035,0,180,10,'xy'),.009,'chrome'); save('trampilla_tapa')
 # --- llave
 tube(arc((0,0,.30),.075,-90,270,26),.017,'brass'); cyl(.018,.26,(0,0,.10),'brass'); box((.075,.022,.03),(.045,0,.01),'brass',.004); box((.055,.022,.03),(.035,0,.065),'brass',.004); cyl(.027,.03,(0,0,.205),'brass'); save('llave')
+# --- calle y muebles
+random.seed(4)
+def pine(n,h,layers,w):
+    cyl(.11,h*.2,(0,0,h*.1),'T_bark',n=8,r2=.09)
+    for k in range(layers):
+        q=k/(layers-1); z=h*(.14+.70*q); R=w*(1-q)**.85+.12; H=h*.30*(1-.35*q); seg=11; v=[(0,0,z+H)];f=[]
+        for i in range(seg*2):
+            a=math.pi*i/seg+k*.7; rr=R*((1.0 if i%2 else .66)*random.uniform(.92,1.08)); v.append((rr*math.cos(a),rr*math.sin(a),z-(.16*h/6 if i%2 else 0)))
+        v.append((0,0,z+H*.18))
+        for i in range(seg*2): f.append((0,1+i,1+(i+1)%(seg*2))); f.append((len(v)-1,1+(i+1)%(seg*2),1+i))
+        link(mesh(v,f),'c','pine' if k%2 else 'pine2')
+    save(n)
+pine('pino',6.4,7,1.55); pine('pino2',5.0,6,1.45)
+lathe([(.13,0),(.13,.05),(.09,.06),(.09,.42),(.125,.44),(.125,.49),(.10,.50),(.085,.60),(.03,.67),(.03,.70),(1e-5,.70)],(0,0,0),'hydrant',18)
+for s in(-1,1): cyl(.045,.09,(s*.12,0,.33),'hydrant',(0,90,0),12); cyl(.055,.02,(s*.165,0,.33),'hydrant',(0,90,0),6)
+cyl(.055,.09,(0,-.12,.33),'hydrant',(90,0,0),12); save('hidrante')
+cyl(.13,7.4,(0,0,3.7),'T_bark',n=9,r2=.10); box((1.9,.10,.12),(0,0,6.9),'T_bark',.01)
+for x in(-.8,0,.8): cyl(.035,.12,(x,0,7.02),'grey',n=8)
+save('poste')
+lathe([(.21,0),(.25,.62),(.26,.62)],(0,0,0),'grey',20)
+for i in range(10): a=2*math.pi*i/10; tube([(.216*math.cos(a),.216*math.sin(a),.03),(.252*math.cos(a),.252*math.sin(a),.60)],.010,'metal_dark',6)
+lathe([(.27,0),(.27,.03),(.20,.09),(1e-5,.12)],(0,0,.62),'metal_dark',20); tube(arc((0,0,.72),.06,0,180,8),.010,'metal_dark',6); save('papelera')
+def seat(w,n,pil):
+    box((w,.92,.20),(0,0,.20),'cushion2',.05); box((w,.22,.62),(0,.36,.56),'cushion',.08,(-8,0,0))
+    for s in(-1,1): box((.20,.92,.40),(s*(w/2-.02),0,.42),'cushion',.08)
+    k=(w-.26)/n
+    for i in range(n): x=-(w-.26)/2+k*(i+.5); box((k-.015,.66,.17),(x,-.08,.37),'cushion',.055); box((k-.03,.17,.44),(x,.24,.64),'cushion',.07,(-12,0,0))
+    for x,a in pil: box((.38,.13,.36),(x,.10,.62),'pillow',.06,(-20,0,a))
+    for x in(-w/2+.08,w/2-.08):
+        for y in(-.36,.36): cyl(.028,.11,(x,y,.055),'T_dark',n=8)
+seat(2.15,3,[(-.78,12),(.80,-14)]); save('sofa'); seat(.98,1,[]); save('sillon')
+box((1.15,.62,.05),(0,0,.41),'T_oak',.012); box((.98,.46,.03),(0,0,.15),'T_oak',.008)
+for x in(-.51,.51):
+    for y in(-.25,.25): box((.055,.055,.39),(x,y,.195),'T_oak',.008)
+box((.24,.17,.03),(.28,.05,.45),'pic2',.004,(0,0,12)); lathe([(.034,0),(.040,.085),(.034,.085),(.030,.01)],(-.26,-.06,.436),'white',14); save('mesita')
+box((1.5,.42,.46),(0,0,.33),'T_dark',.015)
+for x in(-.36,.36): box((.70,.02,.40),(x,-.215,.33),'T_oak',.008); ball(.016,(x+(-.28 if x>0 else .28),-.235,.33),'brass')
+for x in(-.68,.68): box((.05,.36,.10),(x,0,.05),'T_dark',.006)
+box((1.05,.05,.62),(0,.02,.92),'dark',.012); box((.98,.01,.55),(0,-.008,.92),'metal_dark',.004); box((.34,.18,.03),(0,.02,.575),'dark',.006); save('mueble_tv')
+lathe([(.13,0),(.17,.28),(.18,.28),(.15,.27)],(0,0,0),'terracotta',18); lathe([(.155,.25),(1e-5,.26)],(0,0,0),'T_soil',16)
+r_=random.Random(3)
+for i in range(13):
+    a=i*2.4; l=r_.uniform(.45,.80); ln=r_.uniform(.16,.34); p=[Vector((0,0,.25)),Vector((math.cos(a)*ln*.4,math.sin(a)*ln*.4,.25+l*.7)),Vector((math.cos(a)*ln,math.sin(a)*ln,.25+l))]; tube(p,.007,'leafy',5); d=Vector((math.cos(a),math.sin(a),-.15)).normalized(); s=Vector((-math.sin(a),math.cos(a),0)); q=p[2]; L=.30; v=[q,q+d*L*.4+s*.085+Vector((0,0,.03)),q+d*L,q+d*L*.4-s*.085+Vector((0,0,.03)),q+d*L*.45]
+    link(mesh([tuple(x) for x in v],[(0,4,1),(1,4,2),(0,3,4),(3,2,4),(0,1,4),(1,2,4),(0,4,3),(3,4,2)]),'l','leafy')
+save('planta')
+cyl(.15,.03,(0,0,.015),'metal_dark',n=20); cyl(.014,1.45,(0,0,.74),'metal_dark',n=8); lathe([(.21,0),(.13,.30),(.128,.30),(.205,.0)],(0,0,1.36),'cream',22); ball(.06,(0,0,1.46),'light'); save('lampara')
+for n,w,h,c in(('cuadro1',.74,.52,'pic1'),('cuadro2',.44,.60,'pic2')):
+    box((w,.03,h),(0,0,0),'T_dark',.008); box((w-.09,.012,h-.09),(0,-.014,0),'cream',.002); box((w-.20,.008,h-.20),(0,-.020,0),c,.001)
+    if n=='cuadro1': ball(.055,(.13,-.022,.06),'pillow',(1,.1,1)); link(mesh([(-.25,-.026,-.15),(.02,-.026,.07),(.26,-.026,-.15)],[(0,2,1)]),'m','teal')
+    else: ball(.10,(0,-.022,.02),'lemon',(1,.08,1.15)); link(mesh([(0,-.030,.13),(.09,-.030,.17),(.02,-.030,.10)],[(0,2,1),(0,1,2)]),'m','leafy')
+    save(n)
+box((.44,.44,.045),(0,0,.45),'T_oak',.012)
+for x in(-.18,.18): box((.045,.045,.44),(x,-.18,.22),'T_oak',.008); box((.045,.045,.92),(x,.19,.46),'T_oak',.008)
+for z in(.62,.74,.86): box((.36,.025,.07),(0,.19,z),'T_oak',.008)
+save('silla')
+for y in(-.16,0,.16): box((1.6,.13,.045),(0,y,.44),'T_oak',.01)
+for z in(.62,.78): box((1.6,.04,.12),(0,.25,z),'T_oak',.01,(-8,0,0))
+for x in(-.62,.62): box((.06,.44,.05),(x,0,.40),'metal_dark',.008); box((.06,.05,.40),(x,-.18,.20),'metal_dark',.008); box((.06,.05,.86),(x,.22,.43),'metal_dark',.008)
+save('banco')
 # --- coche
 def car(n,paint):
     side=[(-2.05,.30),(-2.10,.62),(-1.95,.82),(-.95,.93),(1.35,.96),(1.98,.93),(2.08,.72),(2.05,.32)]
@@ -204,4 +263,4 @@ def house(n,wall,trim,door,W=12,D=7,H=3.0,garage=False,rooftop='T_roof'):
         gx=W*.33; box((2.9,.10,2.35),(gx,y-.02,1.18),trim,.012)
         for k in range(4): box((2.6,.08,.52),(gx,y-.05,.30+k*.54),'white',.02)
     save(n)
-house('casa','T_plaster','white','green'); house('casa2','T_brickwall','white','blue',13,7,3,True); house('casa3','T_plaster2','cream','red',11); house('casa4','T_plaster3','white','teal',13,7,3,True)
+house('casa','T_siding1','white','green'); house('casa2','T_siding2','white','red',13,7,3,True); house('casa3','T_siding3','white','T_dark',11); house('casa4','T_siding4','cream','blue',13,7,3,True)

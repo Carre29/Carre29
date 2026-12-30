@@ -15,24 +15,10 @@ static func create(look: String) -> Person:
 	p.anim = body.find_child("AnimationPlayer")
 	for a in p.anim.get_animation_list():
 		p.anim.get_animation(a).loop_mode = Animation.LOOP_LINEAR
-	_tidy(body)
 	p.say = Props.label(p, "", Vector3(0, 2.05, 0), 34)
 	p.play("idle")
 	p.anim.seek(randf() * 3.0)
 	return p
-
-
-# Pelo y pestañas: recorte limpio y visible por las dos caras.
-static func _tidy(n: Node) -> void:
-	if n is MeshInstance3D:
-		for i in n.mesh.get_surface_count():
-			var m := n.mesh.surface_get_material(i) as BaseMaterial3D
-			if m and m.resource_name in ["hair", "eyebrows", "eyelashes"]:
-				m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-				m.alpha_scissor_threshold = 0.4
-				m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	for c in n.get_children():
-		_tidy(c)
 
 
 func play(a: String, speed := 1.0) -> void:

@@ -4,23 +4,23 @@ class_name Props
 
 # nombre: [textura, metros por repetición, tinte]
 const TEXTURED := {
-	"T_oak": ["oak", 1.6, Color.WHITE],
-	"T_dark": ["darkwood", 1.4, Color(1.25, 1.15, 1.05)],
-	"T_bark": ["darkwood", 0.6, Color(1.3, 1.15, 1.0)],
-	"T_fence": ["timber", 0.9, Color(0.97, 0.96, 0.93)],
-	"T_brick": ["brick", 1.6, Color(0.85, 0.8, 0.78)],
-	"T_brickwall": ["brickwhite", 2.2, Color(1.0, 0.95, 0.88)],
-	"T_plaster": ["plaster", 3.0, Color(0.98, 0.92, 0.78)],
-	"T_plaster2": ["plaster", 3.0, Color(0.90, 0.72, 0.56)],
-	"T_plaster3": ["plaster", 3.0, Color(0.76, 0.84, 0.88)],
-	"T_concrete": ["plaster", 1.5, Color(0.72, 0.71, 0.68)],
-	"grass": ["grass", 3.0, Color(0.98, 0.92, 0.88)],
-	"paving": ["paving", 2.4, Color.WHITE],
-	"asphalt": ["asphalt", 5.0, Color(0.9, 0.9, 0.92)],
-	"parquet": ["parquet", 1.6, Color.WHITE],
-	"carpet": ["carpet", 1.0, Color(0.75, 0.62, 0.5)],
-	"wallroom": ["plaster", 3.0, Color(0.90, 0.86, 0.76)],
-	"sand": ["plaster", 2.0, Color(0.95, 0.84, 0.62)],
+	"T_oak": ["oak", 1.1, Color(1.0, 0.98, 0.95)],
+	"T_dark": ["darkwood", 1.1, Color(1.05, 1.0, 0.95)],
+	"T_bark": ["darkwood", 0.9, Color(0.95, 0.85, 0.78)],
+	"T_fence": ["timber", 1.3, Color(0.96, 0.94, 0.88)],
+	"T_brick": ["brick", 1.4, Color(0.95, 0.92, 0.9)],
+	"T_siding1": ["siding", 1.5, Color(0.93, 0.78, 0.45)],
+	"T_siding2": ["siding", 1.5, Color(0.60, 0.72, 0.62)],
+	"T_siding3": ["siding", 1.5, Color(0.86, 0.60, 0.44)],
+	"T_siding4": ["siding", 1.5, Color(0.58, 0.70, 0.80)],
+	"T_concrete": ["plaster", 1.8, Color(0.72, 0.69, 0.64)],
+	"T_soil": ["soil", 1.0, Color.WHITE],
+	"grass": ["grass", 9.0, Color(1.0, 1.0, 0.95)],
+	"paving": ["paving", 2.6, Color(0.95, 0.92, 0.88)],
+	"asphalt": ["asphalt", 9.0, Color(1.0, 0.98, 0.98)],
+	"parquet": ["parquet", 2.0, Color.WHITE],
+	"carpet": ["carpet", 2.0, Color.WHITE],
+	"wallroom": ["plaster", 3.0, Color(0.93, 0.80, 0.62)],
 }
 
 static var _mats := {}
@@ -31,8 +31,7 @@ static func texture_set(m: StandardMaterial3D, tex: String) -> void:
 	m.albedo_texture = load("res://assets/tex/%s_col.webp" % tex)
 	m.normal_enabled = true
 	m.normal_texture = load("res://assets/tex/%s_nrm.webp" % tex)
-	m.roughness_texture = load("res://assets/tex/%s_orm.webp" % tex)
-	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+	m.roughness = 0.9
 
 
 static func mat(n: String) -> Material:
@@ -44,18 +43,17 @@ static func mat(n: String) -> Material:
 		texture_set(m, d[0])
 		m.albedo_color = d[2]
 		m.uv1_triplanar = true
-		m.uv1_world_triplanar = n in ["grass", "paving", "asphalt", "sand", "parquet"]
+		m.uv1_world_triplanar = n in ["grass", "paving", "asphalt", "parquet"]
 		m.uv1_scale = Vector3.ONE / float(d[1])
 		if n == "grass":
-			m.normal_scale = 0.7
+			m.normal_scale = 0.3
 	elif n == "T_roof":
-		texture_set(m, "rooftile")
-		m.albedo_color = Color(0.95, 0.92, 0.9)
-		m.normal_scale = 1.4
+		texture_set(m, "shingle")
+		m.albedo_color = Color(0.52, 0.36, 0.30)
 	elif n == "T_roofcap":
-		m.albedo_color = Color(0.56, 0.29, 0.2)
+		m.albedo_color = Color(0.36, 0.24, 0.20)
 	elif n == "T_leafcore":
-		m.albedo_color = Color(0.05, 0.09, 0.03)
+		m.albedo_color = Color(0.10, 0.17, 0.06)
 		m.roughness = 1.0
 	elif n == "T_lemon":
 		m.albedo_color = Color(0.98, 0.80, 0.10)

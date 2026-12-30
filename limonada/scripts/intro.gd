@@ -61,14 +61,14 @@ func _room() -> void:
 		Props.box(r, Vector3(0.1, 2.8, 6), Vector3(x, 1.35, 0.4), w)
 	Props.box(r, Vector3(7, 0.12, 0.03), Vector3(0, 0.06, -2.235), Props.color(Color(0.9, 0.88, 0.83)))
 	Props.box(r, Vector3(3.2, 0.02, 2.2), Vector3(0, 0.01, -0.1), Props.mat("carpet"))
-	Props.make("room/sofa_three_seat", r, Vector3(0, 0, -1.6), PI)
-	Props.make("room/table_coffee_rect", r, Vector3(0, 0, -0.1))
-	Props.make("room/plant_table", r, Vector3(0.25, 0.45, -0.1), 0.0, 0.7)
-	Props.make("room/chair_arm_modern", r, Vector3(-2.5, 0, -0.5), 0.9 + PI)
-	Props.make("room/plant_floor_tall", r, Vector3(2.75, 0, -1.7))
-	Props.make("room/cabinet_wood_modern", r, Vector3(-2.6, 0, -1.95))
-	_picture(r, "room/art_frame_landscape", Vector3(-0.5, 1.55, -2.2), "cuadro_playa")
-	_picture(r, "room/art_frame_portrait", Vector3(1.1, 1.45, -2.2), "cuadro_calle")
+	Props.make("props/sofa", r, Vector3(0, 0, -1.5))
+	Props.make("props/mesita", r, Vector3(0, 0, -0.15))
+	Props.make("props/sillon", r, Vector3(-2.55, 0, -0.5), 1.0)
+	Props.make("props/planta", r, Vector3(2.75, 0, -1.7), 0.0, 1.35)
+	Props.make("props/lampara", r, Vector3(1.75, 0, -1.8))
+	Props.make("props/mueble_tv", r, Vector3(-2.35, 0, -1.95), 0.0, 0.95)
+	Props.make("props/cuadro1", r, Vector3(-0.55, 1.78, -2.22), 0.0, 1.15)
+	Props.make("props/cuadro2", r, Vector3(0.75, 1.75, -2.22), 0.0, 1.05)
 	_dad = Person.create("padre")
 	_mum = Person.create("madre")
 	for p: Person in [_dad, _mum]:
@@ -85,24 +85,6 @@ func _room() -> void:
 		o.light_size = 0.3
 		o.shadow_enabled = true
 		r.add_child(o)
-
-
-func _picture(r: Node3D, frame: String, pos: Vector3, tex: String) -> void:
-	var f := Props.make(frame, r, pos, PI)
-	var bb := AABB()
-	for mi: MeshInstance3D in f.find_children("*", "MeshInstance3D", true, false):
-		var b := r.global_transform.affine_inverse() * mi.global_transform * mi.get_aabb()
-		bb = b if bb.size == Vector3.ZERO else bb.merge(b)
-	var quad := MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = Vector2(bb.size.x, bb.size.y) * 0.84
-	quad.mesh = q
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = load("res://assets/tex/%s.png" % tex)
-	m.roughness = 0.95
-	quad.material_override = m
-	r.add_child(quad)
-	quad.position = Vector3(bb.get_center().x, bb.get_center().y, bb.end.z + 0.004)
 
 
 func _captions() -> void:

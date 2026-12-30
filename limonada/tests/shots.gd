@@ -70,6 +70,9 @@ func _run() -> void:
 			"puesto":
 				main.ui.open_laptop()
 				main.ui.show_tab("Puesto")
+				main.ui._add_to_cart("cups", 1)
+				main.ui._add_to_cart("cups", 1)
+				main.ui._add_to_cart("sign", 1)
 			"negocio":
 				main.ui.open_laptop()
 				main.ui.show_tab(GameUI.HOME)

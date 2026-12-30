@@ -1,2 +1,6 @@
-Scripts de Python con los que se generaron los modelos y texturas (necesitan `pip install bpy numpy pillow opencv-python-headless`).
-`person.py` lee los datos CC0 de MakeHuman; ajusta `ROOT` en `mh.py` a donde los tengas.
+Scripts que generan los modelos y texturas. Necesitan `pip install bpy numpy pillow opencv-python-headless`.
+
+- `toon.py`: personas (cada una es una línea en `P`: piel, pelo, ropa, extras).
+- `props.py`: casas, muebles, coches, plantas y objetos. Crea antes la carpeta `props/`.
+- `textoon.py`: texturas. Crea antes la carpeta `tt/`.
+- Las fotos de la tienda salen de `tests/icons.gd`.

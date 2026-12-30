@@ -55,6 +55,17 @@ func _initialize() -> void:
 	check(s.act("buy", "plot") != "", "no hay más parcelas")
 	check(s.plots.all(func(p: Dictionary) -> bool: return p.owned), "todas las parcelas")
 	check(s.act("buy", "nada") != "", "producto inexistente")
+	# Carrito: todo o nada, con precios que suben por nivel
+	s = ready_sim(3); s.money = 2499
+	check(s.cart_total({"plot": 2, "cups": 2}) == 2500, "total del carrito")
+	check(s.act("checkout", {"plot": 2, "cups": 2}) != "" and s.money == 2499 and s.up.plot == 0, "sin dinero no compra nada")
+	s.money = 2500
+	check(s.act("checkout", {"plot": 2, "cups": 2}) == "" and s.money == 0 and s.up.plot == 2 and s.cups == 30, "compra completa")
+	for bad: Variant in [{}, null, {"plot": 99}, {"cups": -1}, {"nada": 1}, {"cups": "x"}]:
+		check(s.act("checkout", bad) != "", "carrito incorrecto %s" % str(bad))
+	check(s.act("family") != "", "sin dinero no se paga a los padres")
+	s.money = 7500
+	check(s.act("family") == "" and s.act("family") == "" and s.money == 0 and s.act("family") != "", "etapas de los padres")
 	# Precio: caro no vende, barato sí
 	s = ready_sim(4); s.act("price", 500); run(s, 120)
 	check(s.queue().is_empty(), "a 5 € nadie hace cola")
@@ -82,11 +93,18 @@ func _initialize() -> void:
 	var t := Sim.new(7)
 	check(t.from_dict(bytes_to_var(var_to_bytes(s.to_dict()))), "carga")
 	check(t.to_dict() == s.to_dict(), "carga idéntica")
-	check(not Sim.new().from_dict({}) and not Sim.new().from_dict({"version": 2}), "rechaza basura")
+	check(not Sim.new().from_dict({}) and not Sim.new().from_dict({"version": 3}), "rechaza basura")
 	# Sin dinero ni vasos siempre hay salida
 	s = ready_sim(8); s.money = 0; s.cups = 0; s.spray = 0; s.lemons = 10
 	s.act("sell_lemons"); s.act("sell_lemons")
 	check(s.act("buy", "cups") == "", "se sale de la ruina")
+	s = Sim.new(30); s.act("start")
+	check(s.act("family") != "" and s.money == 1500, "no se devuelve el dinero nada más empezar")
+	check(s.act("checkout", {"cups": 10}) == "", "gastarlo todo en vasos")
+	run(s, 5)
+	check(s.saplings == 1 and s.act("plant", 0) == "", "mamá te saca del apuro")
+	run(s, 5)
+	check(s.saplings == 0, "solo una vez")
 	# Comienzo tranquilo
 	s = Sim.new(20); s.act("start"); run(s, 300)
 	check(s.customers.is_empty(), "sin limonada no hay clientes")
