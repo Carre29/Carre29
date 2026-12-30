@@ -1,0 +1,146 @@
+class_name Props
+## Carga modelos y les pone los materiales con textura.
+## Los nombres que empiezan por "T_" vienen marcados desde Blender.
+
+# nombre: [textura, metros por repetición, tinte]
+const TEXTURED := {
+	"T_oak": ["oak", 1.6, Color.WHITE],
+	"T_dark": ["darkwood", 1.4, Color(1.25, 1.15, 1.05)],
+	"T_bark": ["darkwood", 0.6, Color(1.3, 1.15, 1.0)],
+	"T_fence": ["timber", 0.9, Color(0.97, 0.96, 0.93)],
+	"T_brick": ["brick", 1.6, Color(0.85, 0.8, 0.78)],
+	"T_brickwall": ["brickwhite", 2.2, Color(1.0, 0.95, 0.88)],
+	"T_plaster": ["plaster", 3.0, Color(0.98, 0.92, 0.78)],
+	"T_plaster2": ["plaster", 3.0, Color(0.90, 0.72, 0.56)],
+	"T_plaster3": ["plaster", 3.0, Color(0.76, 0.84, 0.88)],
+	"T_concrete": ["plaster", 1.5, Color(0.72, 0.71, 0.68)],
+	"grass": ["grass", 3.0, Color(0.98, 0.92, 0.88)],
+	"paving": ["paving", 2.4, Color.WHITE],
+	"asphalt": ["asphalt", 5.0, Color(0.9, 0.9, 0.92)],
+	"parquet": ["parquet", 1.6, Color.WHITE],
+	"carpet": ["carpet", 1.0, Color(0.75, 0.62, 0.5)],
+	"wallroom": ["plaster", 3.0, Color(0.90, 0.86, 0.76)],
+	"sand": ["plaster", 2.0, Color(0.95, 0.84, 0.62)],
+}
+
+static var _mats := {}
+static var _scenes := {}
+
+
+static func texture_set(m: StandardMaterial3D, tex: String) -> void:
+	m.albedo_texture = load("res://assets/tex/%s_col.webp" % tex)
+	m.normal_enabled = true
+	m.normal_texture = load("res://assets/tex/%s_nrm.webp" % tex)
+	m.roughness_texture = load("res://assets/tex/%s_orm.webp" % tex)
+	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+
+
+static func mat(n: String) -> Material:
+	if _mats.has(n):
+		return _mats[n]
+	var m := StandardMaterial3D.new()
+	if TEXTURED.has(n):
+		var d: Array = TEXTURED[n]
+		texture_set(m, d[0])
+		m.albedo_color = d[2]
+		m.uv1_triplanar = true
+		m.uv1_world_triplanar = n in ["grass", "paving", "asphalt", "sand", "parquet"]
+		m.uv1_scale = Vector3.ONE / float(d[1])
+		if n == "grass":
+			m.normal_scale = 0.7
+	elif n == "T_roof":
+		texture_set(m, "rooftile")
+		m.albedo_color = Color(0.95, 0.92, 0.9)
+		m.normal_scale = 1.4
+	elif n == "T_roofcap":
+		m.albedo_color = Color(0.56, 0.29, 0.2)
+	elif n == "T_leafcore":
+		m.albedo_color = Color(0.05, 0.09, 0.03)
+		m.roughness = 1.0
+	elif n == "T_lemon":
+		m.albedo_color = Color(0.98, 0.80, 0.10)
+		m.roughness = 0.45
+		m.rim_enabled = true
+		m.rim = 0.25
+	elif n.begins_with("T_leaf_"):
+		var s := ShaderMaterial.new()
+		s.shader = load("res://assets/leaves.gdshader")
+		s.set_shader_parameter("tex", load("res://assets/tex/%s.png" % n.trim_prefix("T_")))
+		_mats[n] = s
+		return s
+	_mats[n] = m
+	return m
+
+
+static func color(c: Color, rough := 0.8) -> StandardMaterial3D:
+	var key := [c, rough]
+	if not _mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = c
+		m.roughness = rough
+		_mats[key] = m
+	return _mats[key]
+
+
+static func make(path: String, parent: Node3D = null, pos := Vector3.ZERO, turn := 0.0, size := 1.0) -> Node3D:
+	if not _scenes.has(path):
+		_scenes[path] = load("res://assets/%s.glb" % path)
+	var n: Node3D = _scenes[path].instantiate()
+	_dress(n)
+	n.position = pos
+	n.rotation.y = turn
+	n.scale = Vector3.ONE * size
+	if parent:
+		parent.add_child(n)
+	return n
+
+
+static func _dress(n: Node) -> void:
+	if n is MeshInstance3D:
+		for i in n.mesh.get_surface_count():
+			var old: Material = n.mesh.surface_get_material(i)
+			if old and old.resource_name.begins_with("T_"):
+				n.set_surface_override_material(i, mat(old.resource_name))
+	for c in n.get_children():
+		_dress(c)
+
+
+static func box(parent: Node3D, size: Vector3, pos: Vector3, material: Material) -> MeshInstance3D:
+	var m := BoxMesh.new()
+	m.size = size
+	var n := MeshInstance3D.new()
+	n.mesh = m
+	n.material_override = material
+	n.position = pos
+	parent.add_child(n)
+	return n
+
+
+static func label(parent: Node3D, text: String, pos: Vector3, size := 48, col := Color.WHITE, billboard := true) -> Label3D:
+	var l := Label3D.new()
+	l.text = text
+	l.font_size = size
+	l.modulate = col
+	l.pixel_size = 0.004
+	l.position = pos
+	if billboard:
+		l.outline_size = size / 4
+		l.outline_modulate = Color(0.08, 0.08, 0.1, 0.9)
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	else:
+		l.outline_size = 0
+		l.shaded = true
+	parent.add_child(l)
+	return l
+
+
+## Muro invisible para que el jugador no atraviese las cosas.
+static func wall(parent: Node3D, size: Vector3, pos: Vector3) -> void:
+	var body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = size
+	shape.shape = b
+	body.position = pos
+	body.add_child(shape)
+	parent.add_child(body)

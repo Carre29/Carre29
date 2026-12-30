@@ -11,8 +11,22 @@ func run(s: Sim, seconds: float) -> void:
 	for i in int(seconds * 10):
 		s.tick(0.1)
 
+## Partida ya empezada, con un limonero casi crecido.
+func ready_sim(seed_value: int) -> Sim:
+	var s := Sim.new(seed_value)
+	s.act("start")
+	s.cups = 10; s.spray = 3; s.saplings = 1
+	s.plots[0].merge({"planted": true, "growth": 0.8, "water": 0.25}, true)
+	return s
+
 func _initialize() -> void:
 	var s := Sim.new(1)
+	run(s, 30)
+	check(s.time == 0.0 and s.customers.is_empty(), "nada se mueve antes de empezar")
+	check(s.act("buy", "cups") != "", "no se compra antes de empezar")
+	check(s.act("start") == "" and s.money == Sim.START_MONEY, "empezar da dinero")
+	check(s.act("start") != "", "no se empieza dos veces")
+	s = ready_sim(1)
 	check(s.act("harvest", 0) != "", "no se recoge sin limones")
 	check(s.act("harvest", 99) != "" and s.act("harvest", "x") != "", "parcela inválida")
 	check(s.act("plant", 5) != "", "no se planta en parcela ajena")
@@ -27,12 +41,12 @@ func _initialize() -> void:
 	s.lemons = 2; s.cups = 0
 	check(s.act("press") != "", "exprimir sin vasos")
 	# Sequía: sin agua no crece
-	s = Sim.new(2)
+	s = ready_sim(2)
 	s.act("plant", 1)
 	run(s, 20)
 	check(s.plots[1].growth < 0.06, "sin agua no crece")
 	# Compras
-	s = Sim.new(3)
+	s = ready_sim(3)
 	s.money = 799
 	check(s.act("buy", "plot") != "" and s.money == 799, "sin dinero no compra")
 	s.money = 1000000
@@ -41,16 +55,16 @@ func _initialize() -> void:
 	check(s.plots.all(func(p: Dictionary) -> bool: return p.owned), "todas las parcelas")
 	check(s.act("buy", "nada") != "", "producto inexistente")
 	# Precio: caro no vende, barato sí
-	s = Sim.new(4); s.act("price", 500); run(s, 120)
+	s = ready_sim(4); s.act("price", 500); run(s, 120)
 	check(s.queue().is_empty(), "a 5 € nadie hace cola")
-	s = Sim.new(4); s.act("price", 50); run(s, 40)
+	s = ready_sim(4); s.act("price", 50); run(s, 40)
 	check(s.queue().size() > 0, "a 0,50 € hay cola")
 	s.glasses = 1
 	var before := s.money
 	check(s.act("serve") == "" and s.money == before + 50, "servir cobra")
 	check(s.act("serve") != "", "servir sin limonada")
 	# Ladrón
-	s = Sim.new(5)
+	s = ready_sim(5)
 	s.time = 1000.0; s._next_thief = 0.0; s.plots[0].ripe = 5; s.plots[0].growth = 1.0
 	s.tick(0.1)
 	check(s.shoo_possible(), "aparece ladrón")
@@ -59,17 +73,17 @@ func _initialize() -> void:
 		if s.thief.get("loot", 0) > 0: break
 	check(s.thief.get("loot", 0) > 0, "roba")
 	check(s.act("shoo") == "" and s.lemons >= 4 and not s.shoo_possible(), "se recupera el botín")
-	s = Sim.new(5); s.up.fence = 1; s.time = 1000.0; s._next_thief = 0.0; s.plots[0].ripe = 5
+	s = ready_sim(5); s.up.fence = 1; s.time = 1000.0; s._next_thief = 0.0; s.plots[0].ripe = 5
 	run(s, 60)
 	check(s.thief.is_empty(), "la valla frena ladrones")
 	# Guardado
-	s = Sim.new(6); s.money = 1234; s.act("water", 0); s.act("plant", 1); run(s, 30)
+	s = ready_sim(6); s.money = 1234; s.act("water", 0); s.act("plant", 1); run(s, 30)
 	var t := Sim.new(7)
 	check(t.from_dict(bytes_to_var(var_to_bytes(s.to_dict()))), "carga")
 	check(t.to_dict() == s.to_dict(), "carga idéntica")
-	check(not Sim.new().from_dict({}) and not Sim.new().from_dict({"version": 1}), "rechaza basura")
+	check(not Sim.new().from_dict({}) and not Sim.new().from_dict({"version": 2}), "rechaza basura")
 	# Sin dinero ni vasos siempre hay salida
-	s = Sim.new(8); s.money = 0; s.cups = 0; s.spray = 0; s.lemons = 10
+	s = ready_sim(8); s.money = 0; s.cups = 0; s.spray = 0; s.lemons = 10
 	s.act("sell_lemons"); s.act("sell_lemons")
 	check(s.act("buy", "cups") == "", "se sale de la ruina")
 	for seed_value in [11, 12, 13]:
@@ -80,7 +94,7 @@ func _initialize() -> void:
 ## Jugador simulado: una acción cada vez, con tiempo de desplazamiento.
 func bot(seed_value: int) -> void:
 	var s := Sim.new(seed_value)
-	s.act("price", 180)
+	s.act("start"); s.act("price", 180)
 	var busy := 0.0
 	var log := []
 	var order := ["plot", "sign", "plot", "juicer", "fence", "plot", "can", "plot", "sign", "sprinkler", "plot", "plot", "key"]

@@ -19,6 +19,7 @@ var _hold_key := ""
 var _wait_release := false
 var _save_t := 0.0
 var _bob := 0.0
+var _intro: Intro
 
 
 func _ready() -> void:
@@ -29,7 +30,10 @@ func _ready() -> void:
 	add_child(sounds)
 	ui.sim = sim
 	ui.sounds = sounds
+	_load_settings()
 	add_child(ui)
+	ui.settings_changed.connect(_save_settings)
+	Scenery.set_quality(get_tree(), ui.high_quality)
 	ui.request.connect(func(a: String, arg: Variant) -> void: _act(a, arg))
 	ui.closed.connect(_resume)
 	ui.new_game.connect(_new_game)
@@ -37,6 +41,20 @@ func _ready() -> void:
 	sim.event.connect(_on_event)
 	_make_player()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if not sim.started:
+		_play_intro()
+
+
+func _play_intro() -> void:
+	ui.hide()
+	_intro = Intro.new()
+	_intro.finished.connect(func() -> void:
+		_intro.queue_free()
+		_intro = null
+		camera.make_current()
+		ui.show()
+		_wait_release = true)
+	add_child(_intro)
 
 
 func _keys() -> void:
@@ -63,7 +81,9 @@ func _make_player() -> void:
 	shape.shape = cap
 	shape.position.y = 0.88
 	player.add_child(shape)
-	player.position = Vector3(1.0, 0.02, 3.4)
+	player.position = Vector3(5.2, 0.02, 9.6)
+	player.rotation.y = 0.93
+	camera.rotation.x = -0.12
 	add_child(player)
 	camera.position.y = 1.62
 	camera.fov = 72
@@ -82,18 +102,17 @@ func _make_tools() -> void:
 		camera.add_child(n)
 		_tools[t] = n
 	var can: Node3D = _tools.water
-	Shapes.tube(can, 0.13, 0.12, 0.24, Vector3.ZERO, Color("4aa3d8"))
-	var spout := Shapes.tube(can, 0.03, 0.02, 0.32, Vector3(0, 0.05, -0.22), Color("4aa3d8"))
-	spout.rotation.x = -1.0
-	garden._drops(can, Vector3(0, 0.14, -0.36), false)
+	Props.make("props/regadera", can, Vector3(0, -0.12, 0), PI).rotation.x = -0.35
+	Garden.drops(can, Vector3(0, 0.02, -0.33), false)
 	var sp: Node3D = _tools.spray
-	Shapes.tube(sp, 0.08, 0.08, 0.3, Vector3.ZERO, Color("e8504a"))
-	Shapes.tube(sp, 0.04, 0.04, 0.06, Vector3(0, 0.18, 0), Color.WHITE)
-	garden._drops(sp, Vector3(0, 0.18, -0.06), false).material_override = Shapes.mat(Color(1, 1, 1, 0.7))
-	Shapes.ball(_tools.harvest, 0.1, Vector3.ZERO, Color("ffe135"))
+	Props.make("props/insecticida", sp, Vector3(0, -0.1, 0), PI)
+	Garden.drops(sp, Vector3(0, 0.13, -0.08), false, Color(1, 1, 1, 0.35))
+	Props.make("props/limon", _tools.harvest)
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if _intro:
+		return
 	if e.is_action_pressed("menu"):
 		if ui.busy():
 			_resume()
@@ -107,7 +126,7 @@ func _unhandled_input(e: InputEvent) -> void:
 # En _input y no en _unhandled_input: con el ratón capturado, cualquier
 # marcador en el centro de la pantalla se quedaría el movimiento.
 func _input(e: InputEvent) -> void:
-	if e is InputEventMouseMotion and not ui.busy():
+	if e is InputEventMouseMotion and not ui.busy() and _intro == null:
 		var k := lerpf(0.0006, 0.005, ui.sensitivity)
 		player.rotation.y -= e.relative.x * k
 		camera.rotation.x = clampf(camera.rotation.x - e.relative.y * k, -1.45, 1.45)
@@ -123,7 +142,7 @@ func _physics_process(dt: float) -> void:
 	if not ui.paused():
 		sim.tick(dt)
 	var dir := Vector3.ZERO
-	if not ui.busy():
+	if not ui.busy() and _intro == null:
 		var v := Input.get_vector("left", "right", "fwd", "back")
 		dir = player.basis * Vector3(v.x, 0, v.y)
 	var speed := RUN if Input.is_action_pressed("run") else WALK
@@ -140,7 +159,8 @@ func _physics_process(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	garden.update(dt)
-	_interact(dt)
+	if _intro == null:
+		_interact(dt)
 	ui.refresh()
 
 
@@ -149,10 +169,15 @@ func _process(dt: float) -> void:
 ## Todo lo que se puede mirar ahora: {key, pos, action, arg, label, time}.
 func _things() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	if not sim.started:
+		out.append({"key": "start", "pos": Sim.STAND + Vector3(0, 0.8, 0), "action": "start", "arg": null, "label": "Empezar tu negocio", "time": 0.6})
+		return out
 	for i in Sim.PLOTS.size():
 		var o := sim.plot_option(i)
-		out.append({"key": "plot%d" % i, "pos": Sim.PLOTS[i] + Vector3(0, 0.9, 0), "action": o.action, "arg": i, "label": o.label, "time": o.time})
-	var press := {"key": "press", "pos": Garden.PRESS + Vector3(0, 1, 0), "action": "press", "arg": null, "label": "Exprimir 2 limones", "time": 1.6}
+		if o.label == "":
+			continue
+		out.append({"key": "plot%d" % i, "pos": Sim.PLOTS[i] + Vector3(0, lerpf(0.3, 1.0, sim.plots[i].growth), 0), "action": o.action, "arg": i, "label": o.label, "time": o.time})
+	var press := {"key": "press", "pos": Garden.PRESS + Vector3(0, 0.25, 0), "action": "press", "arg": null, "label": "Exprimir 2 limones", "time": 1.6}
 	if sim.juicer_running():
 		press.merge({"action": "", "label": "La exprimidora trabaja sola"}, true)
 	elif sim.lemons < Sim.LEMONS_PER_GLASS:
@@ -160,7 +185,7 @@ func _things() -> Array[Dictionary]:
 	elif sim.cups < 1:
 		press.merge({"action": "", "label": "No te quedan vasos (portátil)"}, true)
 	out.append(press)
-	var stand := {"key": "stand", "pos": Sim.STAND + Vector3(0.6, 1.1, 0), "action": "serve", "arg": null, "label": "Servir (%s)" % Sim.euros(sim.price), "time": 0.35}
+	var stand := {"key": "stand", "pos": Sim.STAND + Vector3(0, 0.95, 0.1), "action": "serve", "arg": null, "label": "Servir (%s)" % Sim.euros(sim.price), "time": 0.35}
 	if sim.queue().is_empty():
 		stand.merge({"action": "", "label": "Puesto: esperando clientes"}, true)
 	elif sim.glasses < 1:
@@ -248,6 +273,10 @@ func _act(action: String, arg: Variant) -> void:
 func _on_event(kind: String, data: Dictionary) -> void:
 	sounds.play(kind)
 	match kind:
+		"start":
+			ui.toast("Tus padres te han dejado %s" % Sim.euros(sim.money), Color("cdf2b8"))
+			sounds.play("served")
+			_save()
 		"served": ui.toast("+ %s" % Sim.euros(data.amount), Color("cdf2b8"))
 		"sold":
 			ui.toast("+ %s por limones sueltos" % Sim.euros(data.amount), Color("cdf2b8"))
@@ -293,6 +322,24 @@ func _load() -> void:
 		DirAccess.copy_absolute(ProjectSettings.globalize_path(save_path), ProjectSettings.globalize_path(save_path + ".rota"))
 
 
+func _load_settings() -> void:
+	var c := ConfigFile.new()
+	if c.load("user://ajustes.cfg") == OK:
+		ui.sensitivity = clampf(float(c.get_value("juego", "raton", 0.5)), 0.0, 1.0)
+		sounds.volume = clampf(float(c.get_value("juego", "volumen", 0.7)), 0.0, 1.0)
+		ui.high_quality = bool(c.get_value("juego", "calidad", true))
+
+
+func _save_settings() -> void:
+	var c := ConfigFile.new()
+	c.set_value("juego", "raton", ui.sensitivity)
+	c.set_value("juego", "volumen", sounds.volume)
+	c.set_value("juego", "calidad", ui.high_quality)
+	c.save("user://ajustes.cfg")
+	ui.show_quality()
+	Scenery.set_quality(get_tree(), ui.high_quality)
+
+
 func _new_game() -> void:
 	sim = Sim.new()
 	_save()
@@ -307,6 +354,6 @@ func _quit() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		_quit()
-	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and not ui.busy():
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready() and _intro == null and not ui.busy():
 		ui.open_pause()
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

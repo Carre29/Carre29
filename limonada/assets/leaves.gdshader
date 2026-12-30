@@ -1,0 +1,21 @@
+shader_type spatial;
+render_mode cull_disabled, depth_draw_opaque, diffuse_lambert_wrap;
+uniform sampler2D tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+
+void vertex() {
+	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float s = sin(TIME * 1.4 + w.x * 1.3 + w.z * 1.7) + 0.5 * sin(TIME * 3.1 + w.y * 4.0);
+	VERTEX.xz += s * 0.012 * smoothstep(0.2, 1.5, VERTEX.y);
+}
+
+void fragment() {
+	vec4 c = texture(tex, UV);
+	// Los mipmaps adelgazan las hojas de lejos: se compensa aquí.
+	ALPHA = c.a * (1.0 + max(0.0, textureQueryLod(tex, UV).x) * 0.25);
+	ALPHA_SCISSOR_THRESHOLD = 0.42;
+	ALBEDO = c.rgb;
+	ROUGHNESS = 0.62;
+	SPECULAR = 0.3;
+	BACKLIGHT = c.rgb * 0.5;
+	if (!FRONT_FACING) NORMAL = -NORMAL;
+}

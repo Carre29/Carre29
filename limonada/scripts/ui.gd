@@ -7,12 +7,16 @@ signal request(action: String, arg: Variant)
 signal closed
 signal new_game
 signal quit_game
+signal settings_changed
 
-const INK := Color("3b2f2a")
-const PAPER := Color("fff8e4")
-const LEMON := Color("ffd23f")
+const INK := Color("23272e")
+const PAPER := Color("f4f5f6")
+const LEMON := Color("f2c230")
+const GLASS := Color(0.09, 0.10, 0.12, 0.78)
 
 var sensitivity := 0.5
+var high_quality := true
+var _quality: Button
 var sim: Sim
 var sounds: Sounds
 var _hud: Control
@@ -106,15 +110,21 @@ func _build_hud() -> void:
 	_hud.add_child(left)
 	var v := VBoxContainer.new()
 	left.add_child(v)
-	_money = _label(v, "", 34)
-	_stock = _label(v, "", 18)
-	_rep = _label(v, "", 18)
+	left.add_theme_stylebox_override("panel", _style(GLASS, 10, 18, 12))
+	_money = _label(v, "", 32)
+	_money.add_theme_color_override("font_color", Color("8fe388"))
+	_stock = _label(v, "", 17)
+	_rep = _label(v, "", 17)
+	for l: Label in [_stock, _rep]:
+		l.add_theme_color_override("font_color", Color("e8eaed"))
 
 	var top := PanelContainer.new()
 	top.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 20)
 	top.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_hud.add_child(top)
-	_goal = _label(top, "", 20)
+	top.add_theme_stylebox_override("panel", _style(GLASS, 10, 18, 9))
+	_goal = _label(top, "", 19)
+	_goal.add_theme_color_override("font_color", Color.WHITE)
 
 	var dot := Panel.new()
 	dot.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, 0.85), 4, 0, 0))
@@ -161,6 +171,8 @@ func refresh() -> void:
 	_stock.text = "Limones: %d\nVasos: %d\nLimonadas: %d\nInsecticida: %d\nLimoneros sin plantar: %d" % [
 		sim.lemons, sim.cups, sim.glasses, sim.spray, sim.saplings]
 	_rep.text = "Fama: %.1f / 5" % sim.rep
+	_stock.visible = sim.started
+	_rep.visible = sim.started
 	_goal.text = sim.goal()
 	if _laptop.visible:
 		_refresh_laptop()
@@ -193,7 +205,7 @@ func _build_laptop() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_laptop.add_child(center)
 	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", _style(Color("2d3142"), 18, 16, 16))
+	frame.add_theme_stylebox_override("panel", _style(Color("17191d"), 14, 14, 14))
 	center.add_child(frame)
 	var screen := PanelContainer.new()
 	frame.add_child(screen)
@@ -203,7 +215,7 @@ func _build_laptop() -> void:
 
 	var head := HBoxContainer.new()
 	v.add_child(head)
-	_label(head, "La tienda del limón", 30).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_label(head, "Suministros Pérez", 28).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_laptop_money = _label(head, "", 28)
 	_button(head, "Cerrar", func() -> void: closed.emit())
 
@@ -220,6 +232,9 @@ func _build_laptop() -> void:
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar.add_child(gap)
 	_button(bar, "Vender 5 limones sueltos (1,00 €)", func() -> void: request.emit("sell_lemons", null))
+
+	var dream := _label(v, "Tu sueño: una casa en la playa por 250.000 €", 16)
+	dream.add_theme_color_override("font_color", Color("5d6672"))
 
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -239,7 +254,7 @@ func _build_laptop() -> void:
 		t.add_theme_constant_override("separation", 0)
 		h.add_child(t)
 		var title := _label(t, info.name, 20)
-		_label(t, info.desc, 15).add_theme_color_override("font_color", Color("6b5f54"))
+		_label(t, info.desc, 15).add_theme_color_override("font_color", Color("5d6672"))
 		var b := _button(h, "", func() -> void: request.emit("buy", item))
 		b.custom_minimum_size.x = 112
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -278,9 +293,10 @@ func _build_pause() -> void:
 	_label(v, "Pausa", 34)
 	_button(v, "Seguir jugando", func() -> void: closed.emit())
 	_label(v, "Sensibilidad del ratón", 18)
-	_slider(v, sensitivity, func(x: float) -> void: sensitivity = x)
+	_slider(v, sensitivity, func(x: float) -> void: sensitivity = x; settings_changed.emit())
 	_label(v, "Volumen", 18)
-	_slider(v, 0.7, func(x: float) -> void: sounds.volume = x)
+	_slider(v, sounds.volume, func(x: float) -> void: sounds.volume = x; settings_changed.emit())
+	_quality = _button(v, "", func() -> void: high_quality = not high_quality; settings_changed.emit())
 	_confirm = _button(v, "Partida nueva", _ask_new)
 	_button(v, "Guardar y salir", func() -> void: quit_game.emit())
 
@@ -302,6 +318,10 @@ func _ask_new() -> void:
 		new_game.emit()
 
 
+func show_quality() -> void:
+	_quality.text = "Calidad gráfica: %s" % ("alta" if high_quality else "baja")
+
+
 func open_laptop() -> void:
 	_laptop.show()
 	_hud.hide()
@@ -309,6 +329,7 @@ func open_laptop() -> void:
 
 
 func open_pause() -> void:
+	show_quality()
 	_confirm.text = "Partida nueva"
 	_pause.show()
 

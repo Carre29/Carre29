@@ -6,7 +6,7 @@ extends RefCounted
 
 signal event(kind: String, data: Dictionary)
 
-const SAVE_VERSION := 1
+const SAVE_VERSION := 2
 
 # --- Equilibrio ---
 const GROW_TIME := 35.0
@@ -26,20 +26,22 @@ const THIEF_GRACE := 150.0
 
 # --- Lugares (metros). La calle está hacia +z ---
 const PLOTS: Array[Vector3] = [
-	Vector3(-1.8, 0, -0.5), Vector3(-4.6, 0, -0.5), Vector3(-7.4, 0, -0.5), Vector3(1.0, 0, -0.5),
-	Vector3(-1.8, 0, -3.6), Vector3(-4.6, 0, -3.6), Vector3(-7.4, 0, -3.6), Vector3(1.0, 0, -3.6)]
-const STAND := Vector3(2.2, 0, 7.2)
-const QUEUE_Z := 8.5
-const WALK_Z := 9.6
+	Vector3(-1.6, 0, 4.9), Vector3(-3.7, 0, 4.9), Vector3(-1.6, 0, 2.8), Vector3(-3.7, 0, 2.8),
+	Vector3(-5.8, 0, 4.9), Vector3(-5.8, 0, 2.8), Vector3(-7.9, 0, 4.9), Vector3(-7.9, 0, 2.8)]
+const STAND := Vector3(2.4, 0, 7.55)
+const QUEUE_Z := 8.75
+const WALK_Z := 9.65
+const WALK_SPEED := 1.5
+const START_MONEY := 1500
 const STREET_X := 22.0
 
 const SHOP := {
 	"cups": {"name": "10 vasos", "desc": "Sin vasos no hay limonada.", "cost": [150], "stock": true},
 	"spray": {"name": "Insecticida (5 usos)", "desc": "Mata los bichos al momento y protege la planta un rato.", "cost": [250], "stock": true},
-	"sapling": {"name": "Limonero joven", "desc": "Plántalo en una parcela vacía.", "cost": [300], "stock": true},
-	"plot": {"name": "Parcela nueva", "desc": "Más huerto. El limonero va aparte.", "cost": [800, 1400, 2200, 3200, 4500, 6000]},
+	"sapling": {"name": "Limonero joven", "desc": "Plántalo en un hueco libre del huerto.", "cost": [300], "stock": true},
+	"plot": {"name": "Ampliar el huerto", "desc": "Sitio para un limonero más. El árbol va aparte.", "cost": [800, 1400, 2200, 3200, 4500, 6000]},
 	"can": {"name": "Regadera grande", "desc": "Riegas más rápido y el agua dura el doble.", "cost": [2000]},
-	"sign": {"name": "Cartel", "desc": "Se para más gente en el puesto.", "cost": [3500, 8000]},
+	"sign": {"name": "Mejorar el puesto", "desc": "Primero pizarras, luego un toldo. Se para más gente.", "cost": [3500, 8000]},
 	"juicer": {"name": "Exprimidora eléctrica", "desc": "Exprime sola mientras haya limones y vasos.", "cost": [4500]},
 	"fence": {"name": "Valla", "desc": "Se acabaron los ladrones de limones.", "cost": [5500]},
 	"sprinkler": {"name": "Riego automático", "desc": "No vuelvas a tocar la regadera.", "cost": [11000]},
@@ -48,13 +50,14 @@ const SHOP := {
 
 var rng := RandomNumberGenerator.new()
 var time := 0.0
-var money := 600
+var started := false
+var money := 0
 var price := 150
 var lemons := 0
-var cups := 10
+var cups := 0
 var glasses := 0
-var spray := 3
-var saplings := 1
+var spray := 0
+var saplings := 0
 var rep := 1.0
 var up := {"plot": 0, "can": 0, "sign": 0, "juicer": 0, "fence": 0, "sprinkler": 0, "key": 0}
 var stats := {"harvested": 0, "squeezed": 0, "served": 0, "lost": 0, "earned": 0, "watered": 0, "planted": 0, "stolen": 0}
@@ -78,12 +81,13 @@ func _init(seed_value := -1) -> void:
 	for i in PLOTS.size():
 		plots.append({"owned": i < 2, "planted": false, "growth": 0.0, "water": 0.0,
 			"ripe": 0, "fruit_t": 0.0, "bugs": 0.0, "eat_t": 0.0, "protect": 0.0})
-	plots[0].merge({"planted": true, "growth": 0.8, "water": 0.25}, true)
 
 
 # ---------------------------------------------------------------- Avance ---
 
 func tick(dt: float) -> void:
+	if not started:
+		return
 	time += dt
 	for i in plots.size():
 		_tick_plot(i, dt)
@@ -156,11 +160,11 @@ func _tick_customers(dt: float) -> void:
 	for c in customers:
 		c.say_t = maxf(0.0, c.say_t - dt)
 		if c.state == "walk":
-			c.pos.x += c.dir * 1.8 * dt
+			c.pos.x += c.dir * WALK_SPEED * dt
 			if absf(c.pos.x - STAND.x) < 0.6:
 				_customer_decides(c)
 		elif c.state == "queue":
-			c.pos = c.pos.move_toward(Vector3(STAND.x + slot * 1.1, 0, QUEUE_Z), 1.8 * dt)
+			c.pos = c.pos.move_toward(Vector3(STAND.x + slot * 1.1, 0, QUEUE_Z), WALK_SPEED * dt)
 			slot += 1
 			c.patience -= dt / 35.0
 			if c.patience <= 0.0:
@@ -169,8 +173,8 @@ func _tick_customers(dt: float) -> void:
 				stats.lost += 1
 				event.emit("lost", {"id": c.id})
 		else:
-			c.pos.z = move_toward(c.pos.z, WALK_Z, 1.8 * dt)
-			c.pos.x += c.dir * 1.8 * dt
+			c.pos.z = move_toward(c.pos.z, WALK_Z, WALK_SPEED * dt)
+			c.pos.x += c.dir * WALK_SPEED * dt
 	customers = customers.filter(func(c: Dictionary) -> bool: return absf(c.pos.x) <= STREET_X + 1.0)
 
 
@@ -201,11 +205,11 @@ func _tick_thief(dt: float) -> void:
 		var target := _best_target()
 		if _next_thief <= 0.0 and target >= 0:
 			_next_thief = rng.randf_range(70, 120)
-			thief = {"pos": Vector3(-20, 0, 3.0), "state": "sneak", "plot": target, "t": 0.0, "loot": 0}
+			thief = {"pos": Vector3(-20, 0, 6.0), "state": "sneak", "plot": target, "t": 0.0, "loot": 0}
 			event.emit("thief", {})
 		return
 	if thief.state == "sneak":
-		var goal := PLOTS[thief.plot] + Vector3(0, 0, 1.1)
+		var goal := PLOTS[thief.plot] + Vector3(0, 0, 0.85)
 		thief.pos = thief.pos.move_toward(goal, 2.3 * dt)
 		if thief.pos.distance_to(goal) < 0.05:
 			thief.t += dt
@@ -216,7 +220,7 @@ func _tick_thief(dt: float) -> void:
 				thief.state = "flee"
 				event.emit("stolen", {"n": thief.loot})
 	else:
-		thief.pos = thief.pos.move_toward(Vector3(-21, 0, 3.0), 3.6 * dt)
+		thief.pos = thief.pos.move_toward(Vector3(-21, 0, 6.0), 3.6 * dt)
 		if thief.pos.x < -20.5:
 			thief = {}
 
@@ -236,7 +240,7 @@ func _best_target() -> int:
 func plot_option(i: int) -> Dictionary:
 	var p := plots[i]
 	if not p.owned:
-		return {"action": "", "label": "Parcela en venta (míralo en el portátil)", "time": 0.0}
+		return {"action": "", "label": "", "time": 0.0}
 	if not p.planted:
 		if saplings > 0:
 			return {"action": "plant", "label": "Plantar limonero", "time": 0.8}
@@ -260,7 +264,15 @@ func plot_option(i: int) -> Dictionary:
 ## Única puerta de entrada para cambiar la partida. Devuelve "" si ha ido
 ## bien o el motivo por el que no se puede.
 func act(action: String, arg: Variant = null) -> String:
+	if not started and action != "start":
+		return "Primero empieza el negocio en la mesa"
 	match action:
+		"start":
+			if started:
+				return "El negocio ya está en marcha"
+			started = true
+			money = START_MONEY
+			event.emit("start", {})
 		"plant", "spray", "squash", "harvest", "water":
 			if not (arg is int) or arg < 0 or arg >= plots.size():
 				return "Parcela incorrecta"
@@ -416,12 +428,15 @@ func _buy(item: String) -> String:
 # ------------------------------------------------------------- Objetivos ---
 
 func goal() -> String:
+	if not started: return "Ve a la mesa y empieza tu negocio"
+	if stats.planted == 0 and saplings == 0: return "Abre el portátil y compra un limonero joven"
+	if stats.planted == 0: return "Planta el limonero en el huerto, al lado de la mesa"
 	if stats.watered == 0: return "Riega el limonero: mantén E mirándolo"
-	if stats.planted == 0: return "Planta el limonero joven en la parcela vacía"
 	if stats.harvested == 0: return "Espera a que salgan limones y recógelos"
-	if stats.squeezed == 0: return "Exprime 2 limones en la mesa del jardín"
-	if stats.served == 0: return "Sirve a un cliente en el puesto de la acera"
-	if up.plot == 0: return "Compra una parcela nueva en el portátil"
+	if stats.squeezed == 0 and cups == 0: return "Compra vasos en el portátil"
+	if stats.squeezed == 0: return "Exprime 2 limones en la mesa"
+	if stats.served == 0: return "Sirve a tu primer cliente en la mesa"
+	if up.plot == 0: return "Amplía el huerto desde el portátil"
 	if stats.served < 15: return "Sirve 15 limonadas (%d/15)" % stats.served
 	if up.juicer == 0: return "Ahorra para la exprimidora eléctrica"
 	if up.fence == 0: return "Compra la valla para que no te roben"
@@ -436,7 +451,7 @@ static func euros(cents: int) -> String:
 
 # --------------------------------------------------------------- Guardado ---
 
-const SAVED: Array[String] = ["time", "money", "price", "lemons", "cups", "glasses", "spray",
+const SAVED: Array[String] = ["started", "time", "money", "price", "lemons", "cups", "glasses", "spray",
 	"saplings", "rep", "up", "stats", "plots", "hatch_open"]
 
 

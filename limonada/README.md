@@ -11,8 +11,10 @@ En Godot 4.6: *Importar* → `project.godot` → F5.
 ## Cómo está montado
 - `scripts/sim.gd`: reglas, precios y equilibrio. Todo cambio pasa por `act()`.
 - `scripts/main.gd`: jugador, interacción y guardado.
-- `scripts/garden.gd`, `scenery.gd`, `shapes.gd`: lo que se ve.
+- `scripts/intro.gd`: historia del principio (diálogos y planos).
+- `scripts/garden.gd`, `scenery.gd`, `person.gd`, `props.gd`: lo que se ve.
 - `scripts/ui.gd`, `sounds.gd`: pantallas y sonido.
+- `tools/`: scripts que generan modelos y texturas. Licencias en `CREDITOS.md`.
 
 Las reglas están separadas de los gráficos para el multijugador con amigos de Steam:
 el anfitrión ejecutará `Sim` y los demás le enviarán sus acciones. Aún no está hecho.
@@ -21,7 +23,8 @@ el anfitrión ejecutará `Sim` y los demás le enviarán sus acciones. Aún no e
 ```
 godot --headless --path . --import
 godot --headless --path . --script tests/test_sim.gd
-xvfb-run godot --path . --fixed-fps 60 --script tests/play.gd -- /tmp
+godot --headless --path . --fixed-fps 60 --script tests/play.gd
+xvfb-run godot --path . --fixed-fps 60 --script tests/shots.gd -- /tmp inicio,avanzada
 ```
 
 ## Crear el .exe
