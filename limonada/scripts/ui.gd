@@ -401,7 +401,7 @@ func toggle_bag() -> void:
 
 func _draw_bag() -> void:
 	var c := sim.cellar
-	var now := str([sim.lemons, sim.hands, sim.cups, sim.glasses, sim.spray, sim.saplings, sim.rep, sim.goal(), c.cash, c.seeds, c.leaves, c.bags, c.bags_empty, c.orders.size()])
+	var now := str([sim.lemons, sim.hands, sim.cups, sim.glasses, sim.spray, sim.saplings, sim.rep, sim.goal(), sim.store, c.cash, c.seeds, c.leaves, c.bags, c.bags_empty, c.orders.size()])
 	if now == _bag_shown:
 		return
 	_bag_shown = now
@@ -411,7 +411,7 @@ func _draw_bag() -> void:
 	for k: String in sim.hands.bags:
 		carrying.append(["p_" + k, Cellar.PLANTS[k].name, sim.hands.bags[k]])
 	_items("Llevas encima", carrying)
-	_items("En casa", [["i_limon", "Cajón", sim.lemons], ["cups", "Vasos", sim.cups], ["limonada", "Limonadas", sim.glasses], ["spray", "Insecticida", sim.spray], ["sapling", "Limoneros", sim.saplings]])
+	_items("En casa", [["i_limon", "Cajón", sim.lemons], ["cups", "Vasos", sim.cups], ["limonada", "Limonadas", sim.glasses], ["spray", "Insecticida", sim.spray], ["sapling", "Limoneros", sim.saplings]] + ([["limones", "Cajas de 100", sim.store]] if sim.shed_open else []))
 	if sim.hatch_open:
 		for part: Array in [["Semillas", c.seeds], ["Hojas", c.leaves], ["Bolsas en la estantería", c.bags]]:
 			if not part[1].is_empty():
@@ -469,7 +469,7 @@ func _sold_here(item: String) -> bool:
 
 # Se rehace solo cuando cambia algo, para no quitar un botón a mitad de un clic.
 func _draw_shop() -> void:
-	var now := str([_where, _tab, _selected, _cart, sim.money, sim.price, sim.lemons >= 5, sim.up, sim.staff, sim.boxes.size(), sim.parcels.size(), sim.hands.box])
+	var now := str([_where, _tab, _selected, _cart, sim.money, sim.price, sim.lemons >= 5, sim.up, sim.staff, sim.boxes.size(), sim.parcels.size(), sim.hands.box, sim.store, sim.shipped, sim.flat])
 	if now == _shop_shown or (_shop_shown != "" and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		return
 	_shop_shown = now
@@ -591,6 +591,7 @@ func _icon_of(item: String) -> String:
 		"basket": return "mochila" if l > 0 else "cesta"
 		"fence": return ["fence", "camara", "alarma"][mini(l, 2)]
 		"sign": return ["pizarra", "sign", "luces"][mini(l, 2)]
+		"flavor": return "sirope%d" % (mini(l, 2) + 1)
 	return item
 
 
@@ -635,8 +636,8 @@ func _side(parent: Node) -> void:
 		_paint(b, Color("e3e6e0"), INK)
 	var total := maxi(0, sim.cart_total(_cart, _where))
 	if _where == "net" and not _cart.is_empty():
-		_label(v, "Transporte: %s" % Sim.euros(Sim.FEE), 16, GREY).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		total += Sim.FEE
+		_label(v, "Transporte: %s" % (Sim.euros(sim.fee()) if sim.fee() > 0 else "gratis (primer envío del día)"), 16, GREY).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		total += sim.fee()
 	var sum := _label(v, "Total: %s" % Sim.euros(total), 23, Color("c0392b") if total > sim.money else INK)
 	sum.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_pay = _button(v, "Comprar", _checkout)
@@ -696,13 +697,23 @@ func _draw_home(p: Node) -> void:
 	price.custom_minimum_size.x = 110
 	price.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_button(a, "  +  ", func() -> void: request.emit("price", sim.price + 10))
+	var d := sim.demand()
+	_label(p, "A este precio se para: %s" % ("nadie" if d <= 0.0 else "muy poca gente" if d < 0.25 else "alguna gente" if d < 0.6 else "bastante gente" if d < 0.9 else "casi todo el mundo"), 17, Color("c0392b") if d < 0.25 else GREY)
+	if sim.shed_open:
+		var w := _home_row(p, "Vender una caja de %d limones (tienes %d)" % [Sim.BOX_LEMONS, sim.store])
+		_button(w, "Vender por %s" % Sim.euros(Sim.BOX_SALE), func() -> void: request.emit("sell_box", null)).disabled = sim.store < 1
 	var b := _home_row(p, "Vender 5 limones sueltos")
 	_button(b, "Vender por 1,00 €", func() -> void: request.emit("sell_lemons", null)).disabled = sim.lemons < 5
 	var f := _home_row(p, "Fama")
 	_label(f, ("%.1f / 5" % sim.rep).replace(".", ","), 24)
 	_wrapped(p, "Sube cada vez que sirves y baja si un cliente se va enfadado. Con fama 5 viene un 50 % más de gente y paga hasta un 25 % más.", 16, GREY, 900)
-	var c := _home_row(p, "Ahorrar para tu primer piso")
-	_label(c, "%s de 60.000 €" % Sim.euros(sim.money), 20)
+	var c := _home_row(p, "Tu primer piso" if sim.flat else "Ahorrar para tu primer piso")
+	if sim.flat:
+		_label(c, "¡Es tuyo!", 22, Color("2f8a4a"))
+		return
+	_label(c, "%s de %s" % [Sim.euros(mini(sim.money, Sim.DREAM)), Sim.euros(Sim.DREAM)], 20)
+	if sim.money >= Sim.DREAM:
+		_button(c, "¡Comprar!", func() -> void: request.emit("flat", null))
 	var bar := ProgressBar.new()
 	bar.max_value = Sim.DREAM
 	bar.value = sim.money
@@ -757,7 +768,9 @@ func refresh_dad() -> void:
 	if not night:
 		for o: Dictionary in talk.options:
 			_button(_dad_list, o.label, func() -> void: request.emit(o.action, null))
-	if sim.stats.served > 0:
+	if sim.stats.served > 0 and not sim.can_sleep():
+		_label(_dad_list, "Puedes terminar el día a partir de las 18:00.", 16, Color("aab1bb"))
+	elif sim.can_sleep():
 		var text := "Terminar el día %d" % sim.day
 		var b := _button(_dad_list, text, func() -> void: pass)
 		b.pressed.connect(func() -> void:
@@ -795,6 +808,17 @@ func open_report(d: Dictionary) -> void:
 	for who: String in d.quit:
 		_label(_report_body, "%s se ha ido: no podías pagarle." % who, 17, Color("c0392b"))
 	_button(_report_body, "Empezar el día %d" % (d.day + 1), func() -> void: closed.emit())
+	_report.show()
+
+
+## Final de esta versión: te vas de casa.
+func open_flat(day: int) -> void:
+	close_all()
+	_hud.hide()
+	_empty(_report_body)
+	_label(_report_body, "¡Tienes tu propio piso!", 34).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_wrapped(_report_body, "Has tardado %d días y %d limonadas.\n\nMamá: «¿Y ahora quién me trae limones?»\nPapá: «...Oye. ¿No necesitarás a alguien para el puesto?»\n\nPuedes seguir jugando: el negocio es tuyo." % [day, sim.stats.served], 21, INK, 560)
+	_button(_report_body, "Seguir jugando", func() -> void: closed.emit())
 	_report.show()
 
 

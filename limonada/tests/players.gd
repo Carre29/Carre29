@@ -11,7 +11,7 @@ func _initialize() -> void:
 
 func style(r: RandomNumberGenerator) -> Dictionary:
 	return {"slow": r.randf_range(0.8, 2.6), "price": [100, 150, 150, 200, 250, 300][r.randi() % 6], "forget": r.randf_range(0.0, 0.35), "save": r.randf_range(0, 1500),
-		"cellar": r.randf() < 0.6, "shops": r.randf() < 0.4, "sleeps": r.randf() < 0.75, "hires": r.randf() < 0.5, "seed": r.randi()}
+		"cellar": r.randf() < 0.75, "first": r.randf() < 0.5, "shops": r.randf() < 0.4, "sleeps": r.randf() < 0.75, "hires": r.randf() < 0.5, "seed": r.randi()}
 
 func play(n: int) -> Dictionary:
 	var r := RandomNumberGenerator.new(); r.seed = 1000 + n
@@ -19,9 +19,12 @@ func play(n: int) -> Dictionary:
 	var s := Sim.new(n)
 	var m := {"st": st, "first_sale": -1.0, "cellar": -1.0, "news": [0.0], "idle": 0.0, "m30": 0, "served": 0, "gap": 0.0, "acts": {}, "bored": 0.0, "night_wait": 0.0}
 	s.act("start"); s.act("price", st.price)
+	s.event.connect(func(k: String, _d: Dictionary) -> void:
+		if k in ["happening", "discovered"]: m.news.append(s.time))
 	var busy: float = 20.0 * st.slow
-	var wish := ["basket", "plot", "sign", "juicer", "plot", "fence", "plot", "sprinkler", "can", "sign", "plot", "fence", "plot", "basket", "plot", "sign", "fence"]
+	var wish := ["basket", "plot", "sign", "juicer", "plot", "fence", "plot", "sprinkler", "can", "sign", "plot", "fence", "plot", "basket", "plot", "sign", "fence", "flavor", "flavor", "flavor"]
 	# Cada uno compra en un orden algo distinto
+	wish.insert(4, "flavor"); wish.pop_back()
 	for k in 6:
 		var a := r.randi() % (wish.size() - 1); var x: String = wish[a]; wish[a] = wish[a + 1]; wish[a + 1] = x
 	var end := MINUTES * 60.0
@@ -64,15 +67,24 @@ func step(s: Sim, st: Dictionary, r: RandomNumberGenerator, wish: Array, m: Dict
 	var free := s.plots.filter(func(p: Dictionary) -> bool: return p.owned and not p.planted).size() - s.saplings - s.in_transit("sapling")
 	if free > 0: cart.sapling = free
 	if not cart.is_empty():
-		var fee := Sim.FEE
+		var fee := s.fee()
 		if s.money >= s.cart_total(cart) + fee: s.act("checkout", ["net", cart]); return act("comprar suministros", 8.0)
 		if cart.has("cups") and s.lemons >= 5: s.act("sell_lemons"); return act("vender limones", 5.0)
-	if s.family < 2 and s.stats.served >= 15 and s.money > Sim.FAMILY[s.family] + 1500: s.act("family"); m.news.append(s.time); return act("papá", 12.0)
-	if s.family == 2 and not s.hatch_open and st.cellar: s.act("key"); s.act("shed"); s.act("hatch"); m.cellar = s.time; m.news.append(s.time); return act("papá", 25.0)
+	if s.family < 2 and s.stats.served >= Sim.FAMILY_AFTER[s.family] and s.money > Sim.FAMILY[s.family] + 600: s.act("family"); m.news.append(s.time); return act("papá", 12.0)
+	if s.has_key and not s.shed_open: s.act("shed"); m.news.append(s.time); return act("trastero", 12.0)
+	if s.shed_open and not s.hatch_open and st.cellar: s.act("rug"); s.act("hatch"); m.cellar = s.time; m.news.append(s.time); return act("trastero", 15.0)
+	if s.shed_open and s.lemons >= Sim.CRATE_MAX and s.hands.lemons == 0 and s.act("fill_box") == "":
+		s.act("store_box")
+		if s.store > 4: s.act("sell_box")
+		return act("guardar cajas", 14.0)
+	if s.lemons < 10 and s.store > 0 and s.hands.lemons == 0 and s.act("unstore_box") == "": s.act("empty_box"); return act("guardar cajas", 12.0)
+	if st.first and s.hatch_open and s.queue().size() < 2:
+		var d := cellar(s, s.cellar, m)
+		if d.t > 0: return d
 	if st.hires:
 		for k: String in Sim.STAFF:
 			if not s.staff[k] and s.money > Sim.STAFF[k].hire * 1.6 + 3000 and not s.is_night(): s.act("hire", k); m.news.append(s.time); return act("contratar", 8.0)
-	if not wish.is_empty() and s.cost(wish[0]) >= 0 and s.money >= s.cost(wish[0]) + 400 + st.save:
+	if not wish.is_empty() and s.cost(wish[0]) >= 0 and s.money >= s.cost(wish[0]) + 300 + st.save:
 		var item: String = wish.pop_front()
 		m.news.append(s.time)
 		if st.shops and s.hands.lemons == 0: s.act("checkout", [Sim.SHOP[item].shop, {item: 1}]); return act("ir a la tienda", 26.0)
@@ -149,7 +161,7 @@ func report(all: Array) -> void:
 	for p in [100, 150, 200, 250, 300]:
 		var g := all.filter(func(m): return m.st.price == p)
 		if not g.is_empty(): print("Precio %.2f €: ganan %.0f € de media (%d jugadores)" % [p / 100.0, g.reduce(func(a, m): return a + m.earned / 100.0, 0.0) / g.size(), g.size()])
-	for k in ["hires", "shops", "cellar", "sleeps"]:
+	for k in ["hires", "shops", "cellar", "first", "sleeps"]:
 		var y := all.filter(func(m): return m.st[k]); var n := all.filter(func(m): return not m.st[k])
 		print("%s: sí ganan %.0f €, no %.0f €" % [k, y.reduce(func(a, m): return a + m.earned / 100.0, 0.0) / y.size(), n.reduce(func(a, m): return a + m.earned / 100.0, 0.0) / n.size()])
 	var acts := {}; var total := 0.0

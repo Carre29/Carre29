@@ -4,8 +4,12 @@ extends Node3D
 
 const LAPTOP := Sim.STAND + Vector3(-0.95, 0.76, -0.05)
 const PRESS := Sim.STAND + Vector3(0.95, 0.76, -0.05)
-const HATCH := Vector3(7.7, 0, -1.2)
-const SHED_DOOR := HATCH + Vector3(-1.5, 0, 0)
+const SHED := Vector3(8.0, 0, -1.4)
+const HATCH := SHED + Vector3(-0.35, 0, -1.15)
+const SHED_DOOR := SHED + Vector3(-1.8, 0, 0.75)
+# Dos estanterías para cajas de limones: pared del fondo y pared derecha.
+const STORE_RACKS: Array[Vector3] = [SHED + Vector3(1.48, 0, 1.0), SHED + Vector3(0.35, 0, 1.88)]
+const STORE_AT := SHED + Vector3(1.1, 1.0, 1.5)
 const PORCH := Vector3(3.6, 0.16, -4.75)
 const FRUIT_AT: Array[Vector3] = [Vector3(0.12, 1.08, 0.64), Vector3(-0.52, 1.30, 0.42), Vector3(0.62, 1.34, 0.26), Vector3(0.24, 1.60, 0.52), Vector3(-0.64, 1.02, 0.10)]
 
@@ -41,6 +45,11 @@ var _door: Node3D
 var _door_wall: StaticBody3D
 var _hatch_root: Node3D
 var _lid: Node3D
+var _rug: Node3D
+var _hint: OmniLight3D
+var _store: Array[Node3D] = []
+var _syrups: Array[Node3D] = []
+var _rain: CPUParticles3D
 var _soil := {}
 
 
@@ -51,6 +60,7 @@ func _ready() -> void:
 	_make_stand()
 	_make_shelf()
 	_make_shed()
+	_make_rain()
 	_truck = Props.make("props/camion", self, Vector3(0, -0.12, 12.2), -PI / 2)
 	_truck.hide()
 	for k: String in Sim.SHOPS:
@@ -201,6 +211,8 @@ func _make_stand() -> void:
 		Props.make("props/medio_limon", _halves, PRESS - Sim.STAND + Vector3(-0.3 + x, 0.045, -0.12), x * 9.0)
 	_juicer = Props.make("props/exprimidora", _business, PRESS - Sim.STAND, PI)
 	Props.make("props/jarra", _business, Vector3(0.45, 0.763, 0.08), 0.6)
+	for i in 3:
+		_syrups.append(Props.make("props/sirope%d" % (i + 1), _business, Vector3(-0.62 + i * 0.10, 0.763, -0.24), i * 1.0))
 	for i in 12:
 		_glasses.append(Props.make("props/vaso", _business, Vector3(-0.42 + (i % 6) * 0.13, 0.763, 0.22 - (i / 6) * 0.13), i * 1.7))
 	var crate := Props.make("props/caja", _business, Sim.CRATE - Sim.STAND, 0.12, 1.15)
@@ -256,12 +268,29 @@ func _make_shelf() -> void:
 	_shelf.can = Props.make("props/regadera", s, Vector3(0.62, 1.22, 0.0), -0.6, 1.0)
 
 
-# El trastero del abuelo. La trampilla está dentro: desde fuera no se ve.
+# El trastero del abuelo: almacén de limones. La trampilla está dentro, bajo la alfombra.
 func _make_shed() -> void:
-	Props.make("props/trastero", self, HATCH)
-	for w: Array in [[Vector3(3, 3, 0.2), Vector3(0, 1.5, -1.5)], [Vector3(3, 3, 0.2), Vector3(0, 1.5, 1.5)], [Vector3(0.2, 3, 3), Vector3(1.5, 1.5, 0)],
-			[Vector3(0.2, 3, 0.95), Vector3(-1.5, 1.5, -1.02)], [Vector3(0.2, 3, 0.95), Vector3(-1.5, 1.5, 1.02)]]:
-		Props.wall(self, w[0], HATCH + w[1])
+	Props.make("props/trastero", self, SHED)
+	for w: Array in [[Vector3(3.6, 3, 0.2), Vector3(0, 1.5, -2.2)], [Vector3(3.6, 3, 0.2), Vector3(0, 1.5, 2.2)], [Vector3(0.2, 3, 4.4), Vector3(1.8, 1.5, 0)],
+			[Vector3(0.2, 3, 2.4), Vector3(-1.8, 1.5, -1.0)], [Vector3(0.2, 3, 0.9), Vector3(-1.8, 1.5, 1.75)], [Vector3(0.5, 3, 1.65), Vector3(1.5, 1.5, 1.0)], [Vector3(1.65, 3, 0.5), Vector3(0.35, 1.5, 1.9)]]:
+		Props.wall(self, w[0], SHED + w[1])
+	for k in 2:
+		var turn := -PI / 2 if k == 0 else PI
+		var rack := Props.make("props/estante", self, STORE_RACKS[k], turn, 0.98)
+		for i in 6:
+			_store.append(Props.make("props/caja_limones", rack, Vector3(-0.38 + (i % 2) * 0.76, 0.18 + (i / 2) * 0.52, 0.0), 0.0, 1.02))
+	_rug = Node3D.new()
+	_rug.position = HATCH
+	add_child(_rug)
+	Props.box(_rug, Vector3(2.0, 0.03, 2.0), Vector3(0, 0.02, 0), Props.mat("carpet"))
+	for s in [-1, 1]:
+		Props.box(_rug, Vector3(2.0, 0.034, 0.16), Vector3(0, 0.02, 0.82 * s), Props.color(Color(0.85, 0.72, 0.45)))
+	# Un resplandor morado se cuela por debajo de la puerta... y de la alfombra.
+	_hint = OmniLight3D.new()
+	_hint.light_color = Color(0.65, 0.3, 1.0)
+	_hint.omni_range = 2.4
+	_hint.position = SHED_DOOR + Vector3(-0.25, 0.12, 0)
+	add_child(_hint)
 	_door = Node3D.new()
 	_door.position = SHED_DOOR + Vector3(0, 0, 0.54)
 	add_child(_door)
@@ -279,15 +308,30 @@ func _make_shed() -> void:
 	_lid.position = Vector3(0, 0.10, -0.79)
 	_hatch_root.add_child(_lid)
 	Props.make("props/trampilla_tapa", _lid)
-	Props.make("props/caja", self, HATCH + Vector3(1.1, 0, 1.15), 0.3)
-	Props.make("props/bidon", self, HATCH + Vector3(1.12, 0, -1.15), 0.4, 0.8)
+	Props.make("props/bidon", self, SHED + Vector3(1.4, 0, -1.8), 0.4, 0.8)
 	_make_stairs()
 	var lamp := OmniLight3D.new()
 	lamp.light_color = Color(1.0, 0.8, 0.55)
-	lamp.light_energy = 0.55
-	lamp.omni_range = 2.6
-	lamp.position = HATCH + Vector3(0, 1.8, 0)
+	lamp.light_energy = 0.8
+	lamp.omni_range = 3.6
+	lamp.position = SHED + Vector3(0, 2.0, 0.3)
 	add_child(lamp)
+
+
+func _make_rain() -> void:
+	_rain = drops(self, Vector3(0, 9, 3), false, Color(0.80, 0.88, 1.0, 0.55))
+	(_rain.mesh as SphereMesh).height = 0.55
+	(_rain.mesh as SphereMesh).radius = 0.007
+	_rain.amount = 1400
+	_rain.lifetime = 1.0
+	_rain.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_rain.emission_box_extents = Vector3(16, 0.5, 12)
+	_rain.direction = Vector3(0.05, -1, 0)
+	_rain.spread = 2
+	_rain.initial_velocity_min = 7.0
+	_rain.initial_velocity_max = 9.0
+	_rain.scale_amount_min = 1.5
+	_rain.scale_amount_max = 2.2
 
 
 # Escalera de verdad que baja a oscuras. Entras por -X, así que baja hacia +X.
@@ -297,8 +341,8 @@ func _make_stairs() -> void:
 	add_child(well)
 	var brick := Props.color(Color(0.20, 0.13, 0.11))
 	for s in [-1, 1]:
-		Props.box(well, Vector3(1.7, 3.05, 0.12), Vector3(0, -1.46, 0.765 * s), brick)
-		Props.box(well, Vector3(0.12, 3.05, 1.7), Vector3(0.765 * s, -1.46, 0), brick)
+		Props.box(well, Vector3(1.7, 3.0, 0.12), Vector3(0, -1.505, 0.765 * s), brick)
+		Props.box(well, Vector3(0.12, 3.0, 1.7), Vector3(0.765 * s, -1.505, 0), brick)
 	Props.box(well, Vector3(1.7, 0.1, 1.7), Vector3(0, -2.95, 0), Props.color(Color(0.03, 0.025, 0.025)))
 	for i in 8:
 		# Cada peldaño, más oscuro que el anterior.
@@ -336,7 +380,17 @@ func update(dt: float) -> void:
 	_door.rotation.y = lerp_angle(_door.rotation.y, 2.7 if sim.shed_open else 0.0, minf(1.0, dt * 4))
 	_door_wall.process_mode = Node.PROCESS_MODE_DISABLED if sim.shed_open else Node.PROCESS_MODE_INHERIT
 	(_door_wall.get_child(0) as CollisionShape3D).disabled = sim.shed_open
-	_hatch_root.visible = sim.shed_open
+	_hatch_root.visible = sim.rug_moved
+	_rug.position = _rug.position.lerp(HATCH + (Vector3(0.0, 0, 1.75) if sim.rug_moved else Vector3.ZERO), minf(1.0, dt * 5))
+	_rug.scale = _rug.scale.lerp(Vector3(1, 1, 0.35) if sim.rug_moved else Vector3.ONE, minf(1.0, dt * 5))
+	_hint.light_energy = 0.0 if sim.hatch_open or not sim.started else maxf(0.0, sin(now * 1.1) + 0.35 * sin(now * 7.0)) * 1.4
+	if sim.shed_open:
+		_hint.position = HATCH + Vector3(0, 0.15, 0)
+	for i in _store.size():
+		_store[i].visible = i < sim.store
+	for i in _syrups.size():
+		_syrups[i].visible = i < sim.up.flavor
+	_rain.emitting = not sim.happening.is_empty() and sim.happening.kind == "lluvia"
 	_lid.rotation.x = lerp_angle(_lid.rotation.x, -1.9 if sim.hatch_open else 0.0, minf(1.0, dt * 2))
 	_draw_people(dt)
 	_draw_staff(dt)
@@ -359,7 +413,7 @@ func _draw_security(now: float) -> void:
 	if sim.up.fence > 1 and _cameras == null:
 		_cameras = Node3D.new()
 		add_child(_cameras)
-		for at: Array in [[Vector3(-5.6, 2.75, -5.45), 0.4], [Vector3(6.15, 2.2, 0.35), -0.9]]:
+		for at: Array in [[Vector3(-5.6, 2.75, -5.45), 0.4], [Vector3(6.1, 2.2, 0.95), -0.9]]:
 			Props.make("props/camara", _cameras, at[0], at[1], 1.4)
 	if sim.up.fence > 2 and _alarm == null:
 		_alarm = Props.make("props/alarma", self, Vector3(1.75, 2.3, -5.4), 0.0, 1.5)
@@ -376,7 +430,7 @@ func _draw_delivery(dt: float) -> void:
 	for b: Dictionary in sim.boxes:
 		seen[b.id] = true
 		if not _boxes.has(b.id):
-			var n := Props.make("props/caja_envio", self, b.pos, b.id * 0.7)
+			var n := Props.make("props/caja_limones" if b.items.has(Sim.LEMON_BOX) else "props/caja_envio", self, b.pos, b.id * 0.7)
 			n.scale = Vector3.ONE * 0.2
 			n.create_tween().tween_property(n, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			_boxes[b.id] = n
@@ -442,7 +496,9 @@ func _draw_people(dt: float) -> void:
 		elif c.state == "queue":
 			# Solo habla el primero de la cola, para que no se pisen los textos.
 			if first:
-				who.say.text = "Una limonada, por favor" if c.patience > 0.4 else "¿Me atiendes ya?"
+				who.say.text = ("¡Qué sed! Pago %s" % Sim.euros(c.price) if c.vip else "Una limonada, por favor") if c.patience > 0.4 else "¿Me atiendes ya?"
+				if c.vip:
+					who.say.modulate = Color(1.0, 0.85, 0.3)
 			first = false
 		if c.state == "queue" and c.patience <= 0.4:
 			who.say.modulate = Color(1.0, 0.6, 0.45)
@@ -519,13 +575,17 @@ func _draw_secret(dt: float) -> void:
 		seen[l.id] = true
 		var who := _buyer(l)
 		who.say.text = ""
-		who.gesture = "take" if l.t > 0.0 else ""
-		if l.happy and l.t < Cellar.TAKE_TIME * 0.5:
-			who.hold_cup("bolsita")
-			who.set_mood("happy")
-		elif not l.happy:
+		who.gesture = ""
+		if not l.happy:
 			who.set_mood("angry")
-		who.move(l.pos, dt, _faces(l.place))
+			who.move(l.pos, dt, _faces(l.place))
+		elif l.t > Cellar.SHOW_TIME:
+			who.gesture = "take"
+			if l.t < Cellar.SHOW_TIME + Cellar.TAKE_TIME * 0.5:
+				who.hold_cup("b_" + l.plant)
+			who.move(l.pos, dt, _faces(l.place))
+		else:
+			Effects.show(who, l, dt, _faces(l.place))
 	_drop_missing(_buyers, seen)
 	if sim.cellar.cop.is_empty():
 		if _cop:

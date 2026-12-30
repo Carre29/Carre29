@@ -34,6 +34,7 @@ const PLACES := [
 const YIELD := 3
 const CARRY := 6  # bolsas que te puedes llevar encima
 const TAKE_TIME := 1.0
+const SHOW_TIME := 9.0  # lo prueba allí mismo, y se nota
 const DRY_TIME := 45.0
 const CROSS_LEAVES := 2
 const LAUNDER := 500  # céntimos sucios que limpia cada limonada servida
@@ -87,7 +88,7 @@ func tick(dt: float) -> void:
 	for l in leaving:
 		l.t -= dt
 		if l.t <= 0.0:
-			l.pos = l.pos.move_toward(l.to, 1.8 * dt)
+			l.pos = l.pos.move_toward(l.to, (0.5 if l.plant == "oro" else 1.8) * dt)
 	leaving = leaving.filter(func(l: Dictionary) -> bool: return l.pos != l.to)
 	_tick_cop(dt)
 
@@ -115,7 +116,7 @@ func _tick_orders(dt: float) -> void:
 
 
 func _send_away(o: Dictionary, wait: float, happy: bool) -> void:
-	leaving.append({"id": o.id, "pos": o.pos, "to": PLACES[o.place].from, "place": o.place, "look": o.look, "t": wait, "happy": happy})
+	leaving.append({"id": o.id, "pos": o.pos, "to": PLACES[o.place].from, "place": o.place, "look": o.look, "plant": o.plant if happy else "", "t": wait, "happy": happy})
 
 
 func _new_order() -> void:
@@ -355,7 +356,7 @@ func _deliver(id: Variant, sim: Sim) -> String:
 	if sim.hands.bags.get(o.plant, 0) < o.qty:
 		return "Tienes que llevar encima %d × %s" % [o.qty, PLANTS[o.plant].name]
 	_add(sim.hands.bags, o.plant, -o.qty)
-	_send_away(o, TAKE_TIME, true)
+	_send_away(o, TAKE_TIME + SHOW_TIME, true)
 	orders.erase(o)
 	if cop_near(o.pos):
 		var fine := cash / 5
@@ -371,8 +372,8 @@ func _deliver(id: Variant, sim: Sim) -> String:
 
 
 ## Al servir una limonada, parte del dinero sucio pasa por la caja del puesto.
-func launder() -> int:
-	var n := mini(cash, LAUNDER)
+func launder(limit := LAUNDER) -> int:
+	var n := mini(cash, mini(LAUNDER, limit))
 	cash -= n
 	stats.laundered += n
 	return n

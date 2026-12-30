@@ -148,7 +148,7 @@ func _run() -> void:
 	check(main.ui._selected == "juicer", "tocar un producto lo explica")
 	await click(main.ui._cart_list.get_child(1).get_child(1))
 	await click(main.ui._pay)
-	check(main.ui._cart.is_empty() and s.money == 1500 - 750 - Sim.FEE and s.cups == 0, "comprar con transporte")
+	check(main.ui._cart.is_empty() and s.money == 1500 - 750 and s.shipped == 1 and s.fee() == Sim.FEE and s.cups == 0, "comprar; el primer envío es gratis")
 	await tap(KEY_ESCAPE)
 	check(not main.ui.busy(), "Esc cierra el portátil")
 	skip(s, 5)
@@ -246,7 +246,7 @@ func _run() -> void:
 	await tap(KEY_F, 0.4)
 	check(s.thief.get("state", "") == "down" and main.garden._thief.gesture == "fall", "patada y al suelo")
 	# Tienda de la calle
-	s.money = 9000; s.boxes.clear()
+	s.money = 9000; s.boxes.clear(); s.stats.served = 45; s._next_happening = 1e9; s.happening = {}; s.customers.clear()
 	var shop: Vector3 = Sim.SHOPS.hogar.pos
 	await stand_at(shop + Vector3(0, 0, 0.6), shop + Vector3(0, 1.3, -1.0))
 	await tap(KEY_E)
@@ -258,7 +258,7 @@ func _run() -> void:
 	check(main.ui.busy() and seen.is_visible_in_tree() and s.money == 9000, "los avisos se ven con la tienda abierta")
 	s.hands.lemons = 0
 	await click(main.ui._pay)
-	check(not main.ui.busy() and s.hands.box == {"juicer": 1} and s.money == 4500, "sin transporte y con la caja en la mano")
+	check(not main.ui.busy() and s.hands.box == {"juicer": 1} and s.money == 6000, "sin transporte y con la caja en la mano")
 	await stand_at(Vector3(2.4, 0, 6.2), Sim.STAND + Vector3(0, 0.9, 0))
 	await tap(KEY_E, 1.8)
 	check(s.up.juicer == 1 and main.garden._juicer.visible, "cambiar la exprimidora")
@@ -266,14 +266,12 @@ func _run() -> void:
 	await hold(KEY_W, 3.0)
 	check(main.player.position.x > 24.0, "se puede andar por la calle")
 	# Papá, llave y trastero
-	s.family = 0; s.money = 9000
+	s.family = 0; s.money = 9000; s.rep = 1.0
 	await stand_at(Vector3(3.6, 0, -3.1), Garden.PORCH + Vector3(0, 1.0, -0.3))
 	await tap(KEY_E)
 	check(main.ui._dad.visible and main.garden._dad != null, "papá abre la puerta")
 	await press_button("Toma, tus 15 €")
-	await press_button("Pagar 60 € de luz, agua y comida")
-	await press_button("¿Me dejas la llave del trastero del abuelo?")
-	check(s.has_key and s.money == 1500, "pagar y pedir la llave")
+	check(s.has_key and s.money == 7500, "te da la llave del trastero")
 	await tap(KEY_ESCAPE)
 	await stand_at(Garden.SHED_DOOR + Vector3(-1.3, 0, 0), Garden.SHED_DOOR + Vector3(0, 1.1, 0))
 	main.player.rotation.y = -PI / 2
@@ -281,19 +279,42 @@ func _run() -> void:
 	check(main.player.position.x < Garden.SHED_DOOR.x, "la puerta cerrada no se atraviesa")
 	await look_at(Garden.SHED_DOOR + Vector3(0, 1.1, 0))
 	await tap(KEY_E, 0.7)
-	check(s.shed_open and main.garden._hatch_root.visible, "abrir el trastero descubre la trampilla")
-	await stand_at(Garden.SHED_DOOR + Vector3(0.35, 0, 0), Garden.HATCH + Vector3(0, 0.2, 0))
+	check(s.shed_open and not main.garden._hatch_root.visible, "abrir el trastero: la trampilla sigue tapada")
+	# Llenar una caja y guardarla
+	s.lemons = 130
+	await stand_at(Sim.CRATE + Vector3(0, 0, -1.4), Sim.CRATE + Vector3(0, 0.35, 0))
+	await tap(KEY_E, 1.6)
+	check(s.lemons == 30 and main.hands._lemon_box.visible, "llenar una caja de 100")
+	await stand_at(Garden.SHED_DOOR + Vector3(-0.9, 0, 0), Garden.SHED_DOOR + Vector3(3, 1.0, 0.4))
+	await hold(KEY_W, 0.6)
+	check(main.player.position.x > Garden.SHED_DOOR.x + 0.3, "se entra con la caja")
+	await look_at(Garden.STORE_AT)
+	await tap(KEY_E, 1.1)
+	check(s.store == 1 and main.garden._store[0].visible, "y se guarda en la estantería")
+	await tap(KEY_E, 0.8)
+	check(s.store == 0 and s.hands.box.has(Sim.LEMON_BOX), "y se vuelve a coger")
+	await tap(KEY_E, 1.1)
+	await look_at(Garden.HATCH + Vector3(0, 0.1, 0))
+	await tap(KEY_E, 1.1)
+	check(s.rug_moved and main.garden._hatch_root.visible, "bajo la alfombra hay una trampilla")
+	await create_timer(1.0).timeout
+	await look_at(Garden.HATCH + Vector3(0, 0.2, 0))
 	await tap(KEY_E, 1.0)
 	check(s.hatch_open, "abrir la trampilla")
 	await _cellar(s)
 	# Terminar el día
-	s.staff.seller = true; s.money = 9000
+	s.staff.seller = true; s.money = 9000; s.day_t = Sim.DAY_TIME * 0.5
 	await stand_at(Vector3(3.6, 0, -3.1), Garden.PORCH + Vector3(0, 1.0, -0.3))
 	await tap(KEY_E)
+	check(find_button("Terminar el día 1") == null, "a mediodía no se puede terminar el día")
+	await tap(KEY_ESCAPE)
+	s.day_t = Sim.DAY_TIME * 0.8
+	await look_at(Garden.PORCH + Vector3(0, 1.0, -0.3))
+	await tap(KEY_E)
 	await press_button("Terminar el día 1")
-	check(s.day == 1, "de día pide confirmar")
+	check(s.day == 1, "por la tarde pide confirmar")
 	await press_button("Aún es de día. ¿Seguro? Pulsa otra vez")
-	check(main.ui._report.visible and s.day == 2 and s.money == 1000, "resumen del día")
+	check(main.ui._report.visible and s.day == 2 and s.money == 6000, "resumen del día")
 	await press_button("Empezar el día 2")
 	check(not main.ui.busy(), "empieza el día 2")
 	s.day_t = Sim.DAY_TIME + 20.0
@@ -373,8 +394,9 @@ func _cellar(s: Sim) -> void:
 	await stand_at(V.AT + V.ENTRY, V.AT + V.LADDER + Vector3(0, 1.4, -0.4))
 	await tap(KEY_E, 0.5)
 	check(not main.inside and get_nodes_in_group("sol")[0].visible and main.player.position.distance_to(Garden.HATCH) < 2.0, "subir al trastero")
-	main.player.rotation.y = PI / 2
-	await hold(KEY_W, 0.8)
+	check(main.player.position.x > Garden.SHED_DOOR.x and main.player.position.z < Garden.SHED.z + 1.5, "apareces dentro del trastero")
+	await stand_at(Garden.SHED_DOOR + Vector3(0.8, 0, 0), Garden.SHED_DOOR + Vector3(-3, 1.2, 0))
+	await hold(KEY_W, 0.6)
 	check(main.player.position.x < Garden.SHED_DOOR.x - 0.5, "salir por la puerta")
 	skip(s, 20)
 	c.cop = {}
@@ -382,3 +404,17 @@ func _cellar(s: Sim) -> void:
 	await stand_at(spot + Vector3(0, 0, 1.6), spot + Vector3(0, 1.3, 0))
 	await tap(KEY_E, 0.8)
 	check(c.delivered == 1 and c.cash == 900, "entregar el pedido")
+	var who: Person = main.garden._buyers[700]
+	await create_timer(4.0).timeout
+	check(who.position.y > 0.2 and who._cup != null, "Nube Azul: el comprador flota (%.2f m)" % who.position.y)
+	# Todas las plantas tienen efecto propio, sin errores
+	for k: String in Cellar.PLANTS:
+		c.leaving.assign([{"id": 800, "pos": spot, "to": Cellar.PLACES[0].from, "place": 0, "look": 1, "plant": k, "t": Cellar.SHOW_TIME + 1.0, "happy": true}])
+		var top := 0.0; var texts := {}
+		for i in 40:
+			await create_timer(0.2).timeout
+			if main.garden._buyers.has(800):
+				top = maxf(top, main.garden._buyers[800].position.y); texts[main.garden._buyers[800].say.text] = true
+		check(texts.size() > 1 and (k not in ["azul", "globo", "opera", "pluma"] or top > 0.3), "efecto de %s (sube %.1f m)" % [Cellar.PLANTS[k].name, top])
+		c.leaving.clear()
+		await frames(3)

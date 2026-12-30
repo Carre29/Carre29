@@ -269,7 +269,7 @@ static func _blocked(p: Vector3) -> bool:
 		return true
 	if absf(p.x - 3.95) < 1.0 and p.z > -5.4:
 		return true
-	if (absf(p.x - Garden.HATCH.x) < 1.7 and absf(p.z - Garden.HATCH.z) < 1.7) or p.distance_to(Sim.STAND) < 0.6:
+	if (absf(p.x - Garden.SHED.x) < 2.0 and absf(p.z - Garden.SHED.z) < 2.4) or p.distance_to(Sim.STAND) < 0.6:
 		return true
 	return p.x > -9.0 and p.x < -0.5 and p.z > 1.7 and p.z < 6.0
 

@@ -48,7 +48,7 @@ func _initialize() -> void:
 	run(s, 20)
 	check(s.plots[1].growth < 0.06, "sin agua no crece")
 	# Compras: internet cobra transporte y llega en camión; todo o nada
-	s = ready_sim(3); s.money = 2799
+	s = ready_sim(3); s.money = 2799; s.shipped = 1
 	check(s.cart_total({"plot": 2, "cups": 2}) == 2500, "total del carrito")
 	check(s.act("checkout", ["net", {"plot": 2, "cups": 2}]) != "" and s.money == 2799, "sin dinero para el transporte no compra nada")
 	s.money = 2800
@@ -79,14 +79,52 @@ func _initialize() -> void:
 	s.up.basket = 1
 	check(s.carry_max() == 12, "con cesta caben más")
 	# Papá: deudas, llave y trastero
-	s = ready_sim(3); s.stats.served = 5
-	check(s.act("family") != "" and s.dad_talk().options.is_empty(), "papá espera a que vendas")
-	s.stats.served = 15; s.money = 7500
-	check(s.act("key") != "" and s.act("shed") != "" and s.act("hatch") != "", "sin pagar no hay llave")
-	check(s.act("family") == "" and s.act("family") == "" and s.money == 0 and s.act("family") != "", "pagar a papá")
-	check(s.act("hatch") != "" and s.act("key") == "" and s.act("shed") == "" and s.act("hatch") == "" and s.hatch_open, "llave, trastero y trampilla")
+	s = ready_sim(3); s.stats.served = 5; s.money = 5000
+	check(s.act("family") != "" and s.dad_talk().options.is_empty() and s.act("shed") != "", "papá espera a que vendas")
+	s.stats.served = 10
+	check(s.act("family") == "" and s.has_key and s.money == 3500 and s.act("family") != "", "al devolver los 15 € te da la llave")
+	check(s.act("rug") != "" and s.act("shed") == "" and s.act("hatch") != "" and s.act("rug") == "" and s.act("hatch") == "" and s.hatch_open, "trastero, alfombra y trampilla")
+	s.stats.served = 45; s.rep = 2.0
+	check(s.act("family") == "" and s.money == 0 and s.rep == 3.0, "pagar los gastos da fama")
+	# El precio se fija al ponerse en la cola
+	s = ready_sim(3); s.price = 100; s.stats.served = 40; s.glasses = 9; s.stats.squeezed = 0; s._next_happening = 1e9
+	s.customers.assign([{"id": 1, "pos": Vector3(Sim.STAND.x, 0, Sim.WALK_Z), "dir": 1.0, "state": "walk", "patience": 1.0, "say": "", "say_t": 0.0, "mood": "", "cup": false, "t": 0.0, "price": 0, "vip": false, "max_price": 300, "look": 1}])
+	run(s, 2)
+	s.act("price", 500)
+	var before_ := s.money
+	check(s.act("serve") == "" and s.money == before_ + 100, "subir el precio con gente en la cola no la estafa")
+	s.act("price", 500)
+	check(s.demand() == 0.0, "a 5 € no interesa a nadie")
+	s.act("price", 100)
+	check(s.demand() == 1.0, "a 1 € interesa a todos")
+	# Dormir: solo por la tarde
+	s = ready_sim(3)
+	check(s.act("sleep") != "" and s.day == 1, "por la mañana no se duerme")
+	s.day_t = Sim.DAY_TIME * 0.76
+	check(s.act("sleep") == "" and s.act("sleep") != "" and s.day == 2, "desde las 18 h sí, y una vez")
+	# Cajas de 100 limones
+	s = ready_sim(3); s.has_key = true; s.shed_open = true; s.lemons = 145; s.hands.lemons = 12; s.up.basket = 1
+	check(s.act("drop_lemons") == "" and s.lemons == 150 and s.hands.lemons == 7 and s.act("drop_lemons") != "", "el cajón se llena")
+	s.hands.lemons = 0
+	check(s.act("fill_box") == "" and s.lemons == 50 and s.act("fill_box") != "" and s.act("water", 0) != "", "llenar una caja")
+	check(s.act("unpack", "shelf") != "" and s.act("store_box") == "" and s.store == 1 and s.hands.box.is_empty() and s.act("store_box") != "", "guardarla en el trastero")
+	check(s.act("unstore_box") == "" and s.store == 0 and s.act("empty_box") == "" and s.lemons == 150 and s.act("unstore_box") != "", "traerla de vuelta")
+	s.lemons = 150; s.act("fill_box")
+	check(s.act("drop_box", Vector3(1, 0, 7)) == "" and s.act("take_box", s.boxes[0].id) == "", "se puede dejar en el suelo")
+	s.act("store_box"); var got := s.money
+	check(s.act("sell_box") == "" and s.money == got + Sim.BOX_SALE and s.act("sell_box") != "", "vender una caja entera")
+	# Sucesos y piso
+	for kind: String in Sim.HAPPENINGS:
+		s = ready_sim(9); s.stats.squeezed = 0; s.start_happening(kind); s.plots[0].water = 0.1; run(s, 1)
+		check(s.happening.kind == kind and (kind != "lluvia" or s.plots[0].water > 0.95) and (kind != "turistas" or s.customers.size() == 6), "suceso: " + kind)
+		run(s, 95)
+		check(s.happening.is_empty(), "y se acaba")
+	s = ready_sim(9); s.money = Sim.DREAM - 1
+	check(s.act("flat") != "", "el piso no se regala")
+	s.money += 1
+	check(s.act("flat") == "" and s.flat and s.money == 0 and s.act("flat") != "", "comprar el piso")
 	# Día y noche
-	s = ready_sim(3); s.price = 100; s.lemons = 200; s.cups = 200; s.up.juicer = 1; s.staff.seller = true; s.money = 9000
+	s = ready_sim(3); s.price = 100; s.lemons = 200; s.cups = 200; s.up.juicer = 1; s.staff.seller = true; s.money = 9000; s._next_happening = 1e9
 	run(s, Sim.DAY_TIME + 30)
 	check(s.is_night() and s.customers.filter(func(c: Dictionary) -> bool: return c.state == "walk").is_empty(), "de noche no vienen clientes")
 	check(s.today.served > 10 and s.today.sales == s.today.served * 100, "la vendedora vende y se apunta")
@@ -94,14 +132,14 @@ func _initialize() -> void:
 	s.event.connect(func(k: String, d: Dictionary) -> void:
 		if k == "day_end": reports.append(d))
 	var had := s.money
-	check(s.act("sleep") == "" and s.day == 2 and not s.is_night() and s.money == had - 8000, "dormir paga el sueldo")
-	check(reports[0].day == 1 and reports[0].profit == reports[0].sales - 8000 - reports[0].spent, "resumen del día")
-	s.money = 100
+	check(s.act("sleep") == "" and s.day == 2 and not s.is_night() and s.money == had - 3000, "dormir paga el sueldo")
+	check(reports[0].day == 1 and reports[0].profit == reports[0].sales - 3000 - reports[0].spent, "resumen del día")
+	s.money = 100; s.day_t = Sim.DAY_TIME
 	check(s.act("sleep") == "" and not s.staff.seller, "sin sueldo se va")
 	# Recolector
 	s = ready_sim(3); s.money = 8000
-	check(s.act("hire", "picker") == "" and s.act("hire", "picker") != "" and s.act("hire", "rey") != "" and s.money == 0, "contratar")
-	s.up.sprinkler = 1; run(s, 120)
+	check(s.act("hire", "picker") == "" and s.act("hire", "picker") != "" and s.act("hire", "rey") != "" and s.money == 2000, "contratar")
+	s.up.sprinkler = 1; s.money = 0; run(s, 120)
 	check(s.lemons >= 8, "el jardinero llena el cajón (%d)" % s.lemons)
 	s.spray = 2; s.plots[0].bugs = 0.5; run(s, 25)
 	check(s.plots[0].bugs == 0.0 and s.spray == 1, "y echa insecticida")
@@ -158,9 +196,13 @@ func _initialize() -> void:
 	var t := Sim.new(7)
 	check(t.from_dict(bytes_to_var(var_to_bytes(s.to_dict()))), "carga")
 	check(t.to_dict() == s.to_dict(), "carga idéntica")
-	check(not Sim.new().from_dict({}) and not Sim.new().from_dict({"version": 6}), "rechaza basura")
+	check(not Sim.new().from_dict({}) and not Sim.new().from_dict({"version": 7}), "rechaza basura")
 	var old := s.to_dict(); old.version = 3; old.erase("cellar")
 	check(t.from_dict(old) and t.cellar.seeds == {"azul": 2}, "carga partidas de antes del sótano")
+	old = s.to_dict(); old.version = 6; old.family = 2; old.hatch_open = true; old.up.erase("flavor")
+	for k in ["rug_moved", "store", "flat", "shipped"]: old.erase(k)
+	t = Sim.new(7)
+	check(t.from_dict(old) and t.rug_moved and t.has_key and t.up.flavor == 0 and t.store == 0, "carga partidas de la versión 7")
 	old = {"version": 4, "started": true, "time": 9.0, "money": 77, "up": {"plot": 1, "key": 1, "fence": 1, "sign": 2, "can": 0, "juicer": 1, "sprinkler": 0}, "hatch_open": true}
 	t = Sim.new(7)
 	check(t.from_dict(old) and t.money == 77 and t.has_key and t.shed_open and t.up.fence == 1 and t.up.basket == 0 and not t.up.has("key"), "carga partidas de la versión anterior")
@@ -172,7 +214,7 @@ func _initialize() -> void:
 	s.act("sell_lemons"); s.act("sell_lemons")
 	check(s.act("checkout", ["hogar", {"cups": 1}]) == "", "se sale de la ruina")
 	s = Sim.new(30); s.act("start")
-	check(s.act("checkout", ["net", {"cups": 8}]) == "", "gastarlo todo en vasos")
+	check(s.act("checkout", ["net", {"cups": 10}]) == "", "gastarlo todo en vasos")
 	run(s, 5)
 	check(s.saplings == 1 and s.act("plant", 0) == "", "mamá te saca del apuro")
 	run(s, 5)
@@ -232,8 +274,8 @@ func cellar_tests() -> void:
 	check(c.leaving.is_empty(), "el comprador se va andando")
 	var money := s.money
 	c.cash = 700; s.glasses = 2; s.price = 100
-	s.customers.assign([{"id": 1, "pos": Vector3(Sim.STAND.x, 0, Sim.QUEUE_Z), "dir": 1.0, "state": "queue", "patience": 1.0, "say": "", "say_t": 0.0, "max_price": 500, "look": 1}])
-	check(s.act("serve") == "" and s.money == money + 600 and c.cash == 200, "la limonada blanquea")
+	s.customers.assign([{"id": 1, "pos": Vector3(Sim.STAND.x, 0, Sim.QUEUE_Z), "dir": 1.0, "state": "queue", "patience": 1.0, "say": "", "say_t": 0.0, "max_price": 500, "look": 1, "price": 200, "vip": false, "mood": "", "cup": false, "t": 0.0}])
+	check(s.act("serve") == "" and s.money == money + 700 and c.cash == 200, "la limonada blanquea")
 	c.cash = 200; s.money = 200
 	check(s.act("market", "seed:roja") != "" and s.act("market", "seed:globo") != "" and s.act("market", "nada") != "", "lo que no se vende")
 	check(s.act("market", "seed:verde") == "" and c.cash == 0 and s.money == 100, "paga primero en sucio")
@@ -297,7 +339,7 @@ func bot(seed_value: int) -> void:
 	s.act("start"); s.act("price", 180)
 	var busy := 0.0
 	var log := []
-	var order := ["basket", "plot", "sign", "plot", "juicer", "FAMILY", "plot", "plot", "picker", "sign", "fence", "plot", "sprinkler", "plot", "seller", "basket"]
+	var order := ["basket", "FAMILY", "plot", "sign", "plot", "juicer", "plot", "plot", "picker", "sign", "fence", "plot", "sprinkler", "plot", "seller", "basket"]
 	while s.time < 3 * 3600 and not (order.is_empty() and s.hatch_open):
 		s.tick(0.1)
 		busy -= 0.1
@@ -308,6 +350,7 @@ func bot(seed_value: int) -> void:
 			continue
 		if not s.boxes.is_empty() and s.hands.lemons == 0: s.act("take_box", s.boxes[0].id); busy = 3.0; continue
 		if s.is_night() and s.act("sleep") == "": busy = 5.0; continue
+		if s.lemons >= Sim.CRATE_MAX and s.shed_open and s.act("fill_box") == "": s.act("store_box"); busy = 12.0; continue
 		if s.thief_caught_red_handed() and (s.thief.loot > 0 or s.thief.state == "steal"): s.act("shoo"); busy = 5.0; continue
 		var cart := {}
 		if s.cups < 5 and s.in_transit("cups") == 0: cart.cups = 2
@@ -320,7 +363,7 @@ func bot(seed_value: int) -> void:
 			var next: String = order[0]
 			var done := false
 			if next == "FAMILY":
-				if s.money > 9000: s.act("family"); s.act("family"); s.act("key"); s.act("shed"); s.act("hatch"); done = s.hatch_open
+				if s.money > 1800: s.act("family"); s.act("shed"); s.act("rug"); s.act("hatch"); done = s.hatch_open
 			elif Sim.STAFF.has(next): done = s.money > Sim.STAFF[next].hire + 4000 and s.act("hire", next) == ""
 			else: done = s.money >= s.cost(next) + Sim.FEE + 300 and s.act("checkout", ["net", {next: 1}]) == ""
 			if done: log.append("%s d%d %d:%02d" % [next, s.day, s.time / 60, int(s.time) % 60]); order.pop_front(); busy = 8.0; continue

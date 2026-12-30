@@ -15,6 +15,8 @@ var _faces: Array[MeshInstance3D] = []
 var _mood := {"happy": 0.0, "angry": 0.0}
 var _mood_to := ""
 var _cup: Node3D
+var lift := 0.0  # altura extra (hay plantas que hacen flotar)
+var calm := 1.0  # velocidad de los gestos
 
 
 static func of(n: int) -> String:
@@ -44,7 +46,7 @@ static func create(who: String) -> Person:
 func play(a: String, speed := 1.0) -> void:
 	if anim.current_animation != a and anim.assigned_animation != a or (a not in ["fall", "take"] and not anim.is_playing()):
 		anim.play(a, 0.2)
-	anim.speed_scale = speed
+	anim.speed_scale = speed * calm
 
 
 func set_mood(m: String) -> void:
@@ -69,8 +71,9 @@ func hold_cup(what := "vaso") -> void:
 # La posición de las reglas avanza a saltos de 1/60 s y la pantalla puede ir
 # más rápida, así que se suaviza; si no, la persona parecería parada a ratos.
 func move(to: Vector3, dt: float, still_angle := NAN, walk := "walk") -> void:
+	to.y += lift
 	var before := position
-	if position.distance_to(to) > 3.0:
+	if position.distance_to(to) > 12.0 or (lift == 0.0 and position.distance_to(to) > 3.0):
 		position = to
 		before = to
 	else:

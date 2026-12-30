@@ -4,7 +4,7 @@ extends SceneTree
 const ITEMS := {"cups": ["pila_vasos", 0.5, 0.30, 0.09], "limonada": ["vaso", 0.5, 0.24, 0.09], "spray": ["insecticida", 0.7, 0.30, 0.125], "sapling": ["plantel", 0.4, 0.82, 0.34],
 	"plot": ["", 0.6, 2.9, 0.1], "can": ["regadera", 0.9, 0.50, 0.17], "sign": ["toldo", 0.5, 3.6, 1.35], "juicer": ["exprimidora", 0.5, 0.68, 0.29],
 	"fence": ["valla", 0.45, 2.2, 0.55], "sprinkler": ["aspersor", 0.5, 0.42, 0.18], "cesta": ["cesta", 0.5, 0.50, 0.17], "mochila": ["mochila", 2.7, 0.72, 0.27], "camara": ["camara", 0.6, 0.62, -0.10], "alarma": ["alarma", 0.3, 0.46, 0.04],
-	"pizarra": ["pizarra", 0.5, 1.45, 0.52], "luces": ["toldo", 0.5, 3.6, 1.35]}
+	"pizarra": ["pizarra", 0.5, 1.45, 0.52], "luces": ["toldo", 0.5, 3.6, 1.35], "limones": ["caja_limones", 0.5, 0.66, 0.13], "sirope1": ["sirope1", 0.5, 0.33, 0.12], "sirope2": ["sirope2", 0.5, 0.33, 0.12], "sirope3": ["sirope3", 0.5, 0.33, 0.12]}
 
 func _initialize() -> void:
 	_run()

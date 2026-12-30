@@ -116,9 +116,17 @@ func _run() -> void:
 				view(CellarView.AT + Vector3(-2.2, 0, 1.2), CellarView.AT + Vector3(-4.2, 0.95, 1.2))
 			"s_mesa":
 				s.cellar.bags_empty = 34; view(CellarView.AT + Vector3(-1.7, 0, 1.9), CellarView.AT + CellarView.PACK + Vector3(0, 0.85, 0)); await frames(4)
-			"escalera": s.shed_open = true; s.hatch_open = true; main.garden._lid.rotation.x = -1.9; view(Garden.SHED_DOOR + Vector3(0.45, 0, 0.0), Garden.HATCH + Vector3(0.1, -0.3, 0)); await frames(40)
+			"escalera": s.rug_moved = true; s.shed_open = true; s.hatch_open = true; main.garden._lid.rotation.x = -1.9; view(Garden.SHED_DOOR + Vector3(0.45, 0, 0.0), Garden.HATCH + Vector3(0.1, -0.3, 0)); await frames(40)
 			"coger":
 				s.customers[0].state = "take"; s.customers[0].t = 0.62; view(Vector3(1.2, 0, 6.3), Vector3(2.5, 1.05, 8.4)); await frames(24); s.customers[0].t = 0.62
+			"almacen": s.shed_open = true; s.has_key = true; s.store = 7; view(Garden.SHED_DOOR + Vector3(0.45, 0, -0.2), Garden.STORE_AT + Vector3(0, -0.15, -0.4)); await frames(40)
+			"alfombra": s.shed_open = true; s.has_key = true; s.store = 3; view(Garden.SHED_DOOR + Vector3(0.5, 0, 0.3), Garden.HATCH + Vector3(0, 0.1, 0)); await frames(40)
+			"lluvia": s.start_happening("lluvia"); view(Vector3(6.5, 0, 9.7), Vector3(-1, 1.4, 4)); await frames(60)
+			"e_globo", "e_siesta", "e_opera", "e_azul":
+				s.shed_open = true; s.hatch_open = true; s.rug_moved = true
+				s.cellar.leaving.assign([{"id": 800, "pos": Cellar.PLACES[0].pos, "to": Cellar.PLACES[0].from, "place": 0, "look": 1, "plant": n.trim_prefix("e_"), "t": 9.99, "happy": true}])
+				view(Cellar.PLACES[0].pos + Vector3(1.6, 0, 2.6), Cellar.PLACES[0].pos + Vector3(0, 1.3 if n in ["e_siesta", "e_azul"] else 2.9, 0))
+				await frames(290)
 			"s_regar": view(CellarView.AT + Vector3(-1.2, 0, 1.0), CellarView.AT + CellarView.POTS[4] + Vector3(0, 0.6, 0)); job = "pot_water"
 		if job != "":
 			for i in 14:

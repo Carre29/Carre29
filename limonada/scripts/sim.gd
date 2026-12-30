@@ -6,7 +6,7 @@ extends RefCounted
 
 signal event(kind: String, data: Dictionary)
 
-const SAVE_VERSION := 6
+const SAVE_VERSION := 7
 
 # --- Equilibrio ---
 const DAY_TIME := 900.0  # segundos con la calle abierta, de 9 a 21 h
@@ -24,7 +24,7 @@ const JUICER_TIME := 3.0
 const CUSTOMER_EVERY := 9.0
 const FIRST_CUSTOMER := 1.0  # tras exprimir la primera limonada; más unos 17 s andando
 const EASY_SERVES := 12  # los primeros clientes llegan más espaciados
-const PATIENCE := 35.0
+const PATIENCE := 45.0
 const MAX_QUEUE := 5
 const TAKE_TIME := 1.0  # el cliente alarga la mano y coge el vaso
 const REACT_TIME := 1.3
@@ -33,12 +33,22 @@ const CARRY: Array[int] = [5, 12, 30]  # limones que caben en las manos, la cest
 const THIEF_AFTER := 20  # clientes servidos
 const THIEF_GAP: Array[float] = [1.0, 3.5, 8.0]  # nivel 3 (alarma): no vienen
 const FEE := 300  # transporte de las compras por internet
-const FAMILY_AFTER := 15
-const FAMILY: Array[int] = [1500, 6000]
-const DREAM := 6000000
+const FAMILY_AFTER: Array[int] = [10, 45]  # limonadas servidas para cada conversación con papá
+const FAMILY: Array[int] = [1500, 3500]
+const DREAM := 600000  # tu primer piso
+const SLEEP_FROM := 18.0  # hora a la que ya puedes terminar el día
+const CRATE_MAX := 150  # limones que caben junto a la mesa
+const BOX_LEMONS := 100
+const STORE_MAX := 12  # cajas en las estanterías del trastero
+const BOX_SALE := 2200
+const LOW_PRICE := 120  # lo que paga el cliente más tacaño, y abajo el más generoso
+const HIGH_PRICE := 380
+# Cosas que pasan de vez en cuando: [duración, clientes].
+const HAPPENINGS := {"calor": [90.0, 1.8], "turistas": [40.0, 1.0], "vip": [30.0, 1.0], "lluvia": [80.0, 0.6]}
+const LEMON_BOX := "caja de limones"
 const STAFF := {
-	"picker": {"name": "Jardinero", "desc": "Recoge los limones y echa insecticida cuando hay bichos (gasta del tuyo). No riega.", "hire": 8000, "wage": 5000},
-	"seller": {"name": "Vendedora", "desc": "Atiende la cola mientras haya limonada.", "hire": 9000, "wage": 8000},
+	"picker": {"name": "Jardinero", "desc": "Recoge los limones y echa insecticida cuando hay bichos (gasta del tuyo). No riega.", "hire": 6000, "wage": 2000},
+	"seller": {"name": "Vendedora", "desc": "Atiende la cola mientras haya limonada.", "hire": 8000, "wage": 3000},
 }
 
 # --- Lugares (metros). La calle está hacia +z ---
@@ -68,13 +78,14 @@ const SHOP := {
 	"sapling": {"tab": "Plantas", "shop": "jardin", "dest": "shelf", "name": "Limonero", "desc": "Se planta en el huerto y da limones para siempre.", "cost": [300], "stock": 1},
 	"spray": {"tab": "Plantas", "shop": "jardin", "dest": "shelf", "name": "Insecticida", "desc": "Mata los bichos al instante y protege el árbol 45 segundos. Trae 5 usos.", "cost": [250], "stock": 5},
 	"plot": {"tab": "Plantas", "shop": "jardin", "dest": "garden", "name": "Ampliar huerto", "desc": "Sitio para un limonero más.", "cost": [800, 1400, 2200, 3200, 4500, 6000]},
-	"basket": {"tab": "Plantas", "shop": "jardin", "dest": "shelf", "levels": ["Cesta", "Mochila"], "descs": ["Llevas 12 limones a la vez, en lugar de 5.", "Llevas 30 limones a la vez."], "cost": [1200, 4500]},
+	"basket": {"tab": "Plantas", "shop": "jardin", "dest": "shelf", "levels": ["Cesta", "Mochila"], "descs": ["Llevas 12 limones a la vez, en lugar de 5.", "Llevas 30 limones a la vez."], "cost": [800, 3500]},
 	"can": {"tab": "Riego", "shop": "jardin", "dest": "shelf", "name": "Regadera grande", "desc": "El agua dura el doble.", "cost": [2000]},
-	"sprinkler": {"tab": "Riego", "shop": "jardin", "dest": "garden", "name": "Riego automático", "desc": "No tienes que regar más el huerto.", "cost": [11000]},
+	"sprinkler": {"tab": "Riego", "shop": "jardin", "dest": "garden", "name": "Riego automático", "desc": "No tienes que regar más el huerto.", "cost": [7000]},
 	"cups": {"tab": "Puesto", "shop": "hogar", "dest": "shelf", "name": "Vasos", "desc": "10 vasos. Gastas uno por limonada.", "cost": [150], "stock": 10},
-	"juicer": {"tab": "Puesto", "shop": "hogar", "dest": "table", "name": "Exprimidora", "desc": "Hace una limonada cada 3 segundos, sola, con los limones del cajón.", "cost": [4500]},
+	"juicer": {"tab": "Puesto", "shop": "hogar", "dest": "table", "name": "Exprimidora", "desc": "Hace una limonada cada 3 segundos, sola, con los limones del cajón.", "cost": [3000]},
 	"sign": {"tab": "Puesto", "shop": "hogar", "dest": "table", "levels": ["Pizarras", "Toldo", "Luces"], "descs": ["+20 % de clientes.", "+50 % de clientes en total.", "El doble de clientes en total."], "cost": [2500, 6000, 14000]},
-	"fence": {"tab": "Seguridad", "shop": "hogar", "dest": "garden", "levels": ["Valla", "Cámaras", "Alarma"], "descs": ["Vienen muchos menos ladrones, pero más espabilados.", "Casi nadie se atreve a entrar.", "No vuelve a venir ningún ladrón."], "cost": [5500, 9000, 18000]},
+	"flavor": {"tab": "Puesto", "shop": "hogar", "dest": "table", "levels": ["Sirope de menta", "Sirope de fresa", "Sirope de jengibre"], "descs": ["Limonada con menta: la gente paga hasta un 20 % más.", "Limonada con fresa: pagan hasta un 40 % más en total.", "Limonada con jengibre: pagan hasta un 60 % más en total."], "cost": [1800, 4500, 9000]},
+	"fence": {"tab": "Seguridad", "shop": "hogar", "dest": "garden", "levels": ["Valla", "Cámaras", "Alarma"], "descs": ["Vienen muchos menos ladrones, pero más espabilados.", "Casi nadie se atreve a entrar.", "No vuelve a venir ningún ladrón."], "cost": [2500, 5000, 9000]},
 }
 
 var rng := RandomNumberGenerator.new()
@@ -94,8 +105,12 @@ var rep := 1.0
 var family := 0
 var has_key := false
 var shed_open := false
+var rug_moved := false
+var store := 0  # cajas de 100 limones en el trastero
+var flat := false  # ya tienes tu piso
+var shipped := 0  # envíos de hoy: el primero es gratis
 var hatch_open := false
-var up := {"plot": 0, "can": 0, "sign": 0, "juicer": 0, "fence": 0, "sprinkler": 0, "basket": 0}
+var up := {"plot": 0, "can": 0, "sign": 0, "juicer": 0, "fence": 0, "sprinkler": 0, "basket": 0, "flavor": 0}
 var stats := {"harvested": 0, "squeezed": 0, "served": 0, "lost": 0, "earned": 0, "watered": 0, "planted": 0, "stolen": 0, "kicked": 0}
 var plots: Array[Dictionary] = []
 var staff := {"picker": false, "seller": false}
@@ -109,6 +124,8 @@ var cellar: Cellar
 var customers: Array[Dictionary] = []
 var thief := {}
 var truck := {}
+var happening := {}
+var _next_happening := 200.0
 var workers := {"picker": {"pos": CRATE + Vector3(0.7, 0, -0.9), "state": "idle", "plot": -1, "t": 0.0, "load": 0}, "seller": {"pos": SELLER_AT, "state": "idle", "t": 0.0}}
 var _next_id := 1
 var _next_customer := FIRST_CUSTOMER
@@ -150,6 +167,7 @@ func tick(dt: float) -> void:
 		saplings += 1
 		event.emit("rescue", {})
 	_tick_juicer(dt)
+	_tick_happening(dt)
 	_tick_customers(dt)
 	_tick_thief(dt)
 	_tick_truck(dt)
@@ -223,6 +241,54 @@ func juicer_running() -> bool:
 	return up.juicer > 0 and lemons >= LEMONS_PER_GLASS and cups > 0
 
 
+func _tick_happening(dt: float) -> void:
+	if not happening.is_empty():
+		happening.t -= dt
+		if happening.kind == "lluvia":
+			for p in plots:
+				if p.planted:
+					p.water = 1.0
+		if happening.t <= 0.0:
+			happening = {}
+		return
+	if stats.served < 8 or is_night() or day_t > DAY_TIME - 100.0:
+		return
+	_next_happening -= dt
+	if _next_happening <= 0.0:
+		_next_happening = rng.randf_range(170, 280)
+		start_happening(HAPPENINGS.keys()[rng.randi() % HAPPENINGS.size()])
+
+
+func start_happening(kind: String) -> void:
+	happening = {"kind": kind, "t": HAPPENINGS[kind][0]}
+	if kind == "turistas":
+		for i in 6:
+			_add_customer(-1.0, i * 1.3, 1.3)
+	elif kind == "vip":
+		_add_customer(1.0, 0.0, 9.0)
+		customers[-1].vip = true
+	event.emit("happening", {"kind": kind})
+
+
+## Lo más que puede llegar a pagar alguien ahora mismo.
+func top_price() -> float:
+	return HIGH_PRICE * (1.0 + 0.05 * rep) * (1.0 + 0.2 * up.flavor)
+
+
+## Qué parte de la gente estaría dispuesta a pagar el precio actual (0 a 1).
+func demand() -> float:
+	var low: float = LOW_PRICE * (1.0 + 0.05 * rep) * (1.0 + 0.2 * up.flavor)
+	return clampf((top_price() - price) / (top_price() - low), 0.0, 1.0)
+
+
+func _add_customer(side: float, behind := 0.0, generous := 1.0) -> void:
+	var k: float = (1.0 + 0.05 * rep) * (1.0 + 0.2 * up.flavor) * generous
+	customers.append({"id": _next_id, "pos": Vector3((STREET_X + behind) * side, 0, WALK_Z), "dir": -side,
+		"state": "walk", "patience": 1.0, "say": "", "say_t": 0.0, "mood": "", "cup": false, "t": 0.0, "price": 0, "vip": false,
+		"max_price": int(rng.randf_range(LOW_PRICE, HIGH_PRICE) * k), "look": rng.randi()})
+	_next_id += 1
+
+
 ## 0 al empezar, 1 cuando el jugador ya le ha cogido el truco.
 func practice() -> float:
 	return minf(1.0, float(stats.served) / EASY_SERVES)
@@ -238,13 +304,10 @@ func _tick_customers(dt: float) -> void:
 	if stats.squeezed > 0 and day_t < DAY_TIME - 8.0:
 		_next_customer -= dt
 	if _next_customer <= 0.0:
-		var pace: float = CROWD[up.sign] * (1.0 + 0.1 * rep)
+		var pace: float = CROWD[up.sign] * (1.0 + 0.1 * rep) * (HAPPENINGS[happening.kind][1] if not happening.is_empty() else 1.0)
 		_next_customer = CUSTOMER_EVERY / pace * rng.randf_range(0.6, 1.4) * lerpf(2.4, 1.0, practice())
 		var side := 1.0 if rng.randf() < 0.5 else -1.0
-		customers.append({"id": _next_id, "pos": Vector3(STREET_X * side, 0, WALK_Z), "dir": -side,
-			"state": "walk", "patience": 1.0, "say": "", "say_t": 0.0, "mood": "", "cup": false, "t": 0.0,
-			"max_price": int(rng.randf_range(100, 320) * (1.0 + 0.05 * rep)), "look": rng.randi()})
-		_next_id += 1
+		_add_customer(side)
 	# El siguiente espera a que el de delante coja lo suyo y se aparte.
 	var slot := 1 if customers.any(func(c: Dictionary) -> bool: return c.state in ["take", "react", "down"] and c.pos.distance_to(Vector3(STAND.x, 0, QUEUE_Z)) < 0.6) else 0
 	for c in customers:
@@ -260,7 +323,7 @@ func _tick_customers(dt: float) -> void:
 				c.patience -= dt / (PATIENCE * lerpf(2.0, 1.0, practice()))
 				if c.patience <= 0.0:
 					_react(c, "¡Me voy!", "angry")
-					rep = maxf(0.0, rep - 0.2)
+					rep = maxf(0.0, rep - 0.1)
 					stats.lost += 1
 					today.lost += 1
 					event.emit("lost", {"id": c.id, "look": c.look})
@@ -281,22 +344,25 @@ func _tick_customers(dt: float) -> void:
 			"leave":
 				c.pos.z = move_toward(c.pos.z, WALK_Z, WALK_SPEED * dt)
 				c.pos.x += c.dir * WALK_SPEED * dt
-	customers = customers.filter(func(c: Dictionary) -> bool: return absf(c.pos.x) <= STREET_X + 1.0)
+	customers = customers.filter(func(c: Dictionary) -> bool: return absf(c.pos.x) <= STREET_X + 10.0 if c.state == "walk" else absf(c.pos.x) <= STREET_X + 1.0)
 
 
 func _customer_decides(c: Dictionary) -> void:
 	if practice() < 1.0 and queue().size() >= max_queue():
 		c.state = "leave"  # sigue su camino sin protestar
 	elif price > c.max_price:
+		# Ven el precio en el cartel y pasan de largo; solo alguno protesta.
 		c.state = "leave"
-		c.say = "¿%s? ¡Qué caro!" % euros(price)
-		c.say_t = 3.0
+		if c.id % 4 == 0:
+			c.say = "¿%s? ¡Qué caro!" % euros(price)
+			c.say_t = 3.0
 	elif queue().size() >= MAX_QUEUE:
 		c.state = "leave"
 		c.say = "Uf, cuánta cola"
 		c.say_t = 3.0
 	else:
 		c.state = "queue"
+		c.price = price * 4 if c.vip else price  # el del cartel cuando se puso en la cola
 
 
 func _react(c: Dictionary, text: String, mood: String) -> void:
@@ -522,7 +588,7 @@ func _checkout(arg: Variant) -> String:
 	if total < 0:
 		return "Hay algo en el carrito que no se puede comprar"
 	if arg[0] == "net":
-		total += FEE
+		total += fee()
 	elif hands.lemons > 0:
 		return "Deja antes los limones en el cajón"
 	if money < total:
@@ -530,12 +596,18 @@ func _checkout(arg: Variant) -> String:
 	money -= total
 	today.spent += total
 	if arg[0] == "net":
+		shipped += 1
 		_send(cart)
 	else:
 		for item: String in cart:
 			hands.box[item] = hands.box.get(item, 0) + cart[item]
 	event.emit("bought", {"where": arg[0]})
 	return ""
+
+
+## El primer envío de cada día es gratis.
+func fee() -> int:
+	return FEE if shipped > 0 else 0
 
 
 # Lo que va a la estantería viaja junto; cada mejora, en su propia caja.
@@ -555,7 +627,7 @@ func _send(cart: Dictionary) -> void:
 
 
 func box_for(target: String) -> Array:
-	return hands.box.keys().filter(func(k: String) -> bool: return SHOP[k].dest == target)
+	return hands.box.keys().filter(func(k: String) -> bool: return SHOP.has(k) and SHOP[k].dest == target)
 
 
 func _unpack(target: Variant) -> String:
@@ -608,7 +680,7 @@ func _tick_picker(w: Dictionary, dt: float) -> void:
 	match w.state:
 		"idle":
 			w.t -= dt
-			if w.t <= 0.0 and not is_night():
+			if w.t <= 0.0 and not is_night() and lemons < CRATE_MAX:
 				w.plot = _next_chore()
 				if w.plot >= 0:
 					w.path = [PLOTS[w.plot] + Vector3(0, 0, 1.0)]
@@ -637,6 +709,9 @@ func _tick_picker(w: Dictionary, dt: float) -> void:
 				lemons += w.load
 				w.load = 0
 				w.state = "idle"
+				if lemons >= CRATE_MAX and shed_open and store < STORE_MAX:
+					lemons -= BOX_LEMONS
+					store += 1
 				w.t = 0.6
 
 
@@ -656,10 +731,14 @@ func _first_ready() -> bool:
 
 # ------------------------------------------------------------------- Día ---
 
+func can_sleep() -> bool:
+	return stats.served > 0 and hour() >= SLEEP_FROM
+
+
 # Pasa la noche: resumen, sueldos y las plantas siguen creciendo.
 func _sleep() -> String:
-	if stats.served == 0:
-		return "Todavía no has vendido nada"
+	if not can_sleep():
+		return "Es pronto: puedes terminar el día a partir de las 18 h"
 	var wages := 0
 	var quit: Array[String] = []
 	for k: String in staff:
@@ -677,6 +756,8 @@ func _sleep() -> String:
 	day += 1
 	day_t = 0.0
 	today = _new_log()
+	shipped = 0
+	happening = {}
 	customers.clear()
 	thief = {}
 	_next_customer = 6.0
@@ -699,21 +780,19 @@ func _sleep() -> String:
 ## Lo que dice papá en la puerta y lo que puedes contestar: [{label, action}].
 func dad_talk() -> Dictionary:
 	var out: Array[Dictionary] = []
-	var line := "¿Ya te has cansado de los limones? Cuando vendas %d limonadas, hablamos." % FAMILY_AFTER
-	if stats.served >= FAMILY_AFTER:
-		if family == 0:
-			line = "Anda, si hasta vendes. ¿Y mis 15 €?"
-			out.append({"label": "Toma, tus 15 €", "action": "family"})
-		elif family == 1:
-			line = "Bien. Y ahora, tu parte de la casa: luz, agua y comida. Son 60 €."
-			out.append({"label": "Pagar 60 € de luz, agua y comida", "action": "family"})
-		elif not has_key:
-			line = "Vaya. Igual no eres tan inútil. ¿Necesitas algo?"
-			out.append({"label": "¿Me dejas la llave del trastero del abuelo?", "action": "key"})
-		elif not shed_open:
-			line = "El trastero está al lado de la casa. No sé qué esperas encontrar."
-		else:
-			line = "¿Qué haces tanto rato en el trastero? Bueno, mejor no me lo cuentes."
+	var line := "¿Ya te has cansado de los limones? Cuando vendas %d limonadas, hablamos." % FAMILY_AFTER[0]
+	if family == 0 and stats.served >= FAMILY_AFTER[0]:
+		line = "Anda, si hasta vendes. ¿Y mis 15 €?"
+		out.append({"label": "Toma, tus 15 €", "action": "family"})
+	elif family == 1 and not shed_open:
+		line = "Pues mira, me los devuelve. Toma la llave del trastero del abuelo y guarda ahí los limones, que tienes el jardín hecho un asco."
+	elif family == 1 and stats.served >= FAMILY_AFTER[1]:
+		line = "Ya que ganas dinero, podrías pagar tu parte de luz, agua y comida. Son 35 €."
+		out.append({"label": "Pagar 35 € de luz, agua y comida", "action": "family"})
+	elif family == 1:
+		line = "El trastero era de tu abuelo. Se pasaba allí las horas... Nunca supimos qué hacía."
+	elif family == 2:
+		line = "Le he hablado de tu limonada a todo el barrio. No te acostumbres."
 	return {"line": line, "options": out}
 
 
@@ -772,9 +851,61 @@ func act(action: String, arg: Variant = null) -> String:
 		"drop_lemons":
 			if hands.lemons < 1:
 				return "No llevas limones"
-			lemons += hands.lemons
-			event.emit("drop_lemons", {"n": hands.lemons})
-			hands.lemons = 0
+			if lemons >= CRATE_MAX:
+				return "El cajón está lleno: llena una caja y llévala al trastero" if has_key else "El cajón está lleno"
+			var n := mini(hands.lemons, CRATE_MAX - lemons)
+			lemons += n
+			hands.lemons -= n
+			event.emit("drop_lemons", {"n": n})
+		"fill_box":
+			if lemons < BOX_LEMONS:
+				return "Hacen falta %d limones para llenar una caja" % BOX_LEMONS
+			if not hands.box.is_empty() or hands.lemons > 0:
+				return "Tienes las manos ocupadas"
+			lemons -= BOX_LEMONS
+			hands.box = {LEMON_BOX: 1}
+			event.emit("take_box", {})
+		"store_box":
+			if not hands.box.has(LEMON_BOX) or not shed_open:
+				return "Aquí van las cajas de limones"
+			if store >= STORE_MAX:
+				return "No caben más cajas"
+			store += 1
+			hands.box.erase(LEMON_BOX)
+			event.emit("box_down", {})
+		"unstore_box":
+			if store < 1 or not hands.box.is_empty() or hands.lemons > 0:
+				return "Tienes las manos ocupadas" if store > 0 else "No quedan cajas"
+			store -= 1
+			hands.box = {LEMON_BOX: 1}
+			event.emit("take_box", {})
+		"empty_box":
+			if not hands.box.has(LEMON_BOX):
+				return "No llevas limones"
+			if lemons + BOX_LEMONS > CRATE_MAX + 50:
+				return "Todavía no caben en el cajón"
+			lemons += BOX_LEMONS
+			hands.box.erase(LEMON_BOX)
+			event.emit("drop_lemons", {"n": BOX_LEMONS})
+		"sell_box":
+			if store < 1:
+				return "No tienes cajas en el trastero"
+			store -= 1
+			_earn(BOX_SALE)
+			today.loose += BOX_SALE
+			event.emit("sold", {"amount": BOX_SALE})
+		"rug":
+			if not shed_open or rug_moved:
+				return "Ahora no"
+			rug_moved = true
+			event.emit("rug", {})
+		"flat":
+			if flat or money < DREAM:
+				return "Te faltan %s" % euros(DREAM - money)
+			money -= DREAM
+			today.spent += DREAM
+			flat = true
+			event.emit("flat", {"day": day})
 		"press":
 			if lemons < LEMONS_PER_GLASS:
 				return "Faltan limones en el cajón"
@@ -824,27 +955,26 @@ func act(action: String, arg: Variant = null) -> String:
 				lemons += workers.picker.load
 				workers.picker.merge({"load": 0, "state": "idle", "t": 0.0}, true)
 		"family":
-			if stats.served < FAMILY_AFTER or family >= FAMILY.size():
+			if family >= FAMILY.size() or stats.served < FAMILY_AFTER[family]:
 				return "Ahora no"
 			if money < FAMILY[family]:
 				return "Te faltan %s" % euros(FAMILY[family] - money)
 			money -= FAMILY[family]
 			today.spent += FAMILY[family]
 			family += 1
-			event.emit("family", {})
-		"key":
-			if family < FAMILY.size() or has_key:
-				return "Ahora no"
-			has_key = true
-			event.emit("key", {})
+			if family == 1:
+				has_key = true
+			else:
+				rep = minf(5.0, rep + 1.0)
+			event.emit("family", {"step": family})
 		"shed":
 			if not has_key:
 				return "Cerrado. La llave la tendrá papá"
 			shed_open = true
 			event.emit("door", {})
 		"hatch":
-			if not shed_open:
-				return "Está cerrado"
+			if not rug_moved:
+				return "Aquí no hay nada"
 			if not hatch_open:
 				hatch_open = true
 				event.emit("hatch", {})
@@ -921,18 +1051,18 @@ func _serve() -> String:
 		return "Todavía está llegando"
 	var c := q[0]
 	glasses -= 1
-	_earn(price)
+	_earn(c.price)
 	stats.served += 1
 	today.served += 1
-	today.sales += price
+	today.sales += c.price
 	rep = minf(5.0, rep + 0.05)
 	c.state = "take"
 	c.t = TAKE_TIME
 	c.say = ["¡Qué rica!", "¡Gracias!", "Mmm, fresquita", "¡Volveré!"][rng.randi() % 4]
-	var clean := cellar.launder()
+	var clean := cellar.launder(c.price * 3)
 	_earn(clean)
 	today.laundered += clean
-	event.emit("served", {"id": c.id, "amount": price, "clean": clean, "look": c.look})
+	event.emit("served", {"id": c.id, "amount": c.price, "clean": clean, "look": c.look})
 	return ""
 
 
@@ -945,6 +1075,7 @@ func _earn(cents: int) -> void:
 
 func goal() -> String:
 	if not started: return "Ve a la mesa y empieza tu negocio"
+	if hands.box.has(LEMON_BOX): return "Lleva la caja al trastero o al cajón de la mesa"
 	if not hands.box.is_empty():
 		for t: Array in [["shelf", "Deja la caja en la estantería"], ["table", "Lleva la caja a la mesa"], ["garden", "Lleva la caja al huerto"]]:
 			if not box_for(t[0]).is_empty(): return t[1]
@@ -959,13 +1090,14 @@ func goal() -> String:
 	if stats.squeezed == 0 and cups == 0: return "Compra vasos en el portátil"
 	if stats.squeezed == 0: return "Exprime 2 limones en la mesa"
 	if stats.served == 0: return "Sirve a tu primer cliente en la mesa"
-	if stats.served < FAMILY_AFTER: return "Sirve %d limonadas (%d)" % [FAMILY_AFTER, stats.served]
+	if family == 0 and stats.served < FAMILY_AFTER[0]: return "Sirve %d limonadas (%d)" % [FAMILY_AFTER[0], stats.served]
 	if family == 0: return "Llama a la puerta de casa y devuelve los 15 €"
-	if up.juicer == 0: return "Compra la exprimidora en el portátil (%s)" % euros(SHOP.juicer.cost[0])
-	if family == 1: return "Paga a papá los 60 € de luz, agua y comida"
-	if not has_key: return "Pídele a papá la llave del trastero"
-	if not shed_open: return "Abre el trastero, a la derecha de la casa"
-	if not hatch_open: return "¿Qué es eso del suelo del trastero?"
+	if not shed_open: return "Abre el trastero del abuelo, a la derecha de la casa"
+	if not rug_moved: return "En el trastero se oye un zumbido... ¿Qué hay bajo la alfombra?"
+	if not hatch_open: return "Abre la trampilla"
+	if up.juicer == 0 and cellar.delivered > 0 and cellar.stats.laundered > 0: return "Compra la exprimidora en el portátil (%s)" % euros(SHOP.juicer.cost[0])
+	if family == 1 and stats.served >= FAMILY_AFTER[1]: return "Papá quiere hablar contigo en la puerta de casa"
+	if cellar.known.size() == Cellar.PLANTS.size() and not flat: return "Ahorra %s para tu primer piso" % euros(DREAM)
 	return cellar.goal(self)
 
 
@@ -975,7 +1107,7 @@ static func euros(cents: int) -> String:
 
 # --------------------------------------------------------------- Guardado ---
 
-const SAVED: Array[String] = ["started", "time", "day", "day_t", "today", "money", "price", "lemons", "cups", "glasses", "spray",
+const SAVED: Array[String] = ["rug_moved", "store", "flat", "shipped", "started", "time", "day", "day_t", "today", "money", "price", "lemons", "cups", "glasses", "spray",
 	"saplings", "rep", "family", "has_key", "shed_open", "hatch_open", "up", "stats", "plots", "staff", "hands", "boxes", "parcels"]
 
 
@@ -998,7 +1130,11 @@ func _migrate(old: Dictionary) -> Dictionary:
 	d.version = SAVE_VERSION
 	if old.get("version") == 3:
 		d.cellar = Cellar.new().to_dict()
-	if old.get("version") == 5:
+	d.rug_moved = old.get("hatch_open", false)
+	if old.get("version") in [5, 6]:
+		d.up = up.duplicate()
+		d.up.merge(old.up, true)
+		d.has_key = d.has_key or d.family > 0
 		return d
 	if old.get("up") is Dictionary:
 		d.up = up.duplicate()
@@ -1011,7 +1147,7 @@ func _migrate(old: Dictionary) -> Dictionary:
 
 ## Devuelve false, sin tocar nada, si los datos no son de una partida válida.
 func from_dict(d: Dictionary) -> bool:
-	if d.get("version") in [3, 4, 5]:
+	if d.get("version") in [3, 4, 5, 6]:
 		d = _migrate(d)
 	if d.get("version") != SAVE_VERSION or not cellar.valid(d.get("cellar")):
 		return false
@@ -1044,6 +1180,9 @@ func merge_trial() -> void:
 	has_key = true
 	shed_open = true
 	hatch_open = true
+	rug_moved = true
+	store = 2
+	family = 1
 	cups = 20
 	lemons = 14
 	glasses = 4

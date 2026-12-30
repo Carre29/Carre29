@@ -10,6 +10,7 @@ var _grip: Node3D  # muñeca: gira la herramienta sin mover el brazo
 var _tools := {}
 var _drops := {}
 var _box: Node3D
+var _lemon_box: Node3D
 var _leg: Node3D
 var _kick_t := 9.0
 
@@ -34,6 +35,7 @@ func _ready() -> void:
 		d.amount = 90
 		d.local_coords = false
 	_box = Props.make("props/caja_envio", self, Vector3(0, -0.72, -0.72), 0.0, 0.85)
+	_lemon_box = Props.make("props/caja_limones", self, Vector3(0, -0.60, -0.70), 0.0, 1.1)
 	_leg = Props.make("props/pierna", self, Vector3(0.12, -1.2, -0.2))
 	_leg.hide()
 	_arm.hide()
@@ -56,7 +58,8 @@ func update(dt: float, action: String, t: float, sim: Sim) -> void:
 		var out := sin(minf(1.0, k * 1.6) * PI * 0.5) if k < 0.62 else cos((k - 0.62) / 0.38 * PI * 0.5)
 		_leg.position = Vector3(0.10, -1.15, -0.05).lerp(Vector3(0.03, -0.42, -1.05), out)
 		_leg.rotation.x = lerpf(-0.7, 0.35, out)
-	_box.visible = not sim.hands.box.is_empty()
+	_lemon_box.visible = sim.hands.box.has(Sim.LEMON_BOX)
+	_box.visible = not sim.hands.box.is_empty() and not _lemon_box.visible
 	for d: CPUParticles3D in _drops.values():
 		d.emitting = false
 	# Al servir o entregar es la otra persona quien coge las cosas.
