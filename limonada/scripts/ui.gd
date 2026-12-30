@@ -45,6 +45,7 @@ func _ready() -> void:
 	theme.set_stylebox("panel", "PanelContainer", _style(PAPER, 16, 18, 14))
 	_hud = _full(theme)
 	_build_hud()
+	_ignore_mouse(_hud)
 	_laptop = _full(theme)
 	_build_laptop()
 	_pause = _full(theme)
@@ -71,6 +72,14 @@ func _full(theme: Theme) -> Control:
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(c)
 	return c
+
+
+# Los marcadores son solo para mirar: nunca deben recibir el ratón.
+func _ignore_mouse(n: Node) -> void:
+	if n is Control:
+		n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for c in n.get_children():
+		_ignore_mouse(c)
 
 
 func _label(parent: Node, text := "", size := 20) -> Label:
@@ -170,6 +179,7 @@ func toast(text: String, color := PAPER) -> void:
 	p.add_theme_stylebox_override("panel", _style(color, 10, 14, 6))
 	_label(p, text, 18)
 	_toasts.add_child(p)
+	_ignore_mouse(p)
 	var t := p.create_tween()
 	t.tween_interval(2.8)
 	t.tween_property(p, "modulate:a", 0.0, 0.4)

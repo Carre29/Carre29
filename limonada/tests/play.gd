@@ -62,6 +62,18 @@ func _run() -> void:
 	await frames(10)
 	var s: Sim = main.sim
 	await shot("1_inicio")
+	# El ratón tiene que girar la cámara aunque haya marcadores en pantalla.
+	var yaw: float = main.player.rotation.y
+	var pitch: float = main.camera.rotation.x
+	var mm := InputEventMouseMotion.new()
+	mm.position = root.get_visible_rect().size / 2
+	mm.global_position = mm.position
+	mm.relative = Vector2(120, 60)
+	Input.parse_input_event(mm)
+	await frames(3)
+	check(main.player.rotation.y < yaw - 0.05 and main.camera.rotation.x < pitch - 0.03, "el ratón gira la cámara")
+	main.player.rotation.y = 0.0
+	main.camera.rotation.x = 0.0
 	var z: float = main.player.position.z
 	await hold(KEY_W, 0.5)
 	check(main.player.position.z < z - 1.0, "W avanza")

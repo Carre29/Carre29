@@ -100,7 +100,14 @@ func _unhandled_input(e: InputEvent) -> void:
 		else:
 			ui.open_pause()
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	elif e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	elif e is InputEventMouseButton and e.pressed and not ui.busy() and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+# En _input y no en _unhandled_input: con el ratón capturado, cualquier
+# marcador en el centro de la pantalla se quedaría el movimiento.
+func _input(e: InputEvent) -> void:
+	if e is InputEventMouseMotion and not ui.busy():
 		var k := lerpf(0.0006, 0.005, ui.sensitivity)
 		player.rotation.y -= e.relative.x * k
 		camera.rotation.x = clampf(camera.rotation.x - e.relative.y * k, -1.45, 1.45)
