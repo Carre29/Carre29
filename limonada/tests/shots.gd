@@ -2,6 +2,7 @@ extends SceneTree
 ## Capturas. godot --path . --fixed-fps 60 --script tests/shots.gd -- <carpeta> <nombre,nombre...>
 var main: Node
 var s: Sim
+var _freeze := []
 
 func frames(n: int) -> void:
 	for i in n: await process_frame
@@ -16,7 +17,11 @@ func snap(out: String, n: String) -> void:
 	# Solo se dibuja para las capturas: ahorra mucho sin tarjeta gráfica.
 	# Necesita --fixed-fps; quitar si el juego usa partículas de GPU.
 	RenderingServer.render_loop_enabled = true
-	await frames(6)
+	for i in 6:
+		if not _freeze.is_empty():
+			main._job = {"thing": {"pos": main.player.position, "action": "", "arg": null}, "t": _freeze[1], "time": 1.0, "anim": _freeze[0]}
+		await frames(1)
+	_freeze = []
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(out + "/" + n + ".png")
 	RenderingServer.render_loop_enabled = false
@@ -45,72 +50,79 @@ func _run() -> void:
 			main._intro._line = 99
 			main._intro.finished.emit()
 			await frames(3)
-		if n in ["mesa", "huerto", "servir", "lejos", "portatil", "puesto", "negocio", "calle"]:
-			_grown()
-			_crowd()
-			await frames(20)
-		if n in ["avanzada", "trampilla", "aerea"]:
-			_grown()
-			s.up.merge({"plot": 6, "sign": 2, "juicer": 1, "sprinkler": 1, "fence": 1, "key": 1}, true)
-			for i in 8:
-				s.plots[i].merge({"owned": true, "planted": true, "growth": 1.0, "ripe": 1 + i % 5, "bugs": 0.0, "protect": 99.0}, true)
-			_crowd()
-			await frames(20)
 		if n.begins_with("s_"):
 			_cellar_ready()
-			if not main.inside and n not in ["s_entrega", "s_poli"]:
+			if not main.inside:
 				main._travel(true)
-				main._resume()
-				main.ui._fade.color.a = 0.0
+		elif n != "inicio":
+			_grown()
+			_crowd()
+			await frames(16)
+		main._resume()
+		main.ui._fade.color.a = 0.0
+		var job := ""
+		var at := 0.5
 		match n:
-			"s_sala": view(CellarView.AT + Vector3(3.3, 0, 1.6), CellarView.AT + Vector3(-1.6, 0.9, -1.4))
-			"s_macetas": view(CellarView.AT + Vector3(-1.2, 0, 1.3), CellarView.AT + Vector3(-1.3, 0.85, -1.6))
-			"s_mesas": view(CellarView.AT + Vector3(-0.6, 0, 0.6), CellarView.AT + Vector3(0.0, 0.9, 3.0))
-			"s_pedidos": main.ui.open_terminal("Pedidos")
-			"s_comprar": main.ui.open_terminal("Comprar")
-			"s_cruces":
-				main.ui.terminal._mix.assign(["azul", "verde"])
-				main.ui.open_terminal("Cruces")
-			"s_album": main.ui.open_terminal("Álbum")
-			"s_nota": main.ui.open_note()
-			"s_entrega":
-				s.cellar.orders[0].pos = Cellar.PLACES[0].pos
-				view(Vector3(-0.6, 0, -13.0), Cellar.PLACES[0].pos + Vector3(0, 1.45, 0))
-				await frames(30)
-			"s_poli":
-				s.cellar.cop = {"pos": Vector3(-1.5, 0, 9.9), "dir": 1.0}
-				view(Vector3(2.0, 0, 6.2), Vector3(-0.6, 1.4, 9.9))
+			"mesa": view(Vector3(2.5, 0, 6.0), Sim.STAND + Vector3(0.2, 0.75, 0))
+			"cortar", "exprimir":
+				view(Vector3(3.1, 0, 6.35), Garden.PRESS + Vector3(-0.1, 0.15, 0)); job = "cut" if n == "cortar" else "press"; main._press = 1
+			"servir": view(Vector3(2.4, 0, 6.2), Sim.STAND + Vector3(0.1, 1.05, 1.2)); job = "serve"
+			"regar": view(Vector3(-1.4, 0, 6.6), Vector3(-1.7, 0.7, 4.6)); job = "water"
+			"recoger": view(Vector3(-0.2, 0, 6.0), Vector3(-1.7, 1.2, 4.7)); job = "harvest"; s.hands.lemons = 4
+			"patada":
+				s.thief = {"pos": Vector3(-1.6, 0, 6.1), "state": "steal", "plot": 0, "path": [], "t": 0.0, "loot": 0, "pro": false, "look": 3}
+				view(Vector3(0.1, 0, 6.6), Vector3(-1.6, 1.0, 6.1))
 				await frames(20)
-			"mesa": view(Vector3(2.3, 0, 5.7), Sim.STAND + Vector3(0, 0.75, 0))
-			"servir": view(Vector3(2.0, 0, 6.2), Sim.STAND + Vector3(0.1, 1.1, 1.2))
-			"huerto": view(Vector3(0.6, 0, 1.6), Vector3(-2.7, 0.7, 4.4))
-			"lejos": view(Vector3(6.5, 0, 9.7), Vector3(-1, 1.2, 4))
-			"calle": view(Vector3(2, 0, 4), Vector3(-9, 1.0, 13))
-			"avanzada": view(Vector3(6.0, 0, 10.0), Vector3(-1, 1.3, 5))
-			"aerea":
-				main.camera.top_level = true
-				main.camera.look_at_from_position(Vector3(9, 7, 15), Vector3(-1, 0, 2))
-			"portatil": main.ui.open_laptop()
-			"puesto":
-				main.ui.open_laptop()
-				main.ui.show_tab("Puesto")
-				main.ui._add_to_cart("cups", 1)
-				main.ui._add_to_cart("cups", 1)
-				main.ui._add_to_cart("sign", 1)
-			"negocio":
-				main.ui.open_laptop()
-				main.ui.show_tab(GameUI.HOME)
-			"trampilla":
-				s.hatch_open = true
-				view(Garden.HATCH + Vector3(-0.8, 0, 2.3), Garden.HATCH + Vector3(0, 0.2, 0))
-				main.garden._lid.rotation.x = -1.9
+				main.hands.kick(); main._kick_hit = true
+				await frames(8)
+			"caido":
+				s.thief = {"pos": Vector3(-1.4, 0, 6.3), "state": "down", "plot": 0, "path": [], "t": 2.0, "loot": 0, "pro": false, "look": 3}
+				view(Vector3(0.3, 0, 7.0), Vector3(-1.4, 0.4, 6.3))
+				await frames(45)
+			"camion":
+				s.truck = {"x": Sim.TRUCK_STOP, "state": "unload", "t": 99.0, "load": []}
+				s.boxes = [{"id": 1, "pos": Sim.DROP, "items": {"cups": 1}}, {"id": 2, "pos": Sim.DROP + Vector3(0.85, 0, 0), "items": {"juicer": 1}}]
+				view(Vector3(2.6, 0, 9.6), Vector3(7.4, 0.9, 9.6))
+				await frames(20)
+			"caja": s.hands.box = {"cups": 1}; view(Vector3(3.6, 0, 6.2), Sim.SHELF + Vector3(0, 0.9, 0))
+			"enfado":
+				for c in s.customers:
+					c.state = "react"; c.t = 9.0; c.mood = "angry" if c.id % 2 else "happy"; c.cup = c.mood == "happy"; c.say = "¡Me voy!" if c.id % 2 else "¡Qué rica!"; c.say_t = 9.0
+				view(Vector3(3.2, 0, 6.6), Vector3(3.3, 1.35, 8.8))
+				await frames(24)
+			"calle": view(Vector3(26.0, 0, 9.3), Vector3(40, 1.6, 5.0))
+			"tienda": view(Sim.SHOPS.jardin.pos + Vector3(0.8, 0, 2.5), Sim.SHOPS.jardin.pos + Vector3(-0.3, 1.1, -1.8))
+			"trastero": view(Vector3(3.4, 0, 1.0), Garden.HATCH + Vector3(-1.0, 1.0, 0)); s.shed_open = true; await frames(60)
+			"trampilla": s.shed_open = true; view(Garden.SHED_DOOR + Vector3(-0.6, 0, 0.1), Garden.HATCH + Vector3(0, 0.2, 0)); await frames(60)
+			"papa":
+				s.family = 1; view(Vector3(3.4, 0, -2.4), Garden.PORCH + Vector3(0, 1.35, 0)); main.garden.talking = true; main.ui.open_dad(); await frames(30)
+			"tarde": s.day_t = Sim.DAY_TIME * 0.93; view(Vector3(6.5, 0, 9.7), Vector3(-1, 1.4, 4)); await frames(20)
+			"noche": s.day_t = Sim.DAY_TIME + 30; s.customers.clear(); view(Vector3(7.5, 0, 10.0), Vector3(-1, 1.6, 4)); await frames(40)
+			"net": main.ui.open_shop("net"); main.ui._add_to_cart("cups", 2); main.ui._selected = "sign"; await frames(3)
+			"personal": main.ui.open_shop("net"); main.ui.show_tab(GameUI.STAFF_TAB)
+			"negocio": main.ui.open_shop("net"); main.ui.show_tab(GameUI.HOME)
+			"bolsa": view(Vector3(2.4, 0, 6.3), Vector3(2.4, 1.2, 9)); s.hands.lemons = 3; main.ui.toggle_bag(); await frames(4)
+			"ajustes": main.ui.open_pause(); main.ui._show_settings(true)
+			"informe": main.ui.open_report({"day": 3, "served": 41, "sales": 6150, "loose": 100, "laundered": 0, "spent": 2750, "wages": 2500, "lost": 2, "stolen": 4, "dirty": 0, "profit": 1000, "money": 5350, "quit": []}); main.ui._fade.color.a = 0.0
+			"todo":
+				for item: String in Sim.SHOP:
+					if not Sim.SHOP[item].has("stock"): s.up[item] = Sim.SHOP[item].cost.size()
+				s.staff.picker = true; s.staff.seller = true; s.lemons = 36; s.cups = 90; s.spray = 25; s.saplings = 3
+				for i in 8: s.plots[i].merge({"owned": true, "planted": true, "growth": 1.0, "ripe": 1 + i % 5, "protect": 99.0, "bugs": 0.0}, true)
+				view(Vector3(7.0, 0, 10.0), Vector3(-0.5, 1.3, 5)); await frames(40)
+			"s_sala": view(CellarView.AT + Vector3(3.3, 0, 1.6), CellarView.AT + Vector3(-1.6, 0.9, -1.4))
+			"s_regar": view(CellarView.AT + Vector3(-1.2, 0, 1.0), CellarView.AT + CellarView.POTS[4] + Vector3(0, 0.6, 0)); job = "pot_water"
+		if job != "":
+			for i in 14:
+				main._job = {"thing": {"pos": main.player.position, "action": "", "arg": null}, "t": at, "time": 1.0, "anim": job}
+				await frames(1)
+			_freeze = [job, at]
 		await snap(a[0], n)
 	quit()
 
 func _cellar_ready() -> void:
-	if s.hatch_open:
-		return
-	main._trial_start()
+	if not s.hatch_open:
+		main._trial_start()
 	var c := s.cellar
 	c.up.pot = 4
 	c.cash = 4250
@@ -119,25 +131,24 @@ func _cellar_ready() -> void:
 	c.seeds = {"azul": 1, "globo": 2}
 	c.leaves = {"azul": 4, "verde": 2}
 	c.bags = {"azul": 2}
+	c.stats.planted = 3
 	var plants := ["azul", "globo", "roja", "oro", "verde", "opera"]
 	for i in 6:
-		c.pots[i] = {"plant": plants[i], "growth": [1.0, 0.95, 0.8, 1.0, 1.0, 0.1][i], "water": 1.0}
-	c.orders.assign([{"id": 1, "plant": "azul", "qty": 2, "place": 0, "pay": 1750, "accepted": true, "t": 171.0, "pos": Cellar.PLACES[0].from, "look": 1},
-		{"id": 2, "plant": "globo", "qty": 1, "place": 2, "pay": 4100, "accepted": false, "t": 96.0, "pos": Cellar.PLACES[2].from, "look": 2}])
+		c.pots[i] = {"plant": plants[i], "growth": [1.0, 0.95, 0.8, 1.0, 0.7, 0.1][i], "water": 0.0 if i == 4 else 1.0}
 
 func _crowd() -> void:
 	if not s.customers.is_empty():
 		return
 	for i in 5:
-		s.customers.append({"id": 900 + i, "pos": Vector3(Sim.STAND.x + i * 1.1, 0, Sim.QUEUE_Z) if i < 3 else Vector3(-4.0 - i * 1.6, 0, Sim.WALK_Z), "dir": 1.0,
+		s.customers.append({"id": 900 + i, "pos": Vector3(Sim.STAND.x + i * 1.1, 0, Sim.QUEUE_Z) if i < 3 else Vector3(-4.0 - i * 1.6, 0, Sim.WALK_Z), "dir": 1.0, "mood": "", "cup": false, "t": 0.0,
 			"state": "queue" if i < 3 else "walk", "patience": 0.9, "say": "", "say_t": 0.0, "max_price": 500, "look": i * 2})
 
 func _grown() -> void:
 	if s.started:
 		return
 	s.act("start")
-	s.stats.merge({"planted": 2, "watered": 4, "harvested": 20, "squeezed": 9, "served": 6}, true)
-	s.up.plot = 0
-	s.cups = 9; s.glasses = 5; s.lemons = 14; s.spray = 4; s.rep = 3.0; s.money = 4350
-	s.plots[0].merge({"planted": true, "growth": 1.0, "ripe": 4, "water": 0.9, "protect": 99.0}, true)
-	s.plots[1].merge({"planted": true, "growth": 0.62, "water": 0.2, "bugs": 0.7}, true)
+	s.day_t = 90.0
+	s.cups = 29; s.glasses = 5; s.lemons = 14; s.spray = 9; s.saplings = 1; s.rep = 3.0; s.money = 11350
+	s.stats.merge({"planted": 2, "watered": 4, "harvested": 20, "squeezed": 9, "served": 26}, true)
+	s.plots[0].merge({"planted": true, "growth": 1.0, "ripe": 5, "water": 0.9, "protect": 99.0}, true)
+	s.plots[1].merge({"planted": true, "growth": 0.62, "water": 0.0}, true)

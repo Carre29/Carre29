@@ -134,6 +134,16 @@ func cop_near(pos: Vector3) -> bool:
 	return not cop.is_empty() and cop.pos.distance_to(pos) < COP_SIGHT
 
 
+# Al dormir se olvidan los pedidos y las plantas regadas crecen.
+func overnight() -> void:
+	orders.clear()
+	cop = {}
+	_next_order = 15.0
+	for p: Dictionary in pots:
+		if p.plant != "" and p.growth < 1.0 and p.water > 0.0:
+			p.growth = minf(1.0, p.growth + 0.5)
+
+
 # -------------------------------------------------------------- Acciones ---
 
 func pot_option(i: int, seed_pick: String) -> Dictionary:
@@ -204,7 +214,7 @@ func act(action: String, arg: Variant, sim: Sim) -> String:
 				return "Ese pedido ya no está"
 			orders.erase(o)
 		"deliver":
-			return _deliver(arg)
+			return _deliver(arg, sim)
 		_:
 			return "Acción desconocida"
 	return ""
@@ -285,6 +295,7 @@ func _market(item: Variant, sim: Sim) -> String:
 	var dirty := mini(cash, c)
 	cash -= dirty
 	sim.money -= c - dirty
+	sim.today.spent += c - dirty
 	if item.begins_with("seed:"):
 		_add(seeds, item.trim_prefix("seed:"), 1)
 	elif item == "bags":
@@ -295,7 +306,7 @@ func _market(item: Variant, sim: Sim) -> String:
 	return ""
 
 
-func _deliver(id: Variant) -> String:
+func _deliver(id: Variant, sim: Sim) -> String:
 	var o := _order(id)
 	if o.is_empty() or not o.accepted:
 		return "Aquí no hay nadie esperando"
@@ -313,6 +324,7 @@ func _deliver(id: Variant) -> String:
 		return ""
 	cash += o.pay
 	delivered += 1
+	sim.today.dirty += o.pay
 	event.emit("delivered", {"amount": o.pay})
 	return ""
 

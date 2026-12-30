@@ -3,7 +3,7 @@
 Juego incremental en primera persona hecho con [Godot 4.6](https://godotengine.org). Objetivo: Steam, para PC.
 Esta versión es para un jugador y sirve para comprobar si lo básico divierte.
 
-**Controles:** WASD moverse · E o clic (mantener) usar · Mayús correr · Esc pausa
+**Controles:** WASD moverse · Espacio saltar · Mayús correr · E o clic usar · F patada · Q soltar caja / otra semilla · Tab inventario · Esc pausa y ajustes (se pueden cambiar)
 
 ## Abrirlo
 En Godot 4.6: *Importar* → `project.godot` → F5.
@@ -12,7 +12,7 @@ En Godot 4.6: *Importar* → `project.godot` → F5.
 - `scripts/sim.gd`: reglas, precios y equilibrio. Todo cambio pasa por `act()`.
 - `scripts/cellar.gd`: reglas del sótano (plantas inventadas, cruces, pedidos, policía).
 - `scripts/cellar_view.gd`, `terminal_ui.gd`: la sala y el ordenador viejo.
-- `scripts/main.gd`: jugador, interacción y guardado.
+- `scripts/main.gd`: jugador, interacción y guardado. `hands.gd`: brazo, herramientas y patada. `keys.gd`: controles.
 - `scripts/intro.gd`: historia del principio (diálogos y planos).
 - `scripts/garden.gd`, `scenery.gd`, `person.gd`, `props.gd`: lo que se ve.
 - `scripts/ui.gd`, `sounds.gd`: pantallas y sonido.

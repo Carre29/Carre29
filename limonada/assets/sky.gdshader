@@ -1,6 +1,9 @@
 shader_type sky;
 render_mode use_quarter_res_pass;
 
+uniform float dusk = 0.0;
+uniform float night = 0.0;
+
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
 	vec2 i = floor(p), f = fract(p);
@@ -27,5 +30,10 @@ void sky() {
 	float s = max(dot(EYEDIR, LIGHT0_DIRECTION), 0.0);
 	c += LIGHT0_COLOR * (pow(s, 900.0) * 6.0 + pow(s, 12.0) * 0.10);
 	if (EYEDIR.y < 0.0) c = mix(c, vec3(0.60, 0.52, 0.44), smoothstep(0.0, -0.08, EYEDIR.y));
-	COLOR = c;
+	// Atardecer más rojo y noche azul con estrellas.
+	c = mix(c, c * vec3(1.12, 0.78, 0.62), dusk * (1.0 - h * 0.6));
+	vec3 dark = mix(vec3(0.10, 0.11, 0.20), vec3(0.015, 0.022, 0.06), pow(h, 0.5));
+	vec2 g = EYEDIR.xz / (EYEDIR.y + 0.25) * 42.0;
+	float star = step(0.985, hash(floor(g))) * smoothstep(0.35, 0.0, length(fract(g) - 0.5)) * smoothstep(0.05, 0.35, EYEDIR.y);
+	COLOR = mix(c, dark + star * vec3(0.8, 0.85, 1.0), night);
 }

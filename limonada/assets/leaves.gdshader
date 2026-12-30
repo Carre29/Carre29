@@ -11,7 +11,11 @@ void vertex() {
 void fragment() {
 	vec4 c = texture(tex, UV);
 	// Los mipmaps adelgazan las hojas de lejos: se compensa aquí.
-	ALPHA = c.a * (1.0 + max(0.0, textureQueryLod(tex, UV).x) * 0.25);
+	// (textureQueryLod no existe en gráficas antiguas, así que se calcula a mano.)
+	vec2 dx = dFdx(UV) * 512.0;
+	vec2 dy = dFdy(UV) * 512.0;
+	float lod = max(0.0, 0.5 * log2(max(max(dot(dx, dx), dot(dy, dy)), 0.0001)));
+	ALPHA = c.a * (1.0 + lod * 0.25);
 	ALPHA_SCISSOR_THRESHOLD = 0.42;
 	ALBEDO = c.rgb;
 	ROUGHNESS = 0.9;

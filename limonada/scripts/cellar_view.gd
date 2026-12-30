@@ -91,7 +91,7 @@ func _make_pot(i: int) -> void:
 	var holder := Node3D.new()
 	holder.position.y = 0.34
 	root.add_child(holder)
-	_pots.append({"root": root, "holder": holder, "light": light, "shown": "", "status": Props.label(root, "", Vector3(0, 1.72, 0), 26)})
+	_pots.append({"root": root, "holder": holder, "light": light, "shown": "", "status": Garden.icon(root, Vector3(0, 1.62, 0), 0.26)})
 
 
 func update() -> void:
@@ -109,5 +109,4 @@ func update() -> void:
 				Props.make("props/" + show, v.holder, Vector3.ZERO, i * 1.3)
 		var grown: float = clampf((p.growth - 0.22) / 0.78, 0.0, 1.0)
 		v.holder.scale = Vector3.ONE * (lerpf(0.7, 1.5, p.growth / 0.22) if show == "p_brote" else lerpf(0.35, 1.0, grown))
-		v.status.text = "" if p.plant == "" else "¡Lista!" if p.growth >= 1.0 else "Necesita agua" if p.water <= 0.0 else ""
-		v.status.modulate = Color(0.75, 1.0, 0.6) if p.growth >= 1.0 else Color(0.6, 0.85, 1.0)
+		Garden.show_icon(v.status, "" if p.plant == "" else "listo" if p.growth >= 1.0 else "agua" if p.water <= 0.0 else "", Time.get_ticks_msec() / 1000.0 + i)

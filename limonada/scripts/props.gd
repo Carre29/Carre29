@@ -13,6 +13,7 @@ const TEXTURED := {
 	"T_siding2": ["siding", 1.5, Color(0.60, 0.72, 0.62)],
 	"T_siding3": ["siding", 1.5, Color(0.86, 0.60, 0.44)],
 	"T_siding4": ["siding", 1.5, Color(0.58, 0.70, 0.80)],
+	"T_shed": ["siding", 1.5, Color(0.55, 0.62, 0.50)],
 	"T_concrete": ["plaster", 1.8, Color(0.72, 0.69, 0.64)],
 	"T_soil": ["soil", 1.0, Color.WHITE],
 	"grass": ["grass", 9.0, Color(1.0, 1.0, 0.95)],

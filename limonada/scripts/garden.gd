@@ -1,30 +1,48 @@
 class_name Garden
 extends Node3D
-## Dibuja el estado de Sim: huerto, puesto, clientes, ladrón. No cambia nada.
+## Dibuja el estado de Sim: huerto, puesto, reparto, clientes, ladrón. No cambia nada.
 
 const LAPTOP := Sim.STAND + Vector3(-0.95, 0.76, -0.05)
 const PRESS := Sim.STAND + Vector3(0.95, 0.76, -0.05)
-const HATCH := Vector3(7.6, 0, -1.2)
+const HATCH := Vector3(7.7, 0, -1.2)
+const SHED_DOOR := HATCH + Vector3(-1.5, 0, 0)
+const PORCH := Vector3(3.6, 0.16, -4.75)
 const FRUIT_AT: Array[Vector3] = [Vector3(0.12, 1.08, 0.64), Vector3(-0.52, 1.30, 0.42), Vector3(0.62, 1.34, 0.26), Vector3(0.24, 1.60, 0.52), Vector3(-0.64, 1.02, 0.10)]
 
 var sim: Sim
+var talking := false  # papá en la puerta
+var press_step := 0  # 0 nada, 1 limones cortados, 2 y 3 bajando la palanca
 var _plots: Array[Dictionary] = []
 var _people := {}
+var _boxes := {}
+var _buyers := {}
+var _staff := {}
+var _keepers: Array[Person] = []
 var _thief: Person
+var _cop: Person
+var _dad: Person
 var _fence: Node3D
+var _cameras: Node3D
+var _alarm: Node3D
+var _truck: Node3D
 var _business: Node3D
 var _glasses: Array[Node3D] = []
 var _crate: Array[Node3D] = []
+var _shelf := {}
 var _boards: Array[Node3D] = []
 var _awning: Node3D
+var _bulbs: Node3D
 var _hand_press: Node3D
+var _lever: Node3D
+var _halves: Node3D
 var _juicer: Node3D
 var _price: Label3D
+var _door: Node3D
+var _door_wall: StaticBody3D
+var _hatch_root: Node3D
 var _lid: Node3D
 var _glow: OmniLight3D
 var _soil := {}
-var _buyers := {}
-var _cop: Person
 
 
 func _ready() -> void:
@@ -32,7 +50,15 @@ func _ready() -> void:
 	for i in Sim.PLOTS.size():
 		_make_plot(i)
 	_make_stand()
-	_make_hatch()
+	_make_shelf()
+	_make_shed()
+	_truck = Props.make("props/camion", self, Vector3(0, -0.12, 12.2), -PI / 2)
+	_truck.hide()
+	for k: String in Sim.SHOPS:
+		var p := Person.create("jordi" if k == "jardin" else "marta")
+		add_child(p)
+		p.position = Sim.SHOPS[k].pos + Vector3(0, 0, -1.75)
+		_keepers.append(p)
 
 
 # Superficie de tierra con surcos, baja en los bordes.
@@ -65,6 +91,24 @@ func _soil_mat(wet: int) -> StandardMaterial3D:
 		m.albedo_color = [Color(1.5, 1.35, 1.15), Color(1.05, 0.98, 0.92), Color(0.68, 0.60, 0.56)][wet]
 		_soil[wet] = m
 	return _soil[wet]
+
+
+## Icono flotante: se entiende en cualquier idioma.
+static func icon(parent: Node3D, pos: Vector3, size := 0.42) -> Sprite3D:
+	var s := Sprite3D.new()
+	s.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	s.pixel_size = size / 192.0
+	s.position = pos
+	s.shaded = false
+	parent.add_child(s)
+	return s
+
+
+static func show_icon(s: Sprite3D, n: String, now: float) -> void:
+	s.visible = n != ""
+	if n != "":
+		s.texture = load("res://assets/ui/i_%s.png" % n)
+		s.offset.y = 10.0 * sin(now * 3.0)
 
 
 func _make_plot(i: int) -> void:
@@ -111,7 +155,7 @@ func _make_plot(i: int) -> void:
 	Props.make("props/aspersor", spr, Vector3(0.85, 0.02, 0.85), 0.0, 1.2)
 	drops(spr, Vector3(0.85, 0.42, 0.85), true)
 	_plots.append({"bed": bed, "soil": soil, "edges": edges, "lawn": lawn, "tree": tree, "young": young, "fruit": fruit,
-		"bugs": bugs, "spr": spr, "status": Props.label(root, "", Vector3(0, 2.2, 0), 34)})
+		"bugs": bugs, "spr": spr, "status": icon(root, Vector3(0, 2.2, 0))})
 
 
 static func drops(parent: Node3D, pos: Vector3, always: bool, col := Color(0.75, 0.88, 0.95, 0.75)) -> CPUParticles3D:
@@ -131,8 +175,8 @@ static func drops(parent: Node3D, pos: Vector3, always: bool, col := Color(0.75,
 	p.lifetime = 0.7
 	p.direction = Vector3(-0.7, 1, -0.7) if always else Vector3(0, 0, -1)
 	p.spread = 28 if always else 14
-	p.initial_velocity_min = 2.0
-	p.initial_velocity_max = 3.2
+	p.initial_velocity_min = 2.0 if always else 1.2
+	p.initial_velocity_max = 3.2 if always else 2.0
 	p.position = pos
 	p.emitting = always
 	parent.add_child(p)
@@ -144,19 +188,24 @@ func _make_stand() -> void:
 	s.position = Sim.STAND
 	add_child(s)
 	Props.make("props/mesa", s)
-	Props.make("props/silla", s, Vector3(-0.75, 0, -0.95), 0.35)
+	Props.make("props/silla", s, Vector3(-1.05, 0, -0.95), 0.35)
 	Props.wall(self, Vector3(2.65, 2, 0.8), Sim.STAND + Vector3(0, 1, 0))
 	# Todo esto aparece al empezar el negocio.
 	_business = Node3D.new()
 	s.add_child(_business)
 	Props.make("props/portatil", _business, LAPTOP - Sim.STAND, PI, 1.15)
 	_hand_press = Props.make("props/exprimidor", _business, PRESS - Sim.STAND, PI)
+	_lever = Props.make("props/exprimidor_palanca", _hand_press, Vector3(0, 0.42, -0.09))
+	_halves = Node3D.new()
+	_business.add_child(_halves)
+	for x in [-0.1, 0.04]:
+		Props.make("props/medio_limon", _halves, PRESS - Sim.STAND + Vector3(-0.3 + x, 0.045, -0.12), x * 9.0)
 	_juicer = Props.make("props/exprimidora", _business, PRESS - Sim.STAND, PI)
-	Props.make("props/jarra", _business, Vector3(0.52, 0.763, 0.05), 0.6)
+	Props.make("props/jarra", _business, Vector3(0.45, 0.763, 0.08), 0.6)
 	for i in 12:
 		_glasses.append(Props.make("props/vaso", _business, Vector3(-0.42 + (i % 6) * 0.13, 0.763, 0.22 - (i / 6) * 0.13), i * 1.7))
-	var crate := Props.make("props/caja", _business, Vector3(1.75, 0, -0.1), 0.25, 1.15)
-	for i in 24:
+	var crate := Props.make("props/caja", _business, Sim.CRATE - Sim.STAND, 0.12, 1.15)
+	for i in 36:
 		var l := Props.make("props/limon", crate, Vector3(-0.165 + (i % 4) * 0.11, 0.065 + (i / 12) * 0.075, -0.10 + (i / 4 % 3) * 0.10), 0.0, 0.95)
 		l.rotation = Vector3(1.45, 1.57 + sin(i * 1.9) * 0.4, 0.2)
 		_crate.append(l)
@@ -164,30 +213,93 @@ func _make_stand() -> void:
 	Props.label(board, "LIMONADA", Vector3(-0.27, 0.0, 0.016), 62, Color(0.55, 0.36, 0.03), false)
 	_price = Props.label(board, "", Vector3(0.64, 0.0, 0.016), 42, Color(0.2, 0.2, 0.2), false)
 	for i in 2:
-		var b := Props.make("props/pizarra", _business, Vector3(-2.2 if i == 0 else 3.1, 0, 0.75), 0.3 if i == 0 else -0.3)
+		var b := Props.make("props/pizarra", _business, Vector3(-2.2 if i == 0 else 7.6, 0, 1.0), 0.3 if i == 0 else -0.3)
 		var t := Props.label(b, "LIMONADA\nFRESCA\n\nhecha aquí", Vector3(0, 0.55, 0.205), 34, Color(0.95, 0.93, 0.85), false)
 		t.rotation.x = deg_to_rad(-14)
 		_boards.append(b)
 	_awning = Props.make("props/toldo", _business)
+	_bulbs = Node3D.new()
+	_business.add_child(_bulbs)
+	for i in 15:
+		var x := -1.4 + i * 0.2
+		var m := StandardMaterial3D.new()
+		m.albedo_color = [Color(1.0, 0.75, 0.25), Color(1.0, 0.35, 0.25), Color(0.35, 0.85, 0.45)][i % 3]
+		m.emission_enabled = true
+		m.emission = m.albedo_color
+		m.emission_energy_multiplier = 2.2
+		var b := MeshInstance3D.new()
+		var sp := SphereMesh.new()
+		sp.radius = 0.035
+		sp.height = 0.08
+		b.mesh = sp
+		b.material_override = m
+		b.position = Vector3(x, 1.96 - 0.10 * absf(sin(i * PI / 5.0)), 0.70)
+		_bulbs.add_child(b)
+	var glow := OmniLight3D.new()
+	glow.position = Vector3(0, 1.8, 0.8)
+	glow.light_color = Color(1.0, 0.75, 0.4)
+	glow.light_energy = 0.7
+	glow.omni_range = 3.5
+	_bulbs.add_child(glow)
 
 
-func _make_hatch() -> void:
-	var h := Props.make("props/trampilla_marco", self, HATCH)
+# Estantería con lo que queda: se ve de un vistazo.
+func _make_shelf() -> void:
+	var s := Props.make("props/estante", self, Sim.SHELF, -PI / 2)
+	Props.wall(self, Vector3(0.6, 2, 1.7), Sim.SHELF + Vector3(0, 1, 0))
+	_shelf = {"cups": [], "spray": [], "sapling": [], "root": s}
+	for i in 14:
+		_shelf.cups.append(Props.make("props/pila_vasos", s, Vector3(-0.62 + (i % 7) * 0.205, 0.70, 0.08 - (i / 7) * 0.18), i * 1.1, 1.35))
+	for i in 10:
+		_shelf.spray.append(Props.make("props/insecticida", s, Vector3(-0.62 + (i % 5) * 0.24, 1.22, 0.08 - (i / 5) * 0.16), 0.2 * sin(i * 3.0), 1.15))
+	for i in 5:
+		_shelf.sapling.append(Props.make("props/plantel", s, Vector3(-0.60 + i * 0.30, 0.18, 0.02), i * 2.0, 0.62))
+	_shelf.can = Props.make("props/regadera", s, Vector3(0.62, 1.22, 0.0), -0.6, 1.0)
+
+
+# El trastero del abuelo. La trampilla está dentro: desde fuera no se ve.
+func _make_shed() -> void:
+	Props.make("props/trastero", self, HATCH)
+	for w: Array in [[Vector3(3, 3, 0.2), Vector3(0, 1.5, -1.5)], [Vector3(3, 3, 0.2), Vector3(0, 1.5, 1.5)], [Vector3(0.2, 3, 3), Vector3(1.5, 1.5, 0)],
+			[Vector3(0.2, 3, 0.95), Vector3(-1.5, 1.5, -1.02)], [Vector3(0.2, 3, 0.95), Vector3(-1.5, 1.5, 1.02)]]:
+		Props.wall(self, w[0], HATCH + w[1])
+	_door = Node3D.new()
+	_door.position = SHED_DOOR + Vector3(0, 0, 0.54)
+	add_child(_door)
+	Props.make("props/trastero_puerta", _door)
+	_door_wall = StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(0.2, 3, 1.1)
+	cs.shape = bs
+	_door_wall.add_child(cs)
+	_door_wall.position = SHED_DOOR + Vector3(0, 1.5, 0)
+	add_child(_door_wall)
+	_hatch_root = Props.make("props/trampilla_marco", self, HATCH, 0.0, 0.92)
 	_lid = Node3D.new()
 	_lid.position = Vector3(0, 0.10, -0.79)
-	h.add_child(_lid)
+	_hatch_root.add_child(_lid)
 	Props.make("props/trampilla_tapa", _lid)
+	Props.make("props/caja", self, HATCH + Vector3(1.1, 0, 1.15), 0.3)
+	Props.make("props/bidon", self, HATCH + Vector3(1.12, 0, -1.15), 0.4, 0.8)
 	_glow = OmniLight3D.new()
 	_glow.light_color = Color(0.62, 0.32, 1.0)
-	_glow.omni_range = 5
+	_glow.omni_range = 4
 	_glow.position = Vector3(0, 0.6, 0)
-	h.add_child(_glow)
+	_hatch_root.add_child(_glow)
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color(1.0, 0.8, 0.55)
+	lamp.light_energy = 0.55
+	lamp.omni_range = 2.6
+	lamp.position = HATCH + Vector3(0, 1.8, 0)
+	add_child(lamp)
 
 
 # ------------------------------------------------------------ Cada fotograma ---
 
 func update(dt: float) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
+	Scenery.set_hour(get_tree(), sim.hour(), clampf((sim.day_t - Sim.DAY_TIME) / 14.0, 0.0, 1.0))
 	_business.visible = sim.started
 	for i in _plots.size():
 		_draw_plot(i, now)
@@ -198,16 +310,68 @@ func update(dt: float) -> void:
 	for i in _boards.size():
 		_boards[i].visible = sim.up.sign > 0
 	_awning.visible = sim.up.sign > 1
+	_bulbs.visible = sim.up.sign > 2
 	_price.text = Sim.euros(sim.price)
 	_hand_press.visible = sim.up.juicer == 0
+	_halves.visible = press_step > 0 and sim.up.juicer == 0
+	_lever.rotation.x = lerpf(_lever.rotation.x, 0.75 if press_step >= 2 else 0.0, minf(1.0, dt * 14))
 	_juicer.visible = sim.up.juicer > 0
 	_juicer.rotation.z = sin(now * 50) * 0.008 if sim.juicer_running() else 0.0
-	if sim.up.fence > 0 and _fence == null:
-		_fence = Scenery.fence(self)
+	_draw_shelf()
+	_draw_security(now)
+	_draw_delivery(dt)
+	_door.rotation.y = lerp_angle(_door.rotation.y, 2.7 if sim.shed_open else 0.0, minf(1.0, dt * 4))
+	_door_wall.process_mode = Node.PROCESS_MODE_DISABLED if sim.shed_open else Node.PROCESS_MODE_INHERIT
+	(_door_wall.get_child(0) as CollisionShape3D).disabled = sim.shed_open
+	_hatch_root.visible = sim.shed_open
 	_lid.rotation.x = lerp_angle(_lid.rotation.x, -1.9 if sim.hatch_open else 0.0, minf(1.0, dt * 2))
 	_glow.light_energy = 0.9 * (1.0 + 0.3 * sin(now * 2)) if sim.hatch_open else 0.0
 	_draw_people(dt)
+	_draw_staff(dt)
 	_draw_secret(dt)
+	for p in _keepers:
+		p.move(p.position, dt, 0.0)
+
+
+func _draw_shelf() -> void:
+	var need := {"cups": ceili(sim.cups / 10.0), "spray": ceili(sim.spray / 5.0), "sapling": sim.saplings}
+	for k: String in need:
+		for i in _shelf[k].size():
+			_shelf[k][i].visible = i < need[k]
+	_shelf.can.visible = sim.up.can > 0
+
+
+func _draw_security(now: float) -> void:
+	if sim.up.fence > 0 and _fence == null:
+		_fence = Scenery.fence(self)
+	if sim.up.fence > 1 and _cameras == null:
+		_cameras = Node3D.new()
+		add_child(_cameras)
+		for at: Array in [[Vector3(-5.6, 2.75, -5.45), 0.4], [Vector3(6.15, 2.2, 0.35), -0.9]]:
+			Props.make("props/camara", _cameras, at[0], at[1], 1.4)
+	if sim.up.fence > 2 and _alarm == null:
+		_alarm = Props.make("props/alarma", self, Vector3(1.75, 2.3, -5.4), 0.0, 1.5)
+	if _cameras:
+		for c: Node3D in _cameras.get_children():
+			c.rotation.y += sin(now * 0.6) * 0.002
+
+
+func _draw_delivery(dt: float) -> void:
+	_truck.visible = not sim.truck.is_empty()
+	if _truck.visible:
+		_truck.position.x = sim.truck.x if absf(_truck.position.x - sim.truck.x) > 4.0 else lerpf(_truck.position.x, sim.truck.x, 1.0 - exp(-14.0 * dt))
+	var seen := {}
+	for b: Dictionary in sim.boxes:
+		seen[b.id] = true
+		if not _boxes.has(b.id):
+			var n := Props.make("props/caja_envio", self, b.pos, b.id * 0.7)
+			n.scale = Vector3.ONE * 0.2
+			n.create_tween().tween_property(n, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			_boxes[b.id] = n
+	for id: int in _boxes.keys():
+		if not seen.has(id):
+			_boxes[id].queue_free()
+			_boxes.erase(id)
 
 
 func _draw_plot(i: int, now: float) -> void:
@@ -233,21 +397,99 @@ func _draw_plot(i: int, now: float) -> void:
 		if b.visible:
 			var a: float = now * (0.8 + k * 0.11) + k * 1.9
 			b.position = Vector3(cos(a) * 0.72, 1.2 * size + sin(a * 1.7 + k) * 0.45, sin(a) * 0.72)
-	var text := ""
-	var col := Color.WHITE
+	var what := ""
 	if p.planted:
-		if p.bugs > 0.0:
-			text = "¡Bichos!"
-			col = Color(1.0, 0.55, 0.35)
-		elif p.water <= 0.0:
-			text = "Necesita agua"
-			col = Color(0.6, 0.85, 1.0)
-		elif p.ripe >= Sim.MAX_RIPE:
-			text = "Listo para recoger"
-			col = Color(1.0, 0.87, 0.3)
-	v.status.text = text
-	v.status.modulate = col
-	v.status.position.y = lerpf(0.9, 2.15, p.growth)
+		what = "bicho" if p.bugs > 0.0 else "agua" if p.water <= 0.0 else "limon" if p.ripe >= Sim.MAX_RIPE else ""
+	show_icon(v.status, what, now + i)
+	v.status.position.y = lerpf(0.9, 2.2, p.growth)
+
+
+func _owned_at(pos: Vector3) -> bool:
+	for k in Sim.PLOTS.size():
+		if Sim.PLOTS[k].distance_to(pos) < 0.5:
+			return sim.plots[k].owned
+	return false
+
+
+func _draw_people(dt: float) -> void:
+	var seen := {}
+	var first := true
+	for c in sim.customers:
+		seen[c.id] = true
+		if not _people.has(c.id):
+			var n := Person.create(Person.of(c.look))
+			n.position = c.pos
+			add_child(n)
+			_people[c.id] = n
+		var who: Person = _people[c.id]
+		who.say.modulate = Color.WHITE
+		who.say.text = ""
+		who.gesture = ""
+		if c.say_t > 0.0:
+			who.say.text = c.say
+		elif c.state == "queue":
+			# Solo habla el primero de la cola, para que no se pisen los textos.
+			if first:
+				who.say.text = "Una limonada, por favor" if c.patience > 0.4 else "¿Me atiendes ya?"
+			first = false
+		if c.state == "queue" and c.patience <= 0.4:
+			who.say.modulate = Color(1.0, 0.6, 0.45)
+			c.mood = "angry"
+		if c.state == "react":
+			who.gesture = c.mood
+		if c.cup:
+			who.hold_cup()
+		who.set_mood(c.mood)
+		who.move(c.pos, dt, PI if c.state in ["queue", "react"] else NAN)
+	_drop_missing(_people, seen)
+	if sim.thief.is_empty():
+		if _thief:
+			_thief.queue_free()
+			_thief = null
+	else:
+		var t := sim.thief
+		if not _thief:
+			_thief = Person.create(Person.of(t.look))
+			_thief.position = t.pos
+			add_child(_thief)
+		_thief.gesture = {"steal": "pick", "down": "fall"}.get(t.state, "")
+		_thief.set_mood("angry" if t.state in ["down", "flee"] else "")
+		_thief.move(t.pos, dt, PI if t.state == "steal" else NAN, "run" if t.state == "flee" else "walk")
+
+
+func _drop_missing(list: Dictionary, seen: Dictionary) -> void:
+	for id: Variant in list.keys():
+		if not seen.has(id):
+			list[id].queue_free()
+			list.erase(id)
+
+
+func _draw_staff(dt: float) -> void:
+	var seen := {}
+	for k: String in sim.staff:
+		if not sim.staff[k] or sim.is_night():
+			continue
+		seen[k] = true
+		var w: Dictionary = sim.workers[k]
+		if not _staff.has(k):
+			var n := Person.create("luis" if k == "picker" else "lucia")
+			n.position = w.pos
+			add_child(n)
+			_staff[k] = n
+		var who: Person = _staff[k]
+		who.gesture = "pick" if w.state == "pick" else "serve" if w.state == "serve" else ""
+		who.move(w.pos, dt, PI if w.state == "pick" else 0.0)
+	_drop_missing(_staff, seen)
+	if talking and _dad == null:
+		_dad = Person.create("padre")
+		_dad.position = PORCH
+		add_child(_dad)
+	elif not talking and _dad:
+		_dad.queue_free()
+		_dad = null
+	if _dad:
+		_dad.gesture = "talk"
+		_dad.move(PORCH, dt, 0.0)
 
 
 # Compradores de los pedidos aceptados y policía de paso.
@@ -264,18 +506,14 @@ func _draw_secret(dt: float) -> void:
 			n.say.no_depth_test = true
 			n.say.fixed_size = true
 			n.say.pixel_size = 0.0011
-			n.say.modulate = Color.WHITE
 			n.say.outline_modulate = Color(0.30, 0.10, 0.45)
 			n.say.outline_size = 14
 			add_child(n)
 			_buyers[o.id] = n
 		var who: Person = _buyers[o.id]
-		who.say.text = "Pedido: %d × %s" % [o.qty, Cellar.PLANTS[o.plant].name]
+		who.say.text = "%d × %s" % [o.qty, Cellar.PLANTS[o.plant].name]
 		who.move(o.pos, dt, 0.0 if o.place == 0 else -PI / 2 if o.place == 1 else PI)
-	for id: int in _buyers.keys():
-		if not seen.has(id):
-			_buyers[id].queue_free()
-			_buyers.erase(id)
+	_drop_missing(_buyers, seen)
 	if sim.cellar.cop.is_empty():
 		if _cop:
 			_cop.queue_free()
@@ -286,51 +524,3 @@ func _draw_secret(dt: float) -> void:
 			_cop.position = sim.cellar.cop.pos
 			add_child(_cop)
 		_cop.move(sim.cellar.cop.pos, dt)
-
-
-func _owned_at(pos: Vector3) -> bool:
-	for k in Sim.PLOTS.size():
-		if Sim.PLOTS[k].distance_to(pos) < 0.5:
-			return sim.plots[k].owned
-	return false
-
-
-func _draw_people(dt: float) -> void:
-	var seen := {}
-	var first := true
-	for c in sim.customers:
-		seen[c.id] = true
-		if not _people.has(c.id):
-			var n := Person.create(Person.LOOKS[c.look % Person.LOOKS.size()])
-			n.position = c.pos
-			add_child(n)
-			_people[c.id] = n
-		var who: Person = _people[c.id]
-		who.say.modulate = Color.WHITE
-		who.say.text = ""
-		if c.say_t > 0.0:
-			who.say.text = c.say
-		elif c.state == "queue":
-			# Solo habla el primero de la cola, para que no se pisen los textos.
-			if first:
-				who.say.text = "Una limonada, por favor" if c.patience > 0.4 else "¿Me atiendes ya?"
-			first = false
-			if c.patience <= 0.4:
-				who.say.modulate = Color(1.0, 0.6, 0.45)
-		who.move(c.pos, dt, PI if c.state == "queue" else NAN)
-	for id: int in _people.keys():
-		if not seen.has(id):
-			_people[id].queue_free()
-			_people.erase(id)
-	if sim.thief.is_empty():
-		if _thief:
-			_thief.queue_free()
-			_thief = null
-	else:
-		if not _thief:
-			_thief = Person.create("ladron")
-			_thief.position = sim.thief.pos
-			_thief.say.text = "¡Ladrón!"
-			_thief.say.modulate = Color(1.0, 0.4, 0.3)
-			add_child(_thief)
-		_thief.move(sim.thief.pos, dt, PI, "sneak")

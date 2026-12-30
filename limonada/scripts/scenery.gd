@@ -3,8 +3,14 @@ class_name Scenery
 
 const CELL := 2.1
 
+static var _sky: ShaderMaterial
+static var _hills: Array = []
+static var _last_step := -1.0
+
 
 static func build(root: Node3D) -> void:
+	_hills.clear()
+	_last_step = -1.0
 	_light(root)
 	Props.box(root, Vector3(130, 0.2, 46), Vector3(0, -0.1, -16), Props.mat("grass"))
 	Props.box(root, Vector3(130, 0.2, 3.3), Vector3(0, -0.09, 8.65), Props.mat("paving"))
@@ -27,6 +33,8 @@ static func build(root: Node3D) -> void:
 
 	for x in [-39, 39]:
 		Props.make("props/casa3", root, Vector3(x, 0, -10))
+	for k: String in Sim.SHOPS:
+		_shop(root, k)
 	for x in [-58, 58]:
 		Props.make("props/casa2", root, Vector3(x, 0, 14), -PI / 2 if x > 0 else PI / 2)
 	for at: Vector3 in [Vector3(-13.6, 0, -2), Vector3(13.8, 0, -4), Vector3(9, 0, -18), Vector3(-27, 0, 22.6), Vector3(9, 0, 22.6), Vector3(31, 0, -3), Vector3(-31, 0, -2)]:
@@ -47,9 +55,17 @@ static func build(root: Node3D) -> void:
 		for x in [-5.0, -1.1]:
 			if side > 0:
 				Props.make("props/seto", root, Vector3(x, 0, -5.0), 0.0, 0.62)
-	for i in 3:
-		Props.make("props/farola", root, Vector3(-14 + i * 22, 0, 10.05), PI)
-	Props.make("props/buzon", root, Vector3(6.9, 0, 6.95))
+	for x in [-14.0, 8.0, 30.0, 49.0]:
+		Props.make("props/farola", root, Vector3(x, 0, 10.05), PI)
+		var o := OmniLight3D.new()
+		o.position = Vector3(x, 4.6, 11.2)
+		o.light_color = Color(1.0, 0.78, 0.48)
+		o.omni_range = 13.0
+		o.light_energy = 0.0
+		o.visible = false
+		o.add_to_group("farolas")
+		root.add_child(o)
+	Props.make("props/buzon", root, Vector3(9.4, 0, 7.05))
 	Props.make("props/coche1", root, Vector3(-9.5, -0.12, 11.9), PI / 2)
 	Props.make("props/coche2", root, Vector3(13.5, -0.12, 17.1), -PI / 2)
 	Props.make("props/coche2", root, Vector3(25.5, 0, -4.2), 0.0)
@@ -57,15 +73,55 @@ static func build(root: Node3D) -> void:
 
 	# Camino de losas de la puerta a la acera
 	for i in 8:
-		var s := Props.box(root, Vector3(0.95, 0.06, 0.62), Vector3(3.6 + smoothstep(0, 7, i) * 1.1, 0.0, -3.0 + i * 1.32), Props.mat("T_concrete"))
+		var s := Props.box(root, Vector3(0.95, 0.06, 0.62), Vector3(3.6 + smoothstep(0, 7, i) * 0.7, 0.0, -3.0 + i * 1.32), Props.mat("T_concrete"))
 		s.rotation.y = sin(i * 2.3) * 0.12
 	_lawn(root)
 
+	_bounds(root)
+
+
+# Por dónde se puede andar: el jardín, la acera y la calle hasta las tiendas.
+static func _bounds(root: Node3D) -> void:
+	Props.wall(root, Vector3(1, 6, 60), Vector3(-24.5, 3, 0))
+	Props.wall(root, Vector3(1, 6, 60), Vector3(52.5, 3, 0))
+	Props.wall(root, Vector3(90, 6, 1), Vector3(14, 3, 21.4))
+	Props.wall(root, Vector3(90, 6, 1), Vector3(14, 3, -16.6))
+	for x in [-21, 21]:
+		Props.wall(root, Vector3(13.4, 6, 7.4), Vector3(x, 3, -10))
+	Props.wall(root, Vector3(11.4, 6, 7.4), Vector3(39, 3, -10))
 	for side in [-1, 1]:
-		Props.wall(root, Vector3(1, 6, 40), Vector3(13.0 * side, 3, 2))
-	Props.wall(root, Vector3(30, 6, 1), Vector3(0, 3, 10.9))
-	Props.wall(root, Vector3(40, 1, 60), Vector3(0, -0.5, 0))
-	Props.wall(root, Vector3(30, 6, 1), Vector3(0, 3, -16.6))
+		Props.wall(root, Vector3(0.7, 3, 10), Vector3(11.0 * side, 1.5, -7.6))
+	Props.wall(root, Vector3(4.4, 3, 1.9), Vector3(-9.5, 1.5, 11.9))
+	Props.wall(root, Vector3(4.4, 3, 1.9), Vector3(13.5, 1.5, 17.1))
+	Props.wall(root, Vector3(1.9, 3, 4.4), Vector3(25.5, 1.5, -4.2))
+
+
+static func _shop(root: Node3D, k: String) -> void:
+	var at: Vector3 = Sim.SHOPS[k].pos
+	Props.make("props/tienda_" + k, root, at)
+	Props.wall(root, Vector3(8, 4, 0.3), at + Vector3(0, 2, -3))
+	Props.wall(root, Vector3(3.6, 3, 0.9), at + Vector3(0, 1.5, -0.9))
+	for s in [-1, 1]:
+		Props.wall(root, Vector3(0.3, 4, 6), at + Vector3(4 * s, 2, 0))
+		Props.wall(root, Vector3(1.3, 4, 0.3), at + Vector3(3.35 * s, 2, 3))
+		Props.wall(root, Vector3(0.6, 3, 4), at + Vector3(3.65 * s, 1.5, -0.4))
+		var o := OmniLight3D.new()
+		o.position = at + Vector3(1.6 * s, 2.45, 0.4)
+		o.light_color = Color(1.0, 0.85, 0.65)
+		o.light_energy = 1.3
+		o.omni_range = 4.5
+		root.add_child(o)
+	Props.label(root, Sim.SHOPS[k].name.to_upper(), at + Vector3(0, 3.2, 3.25), 150, Color(0.98, 0.96, 0.9), false).shaded = false
+	# Género a la vista en las estanterías
+	var goods: Array = [["plantel", 1.1], ["insecticida", 1.2], ["regadera", 0.8], ["cesta", 0.9], ["aspersor", 1.1], ["maceta", 0.7]] if k == "jardin" else [["pila_vasos", 1.2], ["jarra", 1.0], ["exprimidor", 0.75], ["exprimidora", 0.6], ["pila_vasos", 1.2], ["camara", 0.9]]
+	for i in 18:
+		var side := -1.0 if i % 2 else 1.0
+		var g: Array = goods[(i * 5 + i / 6) % goods.size()]
+		var y: float = [0.53, 1.18, 1.83][i / 2 % 3]
+		Props.make("props/" + g[0], root, at + Vector3(3.62 * side, y + (0.32 if g[0] == "camara" else 0.0), -1.6 + (i / 6) * 1.1), -PI / 2 * side, g[1] * 0.85)
+	for i in 7:
+		var g: Array = goods[i % goods.size()]
+		Props.make("props/" + g[0], root, at + Vector3(-2.1 + i * 0.7, 1.23 + (0.32 if g[0] == "camara" else 0.0), -2.72), 0.0, g[1] * 0.8)
 
 
 # Bosque de pinos y tres filas de montañas, cada vez más claras por la neblina.
@@ -102,6 +158,7 @@ static func _horizon(root: Node3D) -> void:
 		m.disable_fog = true
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		m.albedo_color = [Color(0.50, 0.47, 0.50), Color(0.62, 0.56, 0.61), Color(0.75, 0.66, 0.68)][row]
+		_hills.append([m, m.albedo_color])
 		var n := MeshInstance3D.new()
 		n.mesh = st.commit()
 		n.material_override = m
@@ -159,9 +216,11 @@ static func _light(root: Node3D) -> void:
 	root.add_child(sun)
 	var sky_mat := ShaderMaterial.new()
 	sky_mat.shader = load("res://assets/sky.gdshader")
+	_sky = sky_mat
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
-	sky.process_mode = Sky.PROCESS_MODE_QUALITY
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
@@ -199,9 +258,9 @@ static func _lawn(root: Node3D) -> void:
 static func _blocked(p: Vector3) -> bool:
 	if p.z > 6.95 or p.z < -15.5 or (absf(p.x) < 6.6 and p.z < -5.4 and p.z > -12.7):
 		return true
-	if absf(p.x - 4.1) < 1.0 and p.z > -5.4:
+	if absf(p.x - 3.95) < 1.0 and p.z > -5.4:
 		return true
-	if p.distance_to(Garden.HATCH) < 1.45 or p.distance_to(Sim.STAND) < 0.6:
+	if (absf(p.x - Garden.HATCH.x) < 1.7 and absf(p.z - Garden.HATCH.z) < 1.7) or p.distance_to(Sim.STAND) < 0.6:
 		return true
 	return p.x > -9.0 and p.x < -0.5 and p.z > 1.7 and p.z < 6.0
 
@@ -239,6 +298,30 @@ static func grass_patch(root: Node3D, center: Vector3, size: Vector2, count: int
 	n.add_to_group("cesped")
 	root.add_child(n)
 	return n
+
+
+## Luz según la hora (9 a 21) y lo cerrada que esté la noche (0 a 1).
+static func set_hour(tree: SceneTree, hour: float, night: float) -> void:
+	# Cambiar el cielo cuesta: solo cuando se va a notar.
+	var step := snappedf(hour, 0.05) + snappedf(night, 0.04) * 100.0
+	if is_equal_approx(step, _last_step):
+		return
+	_last_step = step
+	var dusk := smoothstep(16.5, 21.0, hour)
+	for sun: DirectionalLight3D in tree.get_nodes_in_group("sol"):
+		sun.rotation_degrees = Vector3(lerpf(-46.0, -13.0, smoothstep(9.0, 21.0, hour)) - 22.0 * night, lerpf(78.0, 18.0, (hour - 9.0) / 12.0), 0)
+		sun.light_color = Color(1.0, 0.90, 0.74).lerp(Color(1.0, 0.56, 0.30), dusk).lerp(Color(0.45, 0.56, 1.0), night)
+		sun.light_energy = lerpf(2.1, 1.7, dusk) * (1.0 - night) + 0.75 * night
+	for we: WorldEnvironment in tree.get_nodes_in_group("ambiente"):
+		we.environment.ambient_light_energy = lerpf(0.85, 0.75, dusk) + 2.6 * night
+		we.environment.fog_light_color = Color(0.86, 0.72, 0.62).lerp(Color(0.86, 0.55, 0.42), dusk).lerp(Color(0.06, 0.07, 0.14), night)
+	for h: Array in _hills:
+		h[0].albedo_color = h[1].lerp(h[1] * Color(1.05, 0.78, 0.70), dusk).lerp(h[1] * Color(0.16, 0.18, 0.32), night)
+	for o: OmniLight3D in tree.get_nodes_in_group("farolas"):
+		o.visible = night > 0.02
+		o.light_energy = 5.5 * night
+	_sky.set_shader_parameter("dusk", dusk)
+	_sky.set_shader_parameter("night", night)
 
 
 ## Calidad baja: para gráficas integradas.

@@ -67,7 +67,9 @@ def mixw(z,stops):  # stops [(z,hueso)] de menor a mayor
     return {stops[-1][1]:1}
 def interp(z,T): return float(np.interp(z,[a for a,_ in T],[b for _,b in T]))
 SPINE=[(.90,'root'),(1.02,'spine04'),(1.12,'spine04'),(1.22,'spine02'),(1.40,'spine02'),(1.47,'neck01')]
-def person(d):
+def person(d,mood=''):
+    if mood: d=dict(d); d['mood']=mood
+    MD=d.get('mood','')
     m=M(); sk=lin(SK[d['skin']]); skd=lin(SK[d['skin']],.72); sh=lin(d['shirt']); pa=lin(d['pants']); so=lin(d['shoes']); ha=lin(d['hair']); fem=d.get('sex',0); be=d.get('belly',0)
     # torso
     X=[(.82,.184),(.90,.176),(.98,.158),(1.06,.146),(1.18,.156),(1.30,.178),(1.355,.176),(1.395,.140),(1.42,.100),(1.445,.070)]; Y=[(.82,.124),(.90,.120),(.98,.108),(1.05,.100),(1.18,.110),(1.30,.112),(1.37,.100),(1.41,.080),(1.445,.062)]
@@ -117,17 +119,19 @@ def person(d):
         x=.049*sg; y=front(x,.50)
         m.ball((x,y+.010,ez),(.036,.024,.041),lin('f7f5ee'),H); m.ball((x-.004*sg,y-.0095,ez-.002),(.0165,.0065,.0185),lin('4a2f1c' if d['skin']!='claro' else '3f6a7a'),H,12,8); m.ball((x-.004*sg,y-.0145,ez-.002),(.0095,.004,.0105),lin('0b0b0d'),H,10,6); m.ball((x-.009*sg+.004,y-.0175,ez+.006),(.0032,.002,.0032),lin('ffffff'),H,8,6)
         lid=.24 if fem else .40; lid=.50 if d.get('angry') else lid
-        m.ball((x,y+.010,ez),(.0385,.0265,.0435),skd,H,16,8,Matrix.Rotation(math.radians(14*sg*(1 if d.get('angry') else -.4)),3,'Y')@Matrix.Rotation(math.radians(-8),3,'X'),1-2*(.5*lid+.0)-.0 if False else .62-lid)
-        by=front(x,.66)-.008; tilt=(-.012 if d.get('angry') else .004)*1
-        m.tube([(x-.032*sg,by-.002,ez+.056+tilt*1.0),(x,by-.004,ez+.062),(x+.032*sg,by+.010,ez+.052-tilt)],[.0065 if fem else .009,.0075 if fem else .0115,.005],ha if d['style'] not in('gorro',) else lin('2a1c14'),H)
+        if MD=='angry': lid=.56
+        if MD=='happy': lid=.20
+        m.ball((x,y+.010,ez),(.0385,.0265,.0435),skd,H,16,8,Matrix.Rotation(math.radians((26 if MD=='angry' else -10 if MD=='happy' else 14 if d.get('angry') else -5.6)*sg),3,'Y')@Matrix.Rotation(math.radians(-8),3,'X'),1-2*(.5*lid+.0)-.0 if False else .62-lid)
+        by=front(x,.66)-.008; tilt=-.024 if MD=='angry' else .010 if MD=='happy' else (-.012 if d.get('angry') else .004); by_up=-.010 if MD=='angry' else .012 if MD=='happy' else 0
+        m.tube([(x-.032*sg,by-.002,ez+.056+tilt+by_up),(x,by-.004,ez+.062+by_up),(x+.032*sg,by+.010,ez+.052-tilt+by_up)],[.0065 if fem else .009,.0075 if fem else .0115,.005],ha if d['style'] not in('gorro',) else lin('2a1c14'),H)
         m.ball((hr(.42)*.98*sg,.012,ez-.018),(.016,.028,.038),sk,H,12,8); m.ball((hr(.42)*1.05*sg,.004,ez-.018),(.009,.015,.022),skd,H,10,6)
         if fem: m.tube([(x+.024*sg,y-.012,ez+.030),(x+.040*sg,y-.006,ez+.036)],[.004,.0015],lin('17110f'),H,6)
         if d.get('glasses'): m.tube([(x+.046*math.cos(a),y-.024,ez+.046*math.sin(a)) for a in np.linspace(0,2*math.pi,20)],.0042,lin('23252c'),H,6); m.tube([(x+.046*sg,y-.022,ez+.006),(hr(.5)*1.02*sg,.01,ez+.006)],.0038,lin('23252c'),H,6)
         if d.get('mask'): pass
     if d.get('glasses'): m.tube([(-.008,front(0,.5)-.018,ez+.008),(.008,front(0,.5)-.018,ez+.008)],.004,lin('23252c'),H,6)
     ny=front(0,.36); m.ball((0,ny-.010,z0+hh*.37),(.019,.024,.024) if not fem else (.014,.018,.018),lin(SK[d['skin']],.92),H,14,10)
-    mz=z0+hh*(.185); my=front(0,.19); curve=-.006 if d.get('angry') else .010
-    m.tube([(x_,front(x_,.19)-.001,mz+curve*(x_/.034)**2) for x_ in np.linspace(-.034,.034,9)],[.0015]+[.0042]*7+[.0015],lin('b04a50') if fem else lin(SK[d['skin']],.38),H,6)
+    mz=z0+hh*(.185); my=front(0,.19); curve=-.022 if MD=='angry' else .026 if MD=='happy' else -.006 if d.get('angry') else .010; wide=1.25 if MD=='happy' else 1.0; mz-=.010 if MD=='happy' else -.006 if MD=='angry' else 0
+    m.tube([(x_*wide,front(x_*wide,.19)-.001,mz+curve*(x_/.034)**2) for x_ in np.linspace(-.034,.034,9)],[.0015]+[.0042*(1.5 if MD=='happy' else 1)]*7+[.0015],lin('b04a50') if fem else lin(SK[d['skin']],.38),H,6)
     if d.get('stache'):
         for sg in(-1,1): m.tube([(0,ny-.014,z0+hh*.275),(.022*sg,front(.022,.26)-.009,z0+hh*.265),(.046*sg,front(.046,.22)-.003,z0+hh*.215)],[.011,.012,.004],ha,H)
     st=d['style']
@@ -233,6 +237,33 @@ def animate(arm, joints):
         t = f/120; sw = 1.6*math.sin(2*math.pi*t); br = math.sin(4*math.pi*t)
         pose(f, {'L': (1,3,-1), 'R': (3,6,-2)}, {'L': 1+br, 'R': 2+br}, {'L': 13+br, 'R': 17-br}, 1+.7*br, 3*math.sin(2*math.pi*t), sw, 1.2*br)
     acts.append((a, 120))
+    gait('run', 18, 38, 14, 78, 38, 78, 12)
+    S=lambda t: math.sin(2*math.pi*t)
+    def still(n, frames, fn, step=4):
+        a=action(n)
+        for f in range(0,frames+1,step): fn(f, f/frames)
+        acts.append((a,frames))
+    LG={'L':(1,3,-1),'R':(3,6,-2)}
+    still('angry',40,lambda f,t: pose(f,{'L':(1,3,-1),'R':(3+22*max(0,S(3*t)),6+34*max(0,S(3*t)),-2)},{'L':30+10*S(3*t),'R':34-10*S(3*t)},{'L':88+14*S(3*t),'R':92-14*S(3*t)},7,5*S(3*t),0,8),3)
+    still('happy',40,lambda f,t: pose(f,LG,{'L':8,'R':126+10*S(2*t)},{'L':16,'R':46+24*S(3*t)},-2,3*S(2*t),1.5*S(2*t),-6),3)
+    still('talk',60,lambda f,t: pose(f,LG,{'L':18+8*S(2*t),'R':26+12*S(3*t)},{'L':58+14*S(3*t),'R':66+16*S(2*t+.2)},1,4*S(t),0,3*S(3*t)))
+    still('pick',36,lambda f,t: pose(f,LG,{'L':70+24*S(2*t),'R':88+24*S(2*t+.5)},{'L':44+20*S(2*t),'R':40+20*S(2*t+.5)},5,3*S(t),0,-14))
+    still('serve',36,lambda f,t: pose(f,LG,{'L':20,'R':32+34*max(0,S(t))},{'L':54,'R':62-36*max(0,S(t))},4+4*max(0,S(t)),-6*max(0,S(t)),0,4))
+    # andar con un vaso en la mano derecha
+    a=action('walk_cup')
+    for f in range(31):
+        t=f/30; legs={}
+        for s,ph in (('L',0),('R',.5)):
+            u=(t+ph)%1; legs[s]=(23*math.cos(2*math.pi*u)+5,4+12*G(u,.14,.09)+52*G(u,.72,.13),-12*G(u,.62,.08)+5*G(u,.9,.12)-4*G(u,.05,.05))
+        pose(f,legs,{'L':-20*math.cos(2*math.pi*t)-2,'R':22+3*S(2*t)},{'L':14,'R':82+3*S(2*t)},2,4*math.cos(2*math.pi*t),1.5*S(t))
+    acts.append((a,30))
+    # patada: cae de bruces, se queda un momento y se levanta
+    a=action('fall'); H0=arm.data.bones['root'].head_local.z
+    for f in range(0,73,3):
+        d=min(1,(f/12)**1.6) if f<=42 else max(0,1-((f-42)/30)); d=d*d*(3-2*d); up_=d if f<42 else d
+        pose(f,{'L':(10+18*d*(f>42),18*(1-abs(2*d-1))*2+8,0),'R':(6,26*(1-abs(2*d-1))+6,0)},{'L':150*d,'R':140*d},{'L':30,'R':38},0,0,0,-18*d)
+        put('root',R(86*d,X),f); z=pb['root'].location.copy(); pb['root'].location=rest['root'].inverted()@Vector((0,-.25*d,-(H0-.15)*d)) if d>.02 else z; pb['root'].keyframe_insert('location',frame=f)
+    acts.append((a,72))
     if WHO in ('padre','madre'):
         for n, talk in (('sit',0),('sit_talk',1)):
             a = action(n); m = 1 if WHO == 'padre' else .6
@@ -245,11 +276,17 @@ def animate(arm, joints):
         tr = arm.animation_data.nla_tracks.new(); tr.name = a.name; st = tr.strips.new(a.name, 0, a); st.name = a.name
 
 def build(who):
+    if who=='brazo': return arm_model()
+    if who=='pierna': return leg_model()
     global WHO; WHO=who; bpy.ops.wm.read_factory_settings(use_empty=True); m,k=person(P[who])
-    me=bpy.data.meshes.new(who); me.from_pydata([tuple(c*k for c in p) for p in m.v],[],m.f); me.polygons.foreach_set('use_smooth',[True]*len(me.polygons)); me.validate(); me.update()
+    me=bpy.data.meshes.new(who); me.from_pydata([tuple(c*k for c in p) for p in m.v],[],m.f); me.polygons.foreach_set('use_smooth',[True]*len(me.polygons)); me.update()
+    SKM=[(mo,person(P[who],mo)[0]) for mo in('happy','angry')]
     ca=me.color_attributes.new('Col','FLOAT_COLOR','POINT'); ca.data.foreach_set('color',[x for c in m.c for x in(*c,1.0)]); me.color_attributes.active_color=ca
     mt=bpy.data.materials.new('toon'); mt.use_nodes=True; b=mt.node_tree.nodes['Principled BSDF']; b.inputs['Roughness'].default_value=.7; a=mt.node_tree.nodes.new('ShaderNodeVertexColor'); a.layer_name='Col'; mt.node_tree.links.new(a.outputs[0],b.inputs['Base Color']); mt.use_backface_culling=False; me.materials.append(mt)
     o=bpy.data.objects.new(who,me); bpy.context.collection.objects.link(o)
+    o.shape_key_add(name='Basis')
+    for mo,mm in SKM:
+        assert len(mm.v)==len(m.v); kb=o.shape_key_add(name=mo); kb.data.foreach_set('co',[c*k for p in mm.v for c in p])
     arm=bpy.data.objects.new('Armature',bpy.data.armatures.new('Armature')); bpy.context.collection.objects.link(arm); bpy.context.view_layer.objects.active=arm; bpy.ops.object.mode_set(mode='EDIT'); jp={}
     for n in KEEP:
         base,s=(n.split('.')+[''])[:2]; sg=-1 if s=='R' else 1; x=arm.data.edit_bones.new(n); h,t=J[base]; x.head=(h[0]*sg*k,h[1]*k,h[2]*k); x.tail=(t[0]*sg*k,t[1]*k,t[2]*k); jp[n]=x.head.copy()
@@ -263,6 +300,21 @@ def build(who):
     animate(arm,jp); f=f'{OUT}/{who}.glb'
     bpy.ops.export_scene.gltf(filepath=os.path.abspath(f),export_format='GLB',export_animation_mode='NLA_TRACKS',export_yup=True,export_vertex_color='MATERIAL',export_optimize_animation_size=True)
     print('HECHO',who,len(me.polygons),os.path.getsize(f)//1024,'KB')
+def flat(m,n):
+    bpy.ops.wm.read_factory_settings(use_empty=True); me=bpy.data.meshes.new(n); me.from_pydata(m.v,[],m.f); me.polygons.foreach_set('use_smooth',[True]*len(me.polygons)); me.update()
+    ca=me.color_attributes.new('Col','FLOAT_COLOR','POINT'); ca.data.foreach_set('color',[x for c in m.c for x in(*c,1.0)]); me.color_attributes.active_color=ca
+    mt=bpy.data.materials.new('toon'); mt.use_nodes=True; b=mt.node_tree.nodes['Principled BSDF']; b.inputs['Roughness'].default_value=.7; a=mt.node_tree.nodes.new('ShaderNodeVertexColor'); a.layer_name='Col'; mt.node_tree.links.new(a.outputs[0],b.inputs['Base Color']); mt.use_backface_culling=False; me.materials.append(mt)
+    o=bpy.data.objects.new(n,me); bpy.context.collection.objects.link(o); bpy.ops.export_scene.gltf(filepath=os.path.abspath(f'{OUT}/{n}.glb'),export_format='GLB',export_yup=True,export_vertex_color='MATERIAL'); print('HECHO',n)
+def arm_model():
+    # brazo derecho en primera persona: apunta hacia +Y de Blender (-Z en Godot), puño cerrado en el origen
+    m=M(); sk=lin(SK['claro']); sh=lin('3f78b5'); W={'x':1}
+    m.tube([(.20,-1.25,-.32),(.10,-.62,-.16),(.05,-.36,-.09),(.015,-.12,-.025)],[.080,.066,.056,.046],sh,W,16); m.tube([(.017,-.125,-.027),(.012,-.105,-.022)],.050,lin('3f78b5',.75),W,16)
+    m.tube([(.014,-.13,-.026),(.004,-.045,-.004)],[.036,.031],sk,W,14); m.ball((0,-.012,0),(.044,.046,.036),sk,W)
+    for i in range(4): x=-.030+i*.020; m.tube([(x,.018,.020),(x,.052,.012),(x,.050,-.018),(x,.020,-.030)],[.0125,.0135,.0125,.010],sk,W)
+    m.tube([(-.034,-.012,.012),(-.050,.020,.010),(-.036,.044,.002)],[.014,.014,.011],sk,W); flat(m,'brazo')
+def leg_model():
+    m=M(); W={'x':1}; pa=lin('35507a'); m.tube([(.02,-.85,-.10),(.01,-.40,-.02),(0,-.02,0)],[.098,.082,.066],pa,W,16); m.tube([(0,-.03,0),(0,0,0)],.070,lin('35507a',.7),W,16)
+    m.ball((0,.055,.075),(.056,.062,.140),lin('d8483a'),W); m.loft([((0,.112+k,.075),.001,.001,W) for k in(0,.001)],lin('f0efe8'),4) if False else None; m.ball((0,.100,.075),(.058,.024,.143),lin('f0efe8'),W); flat(m,'pierna')
 if __name__=='__main__':
     os.makedirs(OUT,exist_ok=True)
     for w in sys.argv[1:] or P: build(w)

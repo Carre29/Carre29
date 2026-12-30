@@ -1,74 +1,82 @@
 class_name Sounds
 extends Node
-## Efectos generados por código, para no depender de archivos de nadie.
+## Efectos y música. Todo el audio está hecho para el juego con tools/audio.py.
 
-const RATE := 22050
-var volume := 0.7
+# suceso del juego -> archivo. Lo que no está aquí no suena.
+const FILES := {"plant": "soltar", "spray": "spray", "squash": "patada", "harvest": "recoger", "water": "regar", "drop_lemons": "soltar",
+	"served": "dinero", "sold": "dinero", "delivered": "dinero", "family": "dinero", "bought": "dinero", "market": "dinero", "hired": "logro",
+	"start": "dinero", "error": "no", "order": "mensaje", "accepted": "mensaje", "order_failed": "no", "caught": "silbato", "cop": "silbato",
+	"discovered": "logro", "crossed": "servir", "packed": "recoger", "key": "logro", "door": "puerta", "hatch": "puerta", "box_down": "caja", "take_box": "caja",
+	"unpacked": "abrir_caja", "kicked": "patada", "rescue": "logro", "day_end": "logro", "night": "mensaje"}
+
+var volume := 0.7:
+	set(v):
+		volume = v
+		_apply()
+var music := 0.5:
+	set(v):
+		music = v
+		_apply()
 var _bank := {}
 var _players: Array[AudioStreamPlayer] = []
+var _tunes := {}
+var _dark := false
+var _mix := 0.0
+var _truck: AudioStreamPlayer
+var _truck_level := 0.0
 
 
 func _ready() -> void:
-	# nombre: [[frecuencia inicial, final, duración, ruido 0..1], ...]
-	var defs := {
-		"served": [[880, 880, 0.07, 0.0], [1320, 1320, 0.16, 0.0]],
-		"harvest": [[420, 760, 0.1, 0.0]],
-		"squeezed": [[260, 140, 0.16, 0.5]],
-		"water": [[900, 500, 0.35, 0.85]],
-		"spray": [[3000, 2500, 0.3, 1.0]],
-		"squash": [[200, 90, 0.1, 0.4]],
-		"plant": [[160, 220, 0.14, 0.3]],
-		"bought": [[660, 660, 0.06, 0.0], [880, 880, 0.06, 0.0], [1100, 1100, 0.12, 0.0]],
-		"error": [[220, 180, 0.16, 0.0]],
-		"lost": [[400, 220, 0.3, 0.0]],
-		"thief": [[520, 520, 0.12, 0.0], [390, 390, 0.12, 0.0], [520, 520, 0.12, 0.0], [390, 390, 0.2, 0.0]],
-		"order": [[990, 990, 0.09, 0.0], [0, 0, 0.05, 0.0], [990, 990, 0.09, 0.0]],
-		"accepted": [[520, 780, 0.12, 0.0]],
-		"delivered": [[660, 660, 0.07, 0.0], [990, 990, 0.18, 0.0]],
-		"market": [[660, 660, 0.06, 0.0], [880, 880, 0.12, 0.0]],
-		"packed": [[1500, 900, 0.12, 0.8]],
-		"crossed": [[300, 900, 0.5, 0.2]],
-		"discovered": [[523, 523, 0.10, 0.0], [659, 659, 0.10, 0.0], [784, 784, 0.10, 0.0], [1047, 1047, 0.30, 0.0]],
-		"caught": [[700, 900, 0.18, 0.0], [900, 700, 0.18, 0.0], [700, 900, 0.18, 0.0], [900, 700, 0.25, 0.0]],
-		"cop": [[1800, 2100, 0.12, 0.1], [2100, 1800, 0.18, 0.1]],
-		"order_failed": [[400, 220, 0.3, 0.0]],
-		"hatch": [[80, 60, 0.7, 0.4], [330, 660, 0.9, 0.0]],
-	}
-	for k in defs:
-		_bank[k] = _make(defs[k])
-	for i in 8:
+	for i in 12:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
+	for t: String in ["musica_dia", "musica_noche", "camion"]:
+		var p := AudioStreamPlayer.new()
+		var s: AudioStreamOggVorbis = load("res://assets/audio/%s.ogg" % t)
+		s.loop = true
+		p.stream = s
+		p.volume_db = -80
+		add_child(p)
+		_tunes[t] = p
+	_truck = _tunes.camion
+	_tunes.musica_dia.play()
+	_tunes.musica_noche.play()
 
 
-func play(sound: String) -> void:
-	if not _bank.has(sound) or volume <= 0.0:
+func play(file: String, pitch := 1.0) -> void:
+	if volume <= 0.0:
 		return
+	if not _bank.has(file):
+		_bank[file] = load("res://assets/audio/%s.ogg" % file)
 	for p in _players:
 		if not p.playing:
-			p.stream = _bank[sound]
-			p.volume_db = linear_to_db(volume) - 8.0
-			p.pitch_scale = randf_range(0.95, 1.05)
+			p.stream = _bank[file]
+			p.volume_db = linear_to_db(volume)
+			p.pitch_scale = pitch * randf_range(0.95, 1.05)
 			p.play()
 			return
 
 
-func _make(parts: Array) -> AudioStreamWAV:
-	var data := PackedByteArray()
-	var phase := 0.0
-	for part in parts:
-		var n := int(part[2] * RATE)
-		for i in n:
-			var t := float(i) / n
-			phase += lerpf(part[0], part[1], t) / RATE
-			var v: float = lerpf(sin(phase * TAU), randf_range(-1, 1), part[3])
-			v *= minf(1.0, t * 20.0) * pow(1.0 - t, 1.5)
-			var at := data.size()
-			data.resize(at + 2)
-			data.encode_s16(at, int(v * 20000))
-	var s := AudioStreamWAV.new()
-	s.format = AudioStreamWAV.FORMAT_16_BITS
-	s.mix_rate = RATE
-	s.data = data
-	return s
+func play_event(kind: String) -> void:
+	if FILES.has(kind):
+		play(FILES[kind])
+
+
+## Música tranquila de día; la otra, de noche y en el sótano.
+func update(dt: float, dark: bool, truck_near: float) -> void:
+	_mix = move_toward(_mix, 1.0 if dark else 0.0, dt / 2.5)
+	_truck_level = lerpf(_truck_level, truck_near, minf(1.0, dt * 4))
+	if _truck_level > 0.01 and not _truck.playing:
+		_truck.play()
+	elif _truck_level <= 0.01 and _truck.playing:
+		_truck.stop()
+	_apply()
+
+
+func _apply() -> void:
+	if _tunes.is_empty():
+		return
+	_tunes.musica_dia.volume_db = linear_to_db(maxf(0.0001, music * (1.0 - _mix) * 0.6))
+	_tunes.musica_noche.volume_db = linear_to_db(maxf(0.0001, music * _mix * 0.6))
+	_truck.volume_db = linear_to_db(maxf(0.0001, volume * _truck_level * 0.7))

@@ -1,9 +1,10 @@
 extends SceneTree
 ## Fotos de producto para la tienda. xvfb-run godot --path . --script tests/icons.gd
 # artículo: [modelo, giro, tamaño en metros que debe caber, altura del centro]
-const ITEMS := {"cups": ["vaso", 0.5, 0.24, 0.09], "spray": ["insecticida", 0.7, 0.30, 0.125], "sapling": ["plantel", 0.4, 0.82, 0.34],
+const ITEMS := {"cups": ["pila_vasos", 0.5, 0.30, 0.09], "limonada": ["vaso", 0.5, 0.24, 0.09], "spray": ["insecticida", 0.7, 0.30, 0.125], "sapling": ["plantel", 0.4, 0.82, 0.34],
 	"plot": ["", 0.6, 2.9, 0.1], "can": ["regadera", 0.9, 0.50, 0.17], "sign": ["toldo", 0.5, 3.6, 1.35], "juicer": ["exprimidora", 0.5, 0.68, 0.29],
-	"fence": ["valla", 0.45, 2.2, 0.55], "sprinkler": ["aspersor", 0.5, 0.42, 0.18], "key": ["llave", 0.5, 0.46, 0.17]}
+	"fence": ["valla", 0.45, 2.2, 0.55], "sprinkler": ["aspersor", 0.5, 0.42, 0.18], "cesta": ["cesta", 0.5, 0.50, 0.17], "mochila": ["mochila", 2.7, 0.72, 0.27], "camara": ["camara", 0.6, 0.62, -0.10], "alarma": ["alarma", 0.3, 0.46, 0.04],
+	"pizarra": ["pizarra", 0.5, 1.45, 0.52], "luces": ["toldo", 0.5, 3.6, 1.35]}
 
 func _initialize() -> void:
 	_run()
@@ -53,6 +54,20 @@ func _run() -> void:
 		else:
 			n = Props.make("props/" + d[0])
 			vp.add_child(n)
+		if k == "luces":
+			for i in 13:
+				var mt := StandardMaterial3D.new()
+				mt.albedo_color = [Color(1.0, 0.7, 0.2), Color(1.0, 0.3, 0.2), Color(0.3, 0.8, 0.4)][i % 3]
+				mt.emission_enabled = true
+				mt.emission = mt.albedo_color
+				var sp := SphereMesh.new()
+				sp.radius = 0.09
+				sp.height = 0.18
+				var b := MeshInstance3D.new()
+				b.mesh = sp
+				b.material_override = mt
+				n.add_child(b)
+				b.position = Vector3(-1.4 + i * 0.233, 1.92 - 0.10 * absf(sin(i * PI / 4.0)), 0.72)
 		n.rotation.y = d[1]
 		cam.size = d[2]
 		cam.look_at_from_position(Vector3(0, d[3] + 3.0, 7.0), Vector3(0, d[3], 0))

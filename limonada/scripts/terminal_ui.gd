@@ -109,7 +109,7 @@ func refresh() -> void:
 		_tabs[t].text = "[ %s ]" % t if t == _tab else t
 	var ids := c.orders.map(func(o: Dictionary) -> Array: return [o.id, o.accepted])
 	var now := str([_tab, ids, c.cash, sim.money, c.seeds, c.leaves, c.bags, c.bags_empty, c.known, c.up, c.delivered, _mix])
-	if now != _drawn:
+	if now != _drawn and (_drawn == "" or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		_drawn = now
 		_timers.clear()
 		for n in _body.get_children():
