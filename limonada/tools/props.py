@@ -471,3 +471,36 @@ lathe([(.20,0),(.24,.08),(.23,.42),(.12,.54),(.15,.60)],(0,0,0),'burlap',16,scal
 for i,(d,z) in enumerate(((1.05,.28),(.70,.56),(.35,.84))): box((1.7,d,.05),(0,.52-d/2,z),'T_oak',.008); box((1.7,.03,.26),(0,.52-d+.015,z-.14),'T_dark',.006)
 for s in(-1,1): box((.05,1.0,.28),(s*.84,.0,.14),'T_dark',.006); box((.05,.66,.30),(s*.84,.18,.42),'T_dark',.006); box((.05,.33,.30),(s*.84,.35,.70),'T_dark',.006)
 save('expositor')
+
+# --- planta secreta, libro, jarra especial y casa nueva (versión 10)
+C['sol']=(1.0,.38,.02,.4,0); PL=PL+('sol',); SH['sol']=('redonda','luna'); SH['blanco']=('fina','nube')
+def plant_(n,a,b): plant(n,a,b)
+plant_('sol','sol','oro')
+bag(0,0,0,'sol'); ball(.026,(.014,-.010,.055),'oro',(1,.7,.9),10); save('b_sol')
+rg=random.Random(5)
+for i in range(7): g=i*2.4; leafm((0,0,.012+.004*i),(math.cos(g),math.sin(g),.12),.12,.032,'redonda' if i%2 else 'punta',droop=.1)
+bloom((-.022,0,.045),'luna','sol',.62,rg); bloom((.035,.015,.04),'gota','oro',.55,rg); save('h_sol')
+box((.30,.40,.035),(0,0,.018),'red',.01); box((.28,.38,.05),(.006,0,.035),'cream',.004); box((.30,.40,.012),(0,0,.064),'red',.004); box((.13,.17,.004),(0,.03,.071),'oro',.004); ball(.035,(0,.03,.074),'lemon',(1,1.3,.25)); box((.02,.10,.003),(.10,-.23,.05),'oro',.002); save('libro')
+lathe([(.075,0),(.085,.02),(.085,.20),(.06,.26),(.07,.31)],(0,0,0),'clear',24); lathe([(.078,.01),(.078,.19)],(0,0,0),'pink',24); cyl(.077,.004,(0,0,.19),'pink'); tube([(.085,0,.05),(.15,0,.08),(.15,0,.19),(.082,0,.22)],.012,'clear'); save('jarra_especial')
+box((.62,.44,.06),(0,0,.86),'T_oak',.01)
+for x in(-.26,.26):
+    for y in(-.17,.17): box((.05,.05,.84),(x,y,.42),'T_dark',.006)
+box((.56,.38,.03),(0,0,.30),'T_oak',.006); box((.60,.02,.20),(0,-.215,.72),'purple',.004); save('mesita_especial')
+house('casa5','T_siding4','white','red')
+
+# --- bancales de sabores
+C.update({'berry':(.80,.03,.06,.35,0),'rasp':(.70,.03,.22,.45,0),'mint':(.12,.42,.14,.7,0)})
+for n in('menta','fresa','frambuesa'):
+    rg=random.Random(len(n))
+    for s in(-1,1): box((.96,.05,.30),(0,s*.24,.15),'T_oak',.008); box((.05,.50,.30),(s*.46,0,.15),'T_oak',.008)
+    box((.90,.45,.04),(0,0,.27),'T_soil',.005)
+    for i in range(16 if n!='frambuesa' else 9):
+        x=-.36+(i%(8 if n!='frambuesa' else 5))*(.103 if n!='frambuesa' else .18); y=(-.11 if i<(8 if n!='frambuesa' else 5) else .11)+rg.uniform(-.02,.02); h={'menta':.24,'fresa':.10,'frambuesa':.46}[n]*rg.uniform(.8,1.15)
+        tube([(x,y,.28),(x+rg.uniform(-.03,.03),y,.28+h)],.006,'stem',5)
+        for k in range(6 if n!='frambuesa' else 9): a=k*2.4+i; q=.35+.65*k/8; leafm((x,y,.28+h*q),(math.cos(a),math.sin(a),.5),.10 if n!='menta' else .075,.030,'redonda' if n!='menta' else 'ancha','mint' if n=='menta' else 'leafd',.2)
+        if n!='menta':
+            for k in range(2 if n=='fresa' else 4):
+                a=k*2.1+i; p=(x+.075*math.cos(a),y+.075*math.sin(a),.28+h*(.55+.12*k)+.02)
+                if n=='fresa': lathe([(1e-5,-.045),(.018,-.025),(.030,.005),(.020,.022),(1e-5,.024)],p,'berry',10); lathe([(.024,.0),(1e-5,.010)],(p[0],p[1],p[2]+.022),'mint',5)
+                else: ball(.022,p,'rasp',(1,1,1.2),8)
+    save('mata_'+n)

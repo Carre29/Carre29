@@ -4,7 +4,15 @@ extends Node3D
 
 const AT := Vector3(-300, 0, 0)
 const POTS: Array[Vector3] = [Vector3(-1.9, 0, -2.3), Vector3(-0.6, 0, -2.3), Vector3(-3.2, 0, -2.3), Vector3(0.7, 0, -2.3),
-	Vector3(-1.9, 0, -0.3), Vector3(-0.6, 0, -0.3), Vector3(-3.2, 0, -0.3), Vector3(0.7, 0, -0.3)]
+	Vector3(-1.9, 0, -0.3), Vector3(-0.6, 0, -0.3), Vector3(-3.2, 0, -0.3), Vector3(0.7, 0, -0.3),
+	# Primera ampliación
+	Vector3(-3.2, 0, -5.0), Vector3(-1.9, 0, -5.0), Vector3(-0.6, 0, -5.0), Vector3(0.7, 0, -5.0),
+	Vector3(-3.2, 0, -7.0), Vector3(-1.9, 0, -7.0), Vector3(-0.6, 0, -7.0), Vector3(0.7, 0, -7.0),
+	# Segunda
+	Vector3(-3.2, 0, -9.7), Vector3(-1.9, 0, -9.7), Vector3(-0.6, 0, -9.7), Vector3(0.7, 0, -9.7),
+	Vector3(-3.2, 0, -11.7), Vector3(-1.9, 0, -11.7), Vector3(-0.6, 0, -11.7), Vector3(0.7, 0, -11.7)]
+const ROOM := 4.7  # largo de cada ampliación
+const BOOK := Vector3(2.55, 0, 0.55)
 const PACK := Vector3(-1.7, 0, 2.95)
 const CROSS := Vector3(0.8, 0, 2.95)
 const DESK := Vector3(3.95, 0, -0.6)
@@ -20,6 +28,11 @@ var _pots: Array[Dictionary] = []
 var _racks := {"bags": {}, "leaves": {}}
 var _empty: Array[Node3D] = []
 var _loose := {}
+var _back: Node3D  # pared del fondo y salas nuevas
+var _rooms := -1
+var _crew: Array[Person] = []
+var _grandpa: Person
+var _extra_lights: Array[Node3D] = []
 
 
 func _ready() -> void:
@@ -33,9 +46,11 @@ func _room() -> void:
 	var brick := Props.mat("cellarwall")
 	Props.box(self, Vector3(9.4, 0.2, 7.4), Vector3(0, -0.1, 0), Props.mat("cellarfloor"))
 	Props.box(self, Vector3(9.4, 0.2, 7.4), Vector3(0, 2.8, 0), Props.mat("T_dark"))
-	for z in [-3.6, 3.6]:
-		Props.box(self, Vector3(9.4, 2.9, 0.2), Vector3(0, 1.4, z), brick)
-		Props.wall(self, Vector3(9.4, 3, 0.4), Vector3(0, 1.5, z))
+	Props.box(self, Vector3(9.4, 2.9, 0.2), Vector3(0, 1.4, 3.6), brick)
+	Props.wall(self, Vector3(9.4, 3, 0.4), Vector3(0, 1.5, 3.6))
+	# Detrás de la escalera siempre hay pared; el resto se abre al ampliar.
+	Props.box(self, Vector3(1.9, 2.9, 0.2), Vector3(3.65, 1.4, -3.6), brick)
+	Props.wall(self, Vector3(1.9, 3, 0.4), Vector3(3.65, 1.5, -3.6))
 	for x in [-4.6, 4.6]:
 		Props.box(self, Vector3(0.2, 2.9, 7.4), Vector3(x, 1.4, 0), brick)
 		Props.wall(self, Vector3(0.4, 3, 7.4), Vector3(x, 1.5, 0))
@@ -48,6 +63,13 @@ func _room() -> void:
 		Props.wall(self, solid[3], solid[1] + Vector3(0, 1, 0))
 	Props.make("props/escalera", self, LADDER + Vector3(0, 0, -0.55)).rotation.x = -0.12
 	Props.make("props/caja", self, Vector3(2.35, 0, 3.05), 0.4)
+	# Atril con el libro del abuelo
+	Props.box(self, Vector3(0.09, 0.95, 0.09), BOOK + Vector3(0, 0.47, 0), Props.mat("T_dark"))
+	Props.box(self, Vector3(0.42, 0.04, 0.42), BOOK + Vector3(0, 0.02, 0), Props.mat("T_dark"))
+	var desk := Props.box(self, Vector3(0.42, 0.03, 0.52), BOOK + Vector3(0, 1.0, 0), Props.mat("T_oak"))
+	desk.rotation = Vector3(0.35, 0.3, 0)
+	Props.make("props/libro", desk, Vector3(0, 0.02, 0))
+	Props.wall(self, Vector3(0.4, 2, 0.4), BOOK + Vector3(0, 1, 0))
 	_make_racks()
 	Props.make("props/silla", self, Vector3(3.1, 0, -0.55), PI / 2 + 0.3)
 	Props.make("props/cuadro2", self, Vector3(-0.4, 1.8, 3.46), PI)
@@ -83,7 +105,7 @@ static func environment() -> Environment:
 ## Hueco de cada planta en su estantería (cinco por balda).
 static func slot(rack: Vector3, plant: String) -> Vector3:
 	var i := Cellar.PLANTS.keys().find(plant)
-	return rack + Vector3(0.02, 1.22 if i < 5 else 0.70, 0.62 - (i % 5) * 0.31)
+	return rack + Vector3(0.02, 1.22 if i < 5 else 0.70, 0.62 - (i % 5) * 0.31) if i < 10 else rack + Vector3(0.02, 0.18, 0.62)
 
 
 func _make_racks() -> void:
@@ -130,6 +152,81 @@ func _make_racks() -> void:
 		_loose[k] = Props.make("props/h_" + k, self, PACK + Vector3(0.45, 0.935, 0.0), 0.6, 1.3)
 
 
+# Pared del fondo según lo ampliado: cada sala añade ocho macetas.
+func _build_rooms(n: int) -> void:
+	_rooms = n
+	if _back:
+		_back.free()
+	_back = Node3D.new()
+	add_child(_back)
+	var brick := Props.mat("cellarwall")
+	var end := -3.6 - n * ROOM
+	Props.box(_back, Vector3(7.3, 2.9, 0.2), Vector3(-0.95, 1.4, end), brick)
+	Props.wall(_back, Vector3(7.3, 3, 0.4), Vector3(-0.95, 1.5, end))
+	if n == 0:
+		return
+	var long := n * ROOM
+	var mid := -3.6 - long / 2
+	Props.box(_back, Vector3(7.3, 0.2, long), Vector3(-0.95, -0.1, mid - 0.1), Props.mat("cellarfloor"))
+	Props.box(_back, Vector3(7.3, 0.2, long), Vector3(-0.95, 2.8, mid - 0.1), Props.mat("T_dark"))
+	Props.wall(_back, Vector3(12, 1, long + 2), Vector3(0, -0.5, mid))
+	for x in [-4.6, 2.7]:
+		Props.box(_back, Vector3(0.2, 2.9, long), Vector3(x, 1.4, mid), brick)
+		Props.wall(_back, Vector3(0.4, 3, long), Vector3(x, 1.5, mid))
+	for i in n:
+		var z := -6.0 - i * ROOM
+		Props.box(_back, Vector3(5.3, 0.012, 3.1), Vector3(-1.25, 0.008, z), Props.color(Color(0.13, 0.11, 0.17)))
+		for s in [-1, 1]:
+			Props.box(_back, Vector3(5.3, 0.014, 0.05), Vector3(-1.25, 0.009, z + 1.55 * s), Props.color(Color(0.95, 0.75, 0.15)))
+		# Un marco de vigas en cada paso, y luz para toda la sala.
+		Props.box(_back, Vector3(7.2, 0.26, 0.26), Vector3(-0.95, 2.6, -3.6 - i * ROOM), Props.mat("T_dark"))
+		for x in [-4.4, 2.5]:
+			Props.box(_back, Vector3(0.24, 2.6, 0.26), Vector3(x, 1.3, -3.6 - i * ROOM), Props.mat("T_dark"))
+		var text := Props.label(_back, "SALA %d" % (i + 2), Vector3(1.95, 0.012, z), 70, Color(0.98, 0.78, 0.18), false)
+		text.rotation = Vector3(-PI / 2, 0, 0)
+		text.shaded = false
+		for o: Array in [[Vector3(-1.25, 2.0, z), Color(0.72, 0.36, 1.0), 2.6, 5.0], [Vector3(1.8, 2.2, z), Color(1.0, 0.82, 0.58), 1.0, 4.5]]:
+			var l := OmniLight3D.new()
+			l.position = o[0]
+			l.light_color = o[1]
+			l.light_energy = o[2]
+			l.omni_range = o[3]
+			_back.add_child(l)
+
+
+# Los ayudantes van de maceta en maceta. El abuelo, cuando vuelve, se queda mirando.
+func _draw_crew(dt: float) -> void:
+	while _crew.size() < cellar.up.helper:
+		var p := Person.create(["ana", "omar", "marta"][_crew.size()])
+		p.position = Vector3(1.6, 0, 1.4)
+		add_child(p)
+		_crew.append(p)
+	while _crew.size() > cellar.up.helper:
+		_crew.pop_back().queue_free()
+	for i in _crew.size():
+		var h: Dictionary = cellar.helpers[i]
+		var to := Vector3(1.75, 0, 1.2 - i * 0.7)
+		if h.kind == "pack":
+			to = PACK + Vector3(-0.3 + i * 0.5, 0, -0.85)
+		elif h.kind != "":
+			to = POTS[h.pot] + Vector3(0.1, 0, 0.75)
+		var who := _crew[i]
+		var step := who.position.move_toward(to, 3.4 * dt)
+		var there := who.position.distance_to(to) < 0.25
+		who.gesture = "pick" if there and h.kind in ["pick", "plant", "water"] else "serve" if there and h.kind == "pack" else ""
+		# Se mueve por su cuenta: aquí el dibujo manda y las reglas solo dicen adónde.
+		who.move(to if there else who.position + (step - who.position) * 3.0, dt, PI if h.kind != "pack" else 0.0)
+	if cellar.friend("abuelo") and _grandpa == null:
+		_grandpa = Person.create("abuelo")
+		_grandpa.position = Vector3(2.0, 0, 2.2)
+		add_child(_grandpa)
+	if _grandpa:
+		var turn := int(Time.get_ticks_msec() / 6000.0)
+		_grandpa.gesture = "talk" if turn % 2 == 0 else ""
+		_grandpa.say.text = ["Riega más. Siempre riega más.", "En mis tiempos había dos macetas.", "Tu padre no sabe nada, ¿verdad?", "Qué bien huele esto."][turn / 2 % 4] if turn % 2 == 0 else ""
+		_grandpa.move(_grandpa.position, dt, 2.6)
+
+
 func _sign(text: String, pos: Vector3, turn: float, back: Color) -> void:
 	var b := Props.box(self, Vector3(0.24 + text.length() * 0.085, 0.27, 0.03), pos, Props.color(back))
 	b.rotation.y = turn
@@ -158,6 +255,10 @@ func _make_pot(i: int) -> void:
 	add_child(root)
 	Props.make("props/maceta", root)
 	Props.make("props/foco", root, Vector3(0, 2.05, 0))
+	var tag := Props.label(root, "", Vector3(0, 0.17, 0.235), 26, Color(0.98, 0.95, 0.88), false)
+	tag.shaded = false
+	tag.outline_size = 8
+	tag.outline_modulate = Color(0.05, 0.05, 0.08)
 	var light := SpotLight3D.new()
 	light.position = Vector3(0, 1.98, 0)
 	light.rotation.x = -PI / 2
@@ -165,19 +266,24 @@ func _make_pot(i: int) -> void:
 	light.light_energy = 5.0
 	light.spot_range = 2.8
 	light.spot_angle = 48
+	light.visible = i < 8  # en las salas nuevas alumbra una luz común
 	root.add_child(light)
 	var holder := Node3D.new()
 	holder.position.y = 0.34
 	root.add_child(holder)
-	_pots.append({"root": root, "holder": holder, "light": light, "shown": "", "status": Garden.icon(root, Vector3(0, 1.62, 0), 0.26)})
+	_pots.append({"root": root, "holder": holder, "light": light, "tag": tag, "shown": "", "status": Garden.icon(root, Vector3(0, 1.62, 0), 0.26)})
 
 
-func update() -> void:
+func update(dt := 0.0) -> void:
+	if _rooms != cellar.up.room:
+		_build_rooms(cellar.up.room)
+	_draw_crew(dt)
 	_draw_racks()
 	for i in _pots.size():
 		var v := _pots[i]
 		v.root.visible = i < cellar.pot_count()
 		var p: Dictionary = cellar.pots[i]
+		v.tag.text = "%s\n%d %%" % [Cellar.PLANTS[p.plant].name, int(p.growth * 100)] if p.plant != "" else "Toca:\n%s" % Cellar.PLANTS[p.want].name if p.want != "" else ""
 		v.light.light_energy = 8.0 if cellar.up.lamp > 0 else 5.0
 		var show: String = "" if p.plant == "" else "p_brote" if p.growth < 0.22 else "p_" + p.plant
 		if show != v.shown:

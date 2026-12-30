@@ -130,14 +130,18 @@ func _run() -> void:
 			"calle2": view(Vector3(9.0, 0, 9.6), Vector3(18, 1.7, 4.5)); await frames(10)
 			"hogar": view(Sim.SHOPS.hogar.pos + Vector3(-0.8, 0, 2.6), Sim.SHOPS.hogar.pos + Vector3(0.4, 1.2, -1.8)); await frames(10)
 			"fachadas": view(Vector3(21, 0, 13.0), Vector3(21, 1.9, 5)); await frames(10)
-			"venta": s.day_t = 200; view(Vector3(36.5, 0, 11.5), Vector3(40, 1.7, 0)); await frames(10)
 			"terreno":
-				s.land = true; s.flat = true; s.up.sprinkler = 1; s.lemons2 = 30; s.staff.picker = 4
+				s.flat = true; s.up.sprinkler = 1; s.staff.picker = 4; s.up.flavor = 3; s.lemons = 36; s.cellar.delivered = 9; s.special = {"plant": "globo", "left": 9, "on": true}
+				for h in s.herbs: h.growth = 1.0
 				for k: String in Sim.HOME: s.home[k] = true
-				for i in range(8, 16): s.plots[i].merge({"owned": i < 14, "planted": i < 13, "growth": 1.0, "ripe": i % 5, "water": 1.0, "protect": 99.0}, true)
-				view(Vector3(44.6, 0, 9.6), Vector3(38, 1.0, -1.0)); await frames(40)
+				for i in 16: s.plots[i].merge({"owned": i < 14, "planted": i < 13, "growth": 1.0, "ripe": i % 5, "water": 1.0, "protect": 99.0}, true)
+				view(Vector3(6.2, 0, 10.6), Vector3(0.2, 1.2, 0.0)); await frames(40)
+			"vecinos": s.flat = true; view(Vector3(-4.0, 0, 12.5), Vector3(-10, 1.8, -5)); await frames(20)
+			"mesa2":
+				s.up.flavor = 3; s.cellar.delivered = 9; s.special = {"plant": "globo", "left": 9, "on": true}; view(Vector3(1.6, 0, 5.3), Vector3(1.5, 1.0, 8.0)); await frames(10)
+			"bancal": s.up.flavor = 3; s.herbs[0].growth = 1.0; s.herbs[1].growth = 1.0; view(Vector3(7.6, 0, 7.6), Vector3(8.2, 0.4, 5.2)); await frames(10)
 			"vacia", "casa":
-				s.land = true; s.flat = true; s.home.clear()
+				s.flat = true; s.home.clear()
 				if n == "casa":
 					for k: String in Sim.HOME: s.home[k] = true
 				main._travel("home"); main.ui._fade.color.a = 0.0
@@ -148,9 +152,19 @@ func _run() -> void:
 				s.cellar.orders.assign([{"id": 1, "plant": "azul", "qty": 2, "place": 1, "pay": 1850, "accepted": true, "t": 170.0, "pos": Cellar.PLACES[1].pos, "look": 1}, {"id": 2, "plant": "globo", "qty": 1, "place": 5, "pay": 4150, "accepted": false, "t": 90.0, "pos": Cellar.PLACES[5].from, "look": 2}])
 				s.cellar.cop = {"pos": Vector3(18, 0, 10), "dir": -1.0}
 				view(Vector3(7.0, 0, 8.0), Vector3(9.2, 1.3, -9.0)); main.ui._phone_tab = "Pedidos" if n == "movil" else GameUI.STOCK_TAB; main.ui.open_phone(); await frames(20)
-			"tabcasa": s.money = 90000; s.land = true; s.flat = true; s.home = {"bed": true}; main.ui.open_shop("net"); main.ui.show_tab(GameUI.HOUSE_TAB)
-			"tabterreno": main.ui.open_shop("net"); main.ui.show_tab(GameUI.HOUSE_TAB)
+			"tabcasa": s.money = 90000; s.flat = true; s.home = {"bed": true}; main.ui.open_shop("net"); main.ui.show_tab(GameUI.HOUSE_TAB)
+			"tabterreno": s.family = 2; main.ui.open_shop("net"); main.ui.show_tab(GameUI.HOUSE_TAB)
 			"s_comprar": main.ui.open_terminal("Comprar"); main.ui.terminal._cart = {"seed:azul": 2, "bags": 1, "phone": 1}; await frames(3)
+			"libro", "libro2":
+				if not s.hatch_open: main._trial_start()
+				s.cellar.known = ["azul", "verde", "roja", "globo", "opera"]; s.cellar.seeds = {"azul": 3, "globo": 2}; s.cellar.leaves = {"azul": 4}; s.cellar.delivered = 5; s.cellar.story = {"paquita": 3, "rulo": 1}
+				main.ui._book_page = "Plantas" if n == "libro" else "Vecinos"; main.ui.open_book(); await frames(4)
+			"s_elegir": s.cellar.seeds = {"azul": 3, "globo": 2}; main._pick_pot(5); await frames(4)
+			"s_cruces": main.ui.open_terminal("Cruces"); await frames(3)
+			"s_grande":
+				s.cellar.up.merge({"pot": 6, "room": 2, "helper": 3}, true); s.cellar.story = {"abuelo": 1}; s.cellar.known.append("opera"); s.cellar.seeds = {}
+				for i in 24: s.cellar.pots[i] = {"plant": ["azul", "verde", "roja", "globo", "opera", "sol"][i / 4], "growth": 0.6 + 0.07 * (i % 6), "water": 1.0, "want": "azul"}
+				view(CellarView.AT + Vector3(2.0, 0, -0.6), CellarView.AT + Vector3(-1.0, 1.0, -7.0)); await frames(120)
 			"s_llevo": s.hands.leaves = {"azul": 3, "globo": 3}; view(CellarView.AT + Vector3(-1.9, 0, 1.4), CellarView.AT + Vector3(-4.2, 1.2, 1.5)); await frames(4)
 			"s_regar": view(CellarView.AT + Vector3(-1.2, 0, 1.0), CellarView.AT + CellarView.POTS[4] + Vector3(0, 0.6, 0)); job = "pot_water"
 		if job != "":

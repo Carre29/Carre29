@@ -4,10 +4,10 @@ extends SceneTree
 const ITEMS := {"cups": ["pila_vasos", 0.5, 0.30, 0.09], "limonada": ["vaso", 0.5, 0.24, 0.09], "spray": ["insecticida", 0.7, 0.30, 0.125], "sapling": ["plantel", 0.4, 0.82, 0.34],
 	"plot": ["", 0.6, 2.9, 0.1], "can": ["regadera", 0.9, 0.50, 0.17], "sign": ["toldo", 0.5, 3.6, 1.35], "juicer": ["exprimidora", 0.5, 0.68, 0.29],
 	"fence": ["valla", 0.45, 2.2, 0.55], "sprinkler": ["aspersor", 0.5, 0.42, 0.18], "cesta": ["cesta", 0.5, 0.50, 0.17], "mochila": ["mochila", 2.7, 0.72, 0.27], "camara": ["camara", 0.6, 0.62, -0.10], "alarma": ["alarma", 0.3, 0.46, 0.04],
-	"pizarra": ["pizarra", 0.5, 1.45, 0.52], "luces": ["toldo", 0.5, 3.6, 1.35], "limones": ["caja_limones", 0.5, 0.66, 0.13], "sirope1": ["sirope1", 0.5, 0.33, 0.12], "sirope2": ["sirope2", 0.5, 0.33, 0.12], "sirope3": ["sirope3", 0.5, 0.33, 0.12],
-	"zapatillas": ["zapatillas", 0.8, 0.42, 0.08], "patinete": ["patinete", 1.0, 1.35, 0.52], "cama": ["cama", 0.6, 2.7, 0.5], "sofa": ["sofa", 0.4, 2.5, 0.42], "mueble_tv": ["mueble_tv", 0.4, 2.1, 0.6], "lampara": ["lampara", 0.0, 1.9, 0.8],
+	"pizarra": ["pizarra", 0.5, 1.45, 0.52], "luces": ["toldo", 0.5, 3.6, 1.35], "limones": ["caja_limones", 0.5, 0.66, 0.13],
+	"menta": ["mata_menta", 0.5, 1.15, 0.28], "fresa": ["mata_fresa", 0.5, 1.15, 0.24], "frambuesa": ["mata_frambuesa", 0.5, 1.2, 0.4], "sala": ["maceta", 0.5, 0.8, 0.2], "ayudante": ["regadera", 0.6, 0.55, 0.17], "cama": ["cama", 0.6, 2.7, 0.5], "sofa": ["sofa", 0.4, 2.5, 0.42], "mueble_tv": ["mueble_tv", 0.4, 2.1, 0.6], "lampara": ["lampara", 0.0, 1.9, 0.8],
 	"planta": ["planta", 0.3, 1.3, 0.5], "cuadro1": ["cuadro1", 0.3, 1.1, 0.0], "mesa_comedor": ["mesa_comedor", 0.5, 1.8, 0.45], "cocina": ["cocina", 0.4, 4.0, 1.0], "libreria": ["libreria", 0.4, 2.3, 1.0], "acuario": ["acuario", 0.4, 1.7, 0.65],
-	"recreativa": ["recreativa", 0.5, 2.2, 0.95], "gnomo": ["gnomo", 0.4, 0.95, 0.38], "barbacoa": ["barbacoa", 0.5, 1.7, 0.6], "piscina": ["piscina", 0.5, 5.4, 0.2], "coche1": ["coche1", 0.7, 4.6, 0.7], "casita": ["casa3", 0.5, 13.5, 2.4],
+	"recreativa": ["recreativa", 0.5, 2.2, 0.95], "gnomo": ["gnomo", 0.4, 0.95, 0.38], "barbacoa": ["barbacoa", 0.5, 1.7, 0.6], "piscina": ["piscina", 0.5, 5.4, 0.2], "coche2": ["coche2", 0.7, 4.6, 0.7], "casita": ["casa5", 0.5, 13.5, 2.4],
 	"bolsa": ["b_azul", 0.4, 0.17, 0.06], "maceta": ["maceta", 0.5, 0.62, 0.18], "foco": ["foco", 0.5, 1.2, 0.0], "movil": ["movil", 0.5, 0.21, 0.075]}
 
 func _initialize() -> void:

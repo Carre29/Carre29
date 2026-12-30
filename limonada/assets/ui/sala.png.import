@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d3sbq4o0mfpoc"
-path="res://.godot/imported/patinete.png-20fb0e47ce747d3425d0ee9565655c78.ctex"
+uid="uid://bb3ux24wfgels"
+path="res://.godot/imported/sala.png-aa31453e5cd1050715498c72c22f355a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/patinete.png"
-dest_files=["res://.godot/imported/patinete.png-20fb0e47ce747d3425d0ee9565655c78.ctex"]
+source_file="res://assets/ui/sala.png"
+dest_files=["res://.godot/imported/sala.png-aa31453e5cd1050715498c72c22f355a.ctex"]
 
 [params]
 

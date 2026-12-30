@@ -15,6 +15,7 @@ P={
  'omar': dict(skin='oscuro',hair='17110f',style='rapado',shirt='3f78b5',sleeve=1,pants='2f3038',shoes='f0efe8',tall=1.05,beard=1),
  'kenji':dict(skin='claro',hair='1b1a20',style='despeinado',shirt='e8743b',sleeve=1,pants='44505c',shoes='2a2a2e',glasses=1),
  'jordi':dict(skin='medio',hair='d8d6d0',style='calvo',shirt='9c4a3c',sleeve=1,pants='6b6350',shoes='4a3020',belly=.35,stache=1,tall=.96),
+ 'abuelo':dict(skin='medio',hair='f2efe8',style='despeinado',shirt='f2b632',sleeve=0,pants='4f8f78',shoes='c98a3a',belly=.4,stache=1,beard=1,sun=1,tall=.95),
  'padre':dict(skin='medio',hair='4a3a30',style='entradas',shirt='4a6fa0',sleeve=1,pants='4a4038',shoes='5a3a22',belly=.6,stache=1,angry=1),
  'madre':dict(skin='claro',hair='a5432a',style='melena',shirt='b8567a',sleeve=1,pants='3c3f58',shoes='3a2a2a',sex=1,glasses=1),
  'raro1':dict(skin='moreno',hair='1a1614',style='capucha',shirt='3d4a5c',sleeve=1,pants='2b2d36',shoes='e8e4da',beard=1,sun=1),

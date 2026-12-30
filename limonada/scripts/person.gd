@@ -15,6 +15,7 @@ var _faces: Array[MeshInstance3D] = []
 var _mood := {"happy": 0.0, "angry": 0.0}
 var _mood_to := ""
 var _cup: Node3D
+var _glow: OmniLight3D
 var lift := 0.0  # altura extra (hay plantas que hacen flotar)
 var calm := 1.0  # velocidad de los gestos
 
@@ -66,6 +67,17 @@ func hold_cup(what := "vaso") -> void:
 			_cup = Props.make("props/" + what, at, Vector3(0, 0.07, 0.03))
 			_cup.rotation.x = PI / 2
 			return
+
+
+## Brilla como una bombilla (Sol de Limón).
+func shine(energy: float) -> void:
+	if _glow == null:
+		_glow = OmniLight3D.new()
+		_glow.light_color = Color(1.0, 0.72, 0.25)
+		_glow.omni_range = 9.0
+		_glow.position.y = 1.2
+		add_child(_glow)
+	_glow.light_energy = energy
 
 
 # La posición de las reglas avanza a saltos de 1/60 s y la pantalla puede ir

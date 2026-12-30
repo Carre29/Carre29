@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cfb8lh2aegedc"
-path="res://.godot/imported/sirope3.png-0a6ee62749ef90bafc583c515c5f9152.ctex"
+uid="uid://bphkmeg1mkatu"
+path="res://.godot/imported/menta.png-0d9a2cd7141af975391486f5f8ce1ebd.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/sirope3.png"
-dest_files=["res://.godot/imported/sirope3.png-0a6ee62749ef90bafc583c515c5f9152.ctex"]
+source_file="res://assets/ui/menta.png"
+dest_files=["res://.godot/imported/menta.png-0d9a2cd7141af975391486f5f8ce1ebd.ctex"]
 
 [params]
 

@@ -323,26 +323,29 @@ func _run() -> void:
 	for item: String in Sim.SHOP:
 		if not Sim.SHOP[item].has("stock"): s.up[item] = Sim.SHOP[item].cost.size()
 	for p in s.plots: p.owned = true
-	s.land = true; s.flat = true
+	s.flat = true
 	await frames(5)
 	check(main.garden._fence != null and main.garden._alarm != null and main.garden._bulbs.visible, "todas las mejoras se ven")
-	# Tu casa
-	s.day_t = Sim.DAY_TIME * 0.5; s.money = 900000; s.land = false; s.flat = false
+	# Mudanza
+	s.day_t = Sim.DAY_TIME * 0.5; s.money = 900000; s.flat = false; s.family = 2
+	await frames(3)
+	var old_house: Node3D = get_nodes_in_group("sin_mudar")[0]; var new_house: Node3D = get_nodes_in_group("mudado")[0]
+	check(old_house.visible and not new_house.visible, "vives con tus padres")
 	await stand_at(Garden.LAPTOP + Vector3(0, -0.76, -1.2), Garden.LAPTOP + Vector3(0, 0.15, 0))
 	await tap(KEY_E)
 	await press_button("Mi casa")
-	await press_button("Comprar\n" + Sim.euros(Sim.LAND))
-	check(s.land and main.garden._estate.visible, "comprar el terreno")
 	await press_button("Comprar\n" + Sim.euros(Sim.DREAM))
-	check(s.flat and main.ui._report.visible, "comprar la casita")
-	await press_button("Ir a verla")
-	await stand_at(Garden.OWN_DOOR + Vector3(0, -1.14, 2.2), Garden.OWN_DOOR)
+	check(s.flat and main.ui._report.visible, "comprar la casa de al lado")
+	await press_button("Empezar aquí")
+	await frames(3)
+	check(new_house.visible and not old_house.visible, "y te mudas")
+	await stand_at(Garden.PORCH + Vector3(0, -0.14, 2.1), Garden.PORCH + Vector3(0, 1.0, -0.3))
 	await tap(KEY_E, 0.5)
 	check(main.where == "home" and main.home_view._mattress.visible, "entrar en tu casa")
 	await stand_at(HomeView.AT + HomeView.CATALOG + Vector3(0, -1.33, -1.4), HomeView.AT + HomeView.CATALOG)
 	await tap(KEY_E)
 	check(main.ui._shop.visible and main.ui._tab == GameUI.HOUSE_TAB, "el catálogo de muebles")
-	await press_button("Comprar  " + Sim.euros(Sim.HOME.shoes.cost))
+	await press_button("Comprar  " + Sim.euros(Sim.HOME.bed.cost))
 	check(s.home.size() == 1, "comprar algo del catálogo")
 	for k: String in Sim.HOME: s.act("furnish", k)
 	await frames(3)
@@ -352,13 +355,49 @@ func _run() -> void:
 	check(not main.home_view._mattress.visible and main.home_view._guests.size() == 2 and main.garden._outside.size() == 4, "todo aparece en su sitio")
 	await stand_at(HomeView.AT + HomeView.ENTRY, HomeView.AT + HomeView.EXIT)
 	await tap(KEY_E, 0.5)
-	check(main.where == "" and main.player.position.distance_to(Garden.OWN_DOOR) < 3.5, "salir a la calle")
-	await stand_at(Vector3(30, 0, 9.5), Vector3(10, 1.6, 9.5))
-	key(KEY_SHIFT, true); key(KEY_W, true)
-	await create_timer(0.6).timeout
-	check(main.hands.riding and main.player.velocity.length() > 11.0, "ir en patinete (%.1f m/s)" % main.player.velocity.length())
-	key(KEY_SHIFT, false); key(KEY_W, false)
-	await frames(5)
+	check(main.where == "" and main.player.position.distance_to(Garden.PORCH) < 2.5, "salir a la calle")
+	# Menta y jarra especial
+	s.up.flavor = 1; s.herbs[0] = {"growth": 1.0, "stock": 0}
+	await stand_at(Sim.HERBS[0] + Vector3(0, 0, 1.3), Sim.HERBS[0] + Vector3(0, 0.45, 0))
+	await tap(KEY_E, 0.9)
+	check(s.herbs[0].stock == 20 and main.garden._herbs[0][0].visible, "recoger menta")
+	s.hands.box = {}; s.hands.bags = {"azul": 2, "globo": 1}; s.cellar.delivered = 9; s.cellar.cop = {}
+	await stand_at(Garden.JAR + Vector3(0, 0, -1.4), Garden.JAR + Vector3(0, 1.0, 0))
+	await tap(KEY_E)
+	await press_button("Globo Loco")
+	check(s.special.plant == "globo" and s.special.left == 5 and main.ui.busy() == false, "elegir de qué es la jarra")
+	await frames(3)
+	check(main.garden._jar.visible, "se ve la jarra")
+	await look_at(Garden.JAR + Vector3(0, 1.0, 0))
+	await tap(KEY_E, 0.8)
+	check(not s.special.on and not main.garden._jar.visible, "esconderla")
+	s.act("special_toggle"); s.glasses = 4
+	s.customers.assign([{"id": 950, "pos": Vector3(Sim.STAND.x, 0, Sim.QUEUE_Z), "dir": 1.0, "state": "queue", "patience": 1.0, "say": "", "say_t": 0.0, "max_price": 500, "look": 1, "price": 200, "vip": false, "mood": "", "cup": false, "t": 0.0}])
+	s.act("serve")
+	await create_timer(5.0).timeout
+	check(main.garden._people.has(950) and main.garden._people[950].position.y > 1.0, "el cliente sale volando")
+	# Libro
+	await tap(KEY_B)
+	check(main.ui.book_open(), "B abre el libro")
+	for page in ["Vecinos", "Cómo se hace", "Plantas"]: await press_button(page)
+	check(root.get_visible_rect().encloses(main.ui._book_body.get_global_rect()), "el libro cabe en pantalla")
+	await tap(KEY_B)
+	check(not main.ui.busy(), "y B lo cierra")
+	main.ui.open_story({"who": "paquita", "name": "Doña Paquita", "done": true, "gift": "x", "page": "y", "pages": 1})
+	await frames(3)
+	await press_button("Guardar la página")
+	check(not main.ui.busy(), "leer la página del diario y seguir")
+	# Sótano ampliado con ayudantes y el abuelo
+	s.cellar.up.merge({"pot": 6, "room": 2, "helper": 3}, true); s.cellar.story = {"abuelo": 1}; s.cellar.seeds = {"azul": 30}
+	for i in 24: s.cellar.pots[i] = {"plant": "", "growth": 0.0, "water": 0.0, "want": "azul"}
+	main._travel("cellar")
+	await create_timer(6.0).timeout
+	check(main.cellar_view._crew.size() == 3 and main.cellar_view._grandpa != null and main.cellar_view._pots[23].root.visible, "24 macetas, tres ayudantes y el abuelo")
+	check(s.cellar.pots.filter(func(p: Dictionary) -> bool: return p.plant != "").size() >= 5, "los ayudantes plantan")
+	await stand_at(CellarView.AT + Vector3(1.8, 0, -2.6), CellarView.AT + Vector3(1.8, 1.5, -12))
+	await hold(KEY_W, 1.6)
+	check(main.player.position.z < CellarView.AT.z - 8.0 and main.player.position.y < 0.1, "se anda hasta el fondo")
+	main._travel("")
 	s.act("hire", "picker"); s.act("hire", "picker"); s.act("hire", "picker")
 	await frames(5)
 	check(s.staff.picker == 3 and main.garden._staff.has("picker2"), "se ven los tres jardineros")
@@ -386,9 +425,12 @@ func _cellar(s: Sim) -> void:
 		var at := V.AT + V.POTS[i]
 		await stand_at(at + Vector3(0, 0, 1.2), at + Vector3(0, 0.6, 0))
 		if i == 0:
+			await tap(KEY_E)
+			check(main.ui._pick.visible, "con la maceta vacía sale el menú de plantas")
+			await press_button("Risa Verde")
+		else:
 			await tap(KEY_Q)
-			check(main.seed_pick == "verde", "Q cambia de semilla")
-		await tap(KEY_E, 1.0)
+			await press_button("Nube Azul")
 		await tap(KEY_E, 1.0)
 		check(c.pots[i].plant != "" and c.pots[i].water > 0.8, "plantar y regar maceta %d" % (i + 1))
 	for k in 5:
@@ -465,10 +507,10 @@ func _cellar(s: Sim) -> void:
 	c.orders.remove_at(1)
 	c.cop = {"pos": Cellar.PLACES[0].pos + Vector3(3, 0, 0), "dir": 1.0}
 	await frames(4)
-	check(main.ui._signal_box.visible and main.ui._signal_text.text.begins_with("¡No vendas"), "avisa del policía")
+	check(main.ui._signal_box.visible and main.ui._signal_text.text.begins_with("¡Cuidado"), "avisa del policía")
 	c.cop = {}
 	await frames(4)
-	check(main.ui._signal_text.text == "Puedes vender", "y de que ya se puede")
+	check(main.ui._signal_text.text == "Sin policía", "y de que ya se puede")
 	skip(s, 20)
 	c.cop = {}
 	var spot: Vector3 = Cellar.PLACES[0].pos

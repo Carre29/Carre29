@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://d0ye4k2ahx4eg"
-path="res://.godot/imported/sirope3.glb-ee637e9788af5eb93ab08184797be97e.scn"
+uid="uid://b7kfj6yaewxcn"
+path="res://.godot/imported/mata_menta.glb-815811de4a3caf3f3a6c6ef1309e325d.scn"
 
 [deps]
 
-source_file="res://assets/props/sirope3.glb"
-dest_files=["res://.godot/imported/sirope3.glb-ee637e9788af5eb93ab08184797be97e.scn"]
+source_file="res://assets/props/mata_menta.glb"
+dest_files=["res://.godot/imported/mata_menta.glb-815811de4a3caf3f3a6c6ef1309e325d.scn"]
 
 [params]
 

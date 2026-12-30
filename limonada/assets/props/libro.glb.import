@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://d0t62ng0ok3tf"
-path="res://.godot/imported/cartel_venta.glb-5fca62b2c3ff9c1ead7eab94d674019f.scn"
+uid="uid://354twljl8oit"
+path="res://.godot/imported/libro.glb-375c703647ad14f731ab372dbc6d73ee.scn"
 
 [deps]
 
-source_file="res://assets/props/cartel_venta.glb"
-dest_files=["res://.godot/imported/cartel_venta.glb-5fca62b2c3ff9c1ead7eab94d674019f.scn"]
+source_file="res://assets/props/libro.glb"
+dest_files=["res://.godot/imported/libro.glb-375c703647ad14f731ab372dbc6d73ee.scn"]
 
 [params]
 

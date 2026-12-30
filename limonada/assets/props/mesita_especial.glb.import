@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://clfpxlwwty5i3"
-path="res://.godot/imported/sirope2.glb-188f1ed04e113b869957b04888c5d7ef.scn"
+uid="uid://dmjm7n1c5adi3"
+path="res://.godot/imported/mesita_especial.glb-cc3dc7528f3c497428a9dfb92f652175.scn"
 
 [deps]
 
-source_file="res://assets/props/sirope2.glb"
-dest_files=["res://.godot/imported/sirope2.glb-188f1ed04e113b869957b04888c5d7ef.scn"]
+source_file="res://assets/props/mesita_especial.glb"
+dest_files=["res://.godot/imported/mesita_especial.glb-cc3dc7528f3c497428a9dfb92f652175.scn"]
 
 [params]
 

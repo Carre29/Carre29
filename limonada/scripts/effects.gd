@@ -7,7 +7,7 @@ const SONG: Array[String] = ["♪ La, la, laaa ♪", "♪ Limoncito de mi amor �
 ## l es un comprador que ya tiene su bolsa: l.t va de SHOW_TIME a 0 (allí mismo) y luego se va.
 static func show(who: Person, l: Dictionary, dt: float, faces: float) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
-	var on: float = clampf(Cellar.SHOW_TIME - l.t, 0.0, 99.0)  # segundos desde que la probó
+	var on: float = l.get("on", clampf(Cellar.SHOW_TIME - l.t, 0.0, 99.0))  # segundos desde que la probó
 	var here: bool = l.t > 0.0
 	var rise := smoothstep(0.3, 3.0, on)
 	var gait := "walk"
@@ -57,11 +57,18 @@ static func show(who: Person, l: Dictionary, dt: float, faces: float) -> void:
 				who.say.text = "Zzz..." if on > 1.0 else ""
 			else:
 				who.gesture = ""
+		"sol":  # sube despacio, gira y alumbra la calle entera
+			who.gesture = "happy"
+			who.lift = rise * (1.6 + 0.25 * sin(now * 1.7))
+			who.rotation.y += dt * 1.2
+			faces = NAN
+			who.say.text = "¡Soy el sol!" if int(now * 0.5) % 2 else "Qué calorcito..."
+			who.shine(rise * (2.6 + 0.5 * sin(now * 5.0)))
 		"eco":  # repite todo lo que dice
 			who.gesture = "talk"
 			who.say.text = ["¡Qué bueno!", "¡Qué bueno...!", "qué bueno...", "...bueno..."][int(now * 1.4) % 4]
 	if not here:
 		# Al irse, quien no flota ni duerme vuelve a andar.
-		if l.plant not in ["azul", "globo", "opera", "pluma"]:
+		if l.plant not in ["azul", "globo", "opera", "pluma", "sol"]:
 			who.gesture = ""
 	who.move(l.pos, dt, faces, gait)

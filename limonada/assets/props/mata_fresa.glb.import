@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bga7w2ms16byv"
-path="res://.godot/imported/sirope1.glb-3605355cd77181e3995268ccf4e79958.scn"
+uid="uid://drqrwrx0h0nst"
+path="res://.godot/imported/mata_fresa.glb-830128b2ddf3aba4d92f4e22c94e7aa6.scn"
 
 [deps]
 
-source_file="res://assets/props/sirope1.glb"
-dest_files=["res://.godot/imported/sirope1.glb-3605355cd77181e3995268ccf4e79958.scn"]
+source_file="res://assets/props/mata_fresa.glb"
+dest_files=["res://.godot/imported/mata_fresa.glb-830128b2ddf3aba4d92f4e22c94e7aa6.scn"]
 
 [params]
 

@@ -10,7 +10,7 @@ const SHED_DOOR := SHED + Vector3(-1.8, 0, 0.75)
 # Dos estanterías para cajas de limones: pared del fondo y pared derecha.
 const STORE_RACKS: Array[Vector3] = [SHED + Vector3(1.48, 0, 1.0), SHED + Vector3(0.35, 0, 1.88)]
 const STORE_AT := SHED + Vector3(1.1, 1.0, 1.5)
-const OWN_DOOR := Vector3(42.3, 1.16, -6.05)  # puerta de tu casita
+const JAR := Vector3(0.45, 0, 7.35)  # mesita de la limonada especial
 const PORCH := Vector3(3.6, 0.16, -4.75)
 const FRUIT_AT: Array[Vector3] = [Vector3(0.12, 1.08, 0.64), Vector3(-0.52, 1.30, 0.42), Vector3(0.62, 1.34, 0.26), Vector3(0.24, 1.60, 0.52), Vector3(-0.64, 1.02, 0.10)]
 
@@ -49,12 +49,13 @@ var _lid: Node3D
 var _rug: Node3D
 var _hint: OmniLight3D
 var _store: Array[Node3D] = []
-var _syrups: Array[Node3D] = []
+var _herbs: Array = []
 var _rain: CPUParticles3D
 var _soil := {}
-var _sale: Node3D
-var _estate: Node3D
-var _crate2: Array[Node3D] = []
+var _moved := -1
+var _jar_table: Node3D
+var _jar: Node3D
+var _jar_icon: Sprite3D
 var _outside := {}
 
 
@@ -66,7 +67,12 @@ func _ready() -> void:
 	_make_shelf()
 	_make_shed()
 	_make_rain()
-	_make_estate()
+	_make_jar()
+	for i in 3:
+		var bed := Node3D.new()
+		bed.position = Sim.HERBS[i]
+		add_child(bed)
+		_herbs.append([bed, Props.make("props/mata_" + ["menta", "fresa", "frambuesa"][i], bed), icon(bed, Vector3(0, 1.15, 0), 0.34)])
 	_truck = Props.make("props/camion", self, Vector3(0, -0.12, 12.2), -PI / 2)
 	_truck.hide()
 	for k: String in Sim.SHOPS:
@@ -217,8 +223,6 @@ func _make_stand() -> void:
 		Props.make("props/medio_limon", _halves, PRESS - Sim.STAND + Vector3(-0.3 + x, 0.045, -0.12), x * 9.0)
 	_juicer = Props.make("props/exprimidora", _business, PRESS - Sim.STAND, PI)
 	Props.make("props/jarra", _business, Vector3(0.45, 0.763, 0.08), 0.6)
-	for i in 3:
-		_syrups.append(Props.make("props/sirope%d" % (i + 1), _business, Vector3(-0.62 + i * 0.10, 0.763, -0.24), i * 1.0))
 	for i in 12:
 		_glasses.append(Props.make("props/vaso", _business, Vector3(-0.42 + (i % 6) * 0.13, 0.763, 0.22 - (i / 6) * 0.13), i * 1.7))
 	var crate := Props.make("props/caja", _business, Sim.CRATE - Sim.STAND, 0.12, 1.15)
@@ -324,42 +328,36 @@ func _make_shed() -> void:
 	add_child(lamp)
 
 
-# Tu terreno: al principio solo hay un cartel de "se vende".
-func _make_estate() -> void:
-	_sale = Node3D.new()
-	add_child(_sale)
-	for at: Array in [[Vector3(39.4, 0, 6.3), "SE VENDE\nterreno con casita"]]:
-		var s := Props.make("props/cartel_venta", _sale, at[0], 0.0, 1.35)
-		Props.label(s, at[1], Vector3(0, 1.22, 0.095), 30, Color(0.65, 0.08, 0.06), false).shaded = false
-	_estate = Node3D.new()
-	add_child(_estate)
-	for i in 4:
-		Props.make("props/valla", _estate, Vector3(33.9 + i * 2, 0, 6.72))
-	for i in 6:
-		Props.make("props/valla", _estate, Vector3(32.75, 0, 5.7 - i * 2), -PI / 2)
-		Props.make("props/valla", _estate, Vector3(46.9, 0, 5.7 - i * 2), PI / 2)
-	var crate := Props.make("props/caja", _estate, Sim.CRATE2, 0.12, 1.15)
-	for i in 36:
-		var l := Props.make("props/limon", crate, Vector3(-0.165 + (i % 4) * 0.11, 0.065 + (i / 12) * 0.075, -0.10 + (i / 4 % 3) * 0.10), 0.0, 0.95)
-		l.rotation = Vector3(1.45, 1.57 + sin(i * 1.9) * 0.4, 0.2)
-		_crate2.append(l)
-	Props.make("props/buzon", _estate, Vector3(41.5, 0, 7.05))
+# Mesita con la jarra especial: el icono dice de qué es.
+func _make_jar() -> void:
+	_jar_table = Node3D.new()
+	_jar_table.position = JAR
+	add_child(_jar_table)
+	Props.make("props/mesita_especial", _jar_table)
+	_jar = Props.make("props/jarra_especial", _jar_table, Vector3(0, 0.89, 0), 0.5)
+	_jar_icon = icon(_jar_table, Vector3(0, 1.40, 0), 0.30)
 
 
-# Lo que se compra para fuera de la casa: [modelo, sitio, giro, tamaño, hueco].
+# Lo que se compra para el jardín: [modelo, sitio, giro, tamaño, hueco].
 const YARD := {
-	"gnome": ["gnomo", Vector3(41.45, 0, 1.0), 0.3, 1.0, Vector3.ZERO],
-	"bbq": ["barbacoa", Vector3(45.3, 0, -3.3), -0.6, 1.0, Vector3(0.9, 1.2, 0.9)],
-	"pool": ["piscina", Vector3(36.6, 0, -1.5), 0.0, 1.0, Vector3(5.2, 0.9, 3.2)],
-	"car": ["coche1", Vector3(45.3, 0, 0.9), 0.0, 1.0, Vector3(1.9, 2.0, 4.3)],
+	"gnome": ["gnomo", Vector3(5.3, 0, 1.6), 0.3, 1.0, Vector3.ZERO],
+	"bbq": ["barbacoa", Vector3(8.7, 0, 3.0), -0.6, 1.0, Vector3(0.9, 1.2, 0.9)],
+	"pool": ["piscina", Vector3(5.9, 0, -14.75), 0.0, 1.0, Vector3(5.2, 0.9, 3.2)],
+	"car": ["coche2", Vector3(-15.0, -0.12, 11.9), PI / 2, 1.0, Vector3(4.4, 2.0, 1.9)],
 }
 
 
-func _draw_estate() -> void:
-	_sale.visible = not sim.land
-	_estate.visible = sim.land
-	for i in _crate2.size():
-		_crate2[i].visible = i < sim.lemons2
+func _draw_home() -> void:
+	if _moved != int(sim.flat):
+		_moved = int(sim.flat)
+		for g: String in ["mudado", "sin_mudar"]:
+			for n: Node3D in get_tree().get_nodes_in_group(g):
+				n.visible = (g == "mudado") == sim.flat
+	_jar_table.visible = sim.cellar.delivered >= Sim.SPECIAL_AFTER
+	_jar.visible = sim.special.left > 0 and sim.special.on
+	_jar_icon.visible = _jar.visible
+	if _jar.visible:
+		_jar_icon.texture = load("res://assets/ui/p_%s.png" % sim.special.plant)
 	for k: String in YARD:
 		if sim.home.has(k) and not _outside.has(k):
 			var d: Array = YARD[k]
@@ -424,7 +422,7 @@ func update(dt: float) -> void:
 	_lever.rotation.x = lerpf(_lever.rotation.x, 0.75 if press_step >= 2 else 0.0, minf(1.0, dt * 14))
 	_juicer.visible = sim.up.juicer > 0
 	_juicer.rotation.z = sin(now * 50) * 0.008 if sim.juicer_running() else 0.0
-	_draw_estate()
+	_draw_home()
 	_draw_shelf()
 	_draw_security(now)
 	_draw_delivery(dt)
@@ -439,8 +437,13 @@ func update(dt: float) -> void:
 		_hint.position = HATCH + Vector3(0, 0.15, 0)
 	for i in _store.size():
 		_store[i].visible = i < sim.store
-	for i in _syrups.size():
-		_syrups[i].visible = i < sim.up.flavor
+	for i in _herbs.size():
+		var h: Array = _herbs[i]
+		h[0].visible = i < sim.up.flavor
+		if h[0].visible:
+			var g: float = sim.herbs[i].growth
+			h[1].scale = Vector3(1.0, lerpf(0.45, 1.0, g), 1.0)
+			show_icon(h[2], "listo" if g >= 1.0 else "", now + i)
 	_rain.emitting = not sim.happening.is_empty() and sim.happening.kind == "lluvia"
 	_lid.rotation.x = lerp_angle(_lid.rotation.x, -1.9 if sim.hatch_open else 0.0, minf(1.0, dt * 2))
 	_draw_people(dt)
@@ -561,6 +564,11 @@ func _draw_people(dt: float) -> void:
 		if c.cup:
 			who.hold_cup()
 		who.set_mood(c.mood)
+		var fx: String = c.get("fx", "")
+		if fx != "" and c.state in ["react", "leave"]:
+			# Ha tomado la especial: se le nota toda la calle abajo.
+			Effects.show(who, {"plant": fx, "t": 1.0 if c.state == "react" else 0.0, "on": c.get("fx_t", 0.0), "pos": c.pos}, dt, PI if c.state == "react" else NAN)
+			continue
 		who.move(c.pos, dt, PI if c.state in ["queue", "react", "take"] else NAN)
 	_drop_missing(_people, seen)
 	if sim.thief.is_empty():
@@ -603,7 +611,7 @@ func _draw_staff(dt: float) -> void:
 			add_child(n)
 			_staff[c[0]] = n
 		var who: Person = _staff[c[0]]
-		who.gesture = "pick" if w.state == "pick" else "serve" if w.state == "serve" else ""
+		who.gesture = "pick" if w.state == "pick" or (w.state == "herb" and w.path.is_empty()) else "serve" if w.state == "serve" else ""
 		who.move(w.pos, dt, PI if w.state == "pick" else 0.0)
 	_drop_missing(_staff, seen)
 	if talking and _dad == null:
@@ -625,7 +633,7 @@ func _draw_secret(dt: float) -> void:
 		if o.accepted:
 			seen[o.id] = true
 			var who := _buyer(o)
-			who.say.text = "%d × %s" % [o.qty, Cellar.PLANTS[o.plant].name]
+			who.say.text = ("%s\n" % Cellar.who_name(o.who) if o.get("who", "") != "" else "") + "%d × %s" % [o.qty, Cellar.PLANTS[o.plant].name]
 			who.move(o.pos, dt, _faces(o.place))
 	for l in sim.cellar.leaving:
 		seen[l.id] = true
@@ -661,7 +669,8 @@ static func _faces(place: int) -> float:
 
 func _buyer(o: Dictionary) -> Person:
 	if not _buyers.has(o.id):
-		var n := Person.create("raro1" if o.look % 2 else "raro2")
+		var story: String = o.get("who", "")
+		var n := Person.create(Cellar.STORY[story].look if Cellar.STORY.has(story) else "paco" if story == "mayorista" else "raro1" if o.look % 2 else "raro2")
 		n.position = o.pos
 		# Se ve a través de las paredes para saber adónde ir.
 		n.say.no_depth_test = true

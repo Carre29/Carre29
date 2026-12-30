@@ -22,10 +22,12 @@ static func build(root: Node3D) -> void:
 	for i in range(-12, 13):
 		Props.box(root, Vector3(2.2, 0.01, 0.13), Vector3(i * 5.0, -0.117, 14.4), Props.color(Color(0.92, 0.88, 0.78)))
 
-	Props.make("props/casa", root, Vector3(0, 0, -9))
+	for moved in [false, true]:
+		Props.make("props/" + ("casa5" if moved else "casa"), root, Vector3(0, 0, -9)).add_to_group("mudado" if moved else "sin_mudar")
+		# Te mudas a la casa de al lado: tus padres pasan a ser los vecinos.
+		Props.make("props/" + ("casa" if moved else "casa4"), root, Vector3(-21, 0, -10)).add_to_group("mudado" if moved else "sin_mudar")
 	Props.wall(root, Vector3(12.4, 6, 7), Vector3(0, 3, -9))
 	Props.wall(root, Vector3(2.4, 2, 2.2), Vector3(3.6, 1, -4.7))
-	Props.make("props/casa4", root, Vector3(-21, 0, -10))
 	var across := ["casa2", "casa3", "casa4", "casa3", "casa2"]
 	for i in 5:
 		Props.make("props/" + across[i], root, Vector3(-36 + i * 18, 0, 28), PI)
@@ -76,7 +78,7 @@ static func build(root: Node3D) -> void:
 	_lawn(root)
 	for gx in 2:
 		for gz in 2:
-			grass_patch(root, Vector3(36.2 + gx * 7.0, 0, -2.6 + gz * 6.4), Vector2(6.6, 4.4 if gz == 0 else 5.0), 420, func(p: Vector3) -> bool: return not (p.x > 32.7 and p.x < 41.4 and p.z > 1.6) and absf(p.x - 42.5) > 0.7 and p.z < 6.6 and (p.x > 40.0 or p.z > 0.3 or p.z < -3.3 or p.x < 33.9))
+			grass_patch(root, Vector3(36.2 + gx * 7.0, 0, -2.6 + gz * 6.4), Vector2(6.6, 4.4 if gz == 0 else 5.0), 420, func(p: Vector3) -> bool: return absf(p.x - 42.5) > 0.7 and p.z < 6.6)
 	for i in 9:
 		Props.box(root, Vector3(0.95, 0.06, 0.62), Vector3(42.3 + 0.12 * sin(i * 2.0), 0.0, -4.0 + i * 1.32), Props.mat("T_concrete")).rotation.y = sin(i * 2.3) * 0.12
 
@@ -125,7 +127,7 @@ static func _shop(root: Node3D, k: String) -> void:
 	Props.label(root, Sim.SHOPS[k].name.to_upper(), at + Vector3(0, 3.2, 3.25), 150, Color(0.98, 0.96, 0.9), false).shaded = false
 	# Género a la vista en las estanterías
 	var garden := k == "jardin"
-	var goods: Array = [["plantel", 1.1], ["insecticida", 1.2], ["regadera", 0.8], ["cesta", 0.9], ["aspersor", 1.1], ["maceta", 0.7]] if garden else [["pila_vasos", 1.2], ["jarra", 1.0], ["exprimidor", 0.75], ["exprimidora", 0.6], ["sirope1", 1.1], ["camara", 0.9], ["sirope2", 1.1]]
+	var goods: Array = [["plantel", 1.1], ["insecticida", 1.2], ["regadera", 0.8], ["cesta", 0.9], ["aspersor", 1.1], ["maceta", 0.7]] if garden else [["pila_vasos", 1.2], ["jarra", 1.0], ["exprimidor", 0.75], ["exprimidora", 0.6], ["camara", 0.9]]
 	for i in 30:
 		var side := -1.0 if i % 2 else 1.0
 		var g: Array = goods[(i * 5 + i / 6) % goods.size()]
@@ -143,7 +145,7 @@ static func _shop(root: Node3D, k: String) -> void:
 		var stand := Props.make("props/expositor", root, at + Vector3(2.35 * s, 0.03, 1.45), -PI / 2 * s, 0.75)
 		Props.wall(root, Vector3(0.9, 2, 1.4), at + Vector3(2.35 * s, 1, 1.45))
 		for i in 9:
-			var g: Array = ([["plantel", 0.6], ["maceta", 0.55], ["regadera", 0.75]] if garden else [["pila_vasos", 1.2], ["jarra", 0.9], ["sirope3", 1.1]])[(i / 3 + (1 if s > 0 else 0)) % 3]
+			var g: Array = ([["plantel", 0.6], ["maceta", 0.55], ["regadera", 0.75]] if garden else [["pila_vasos", 1.2], ["jarra", 0.9], ["exprimidor", 0.7]])[(i / 3 + (1 if s > 0 else 0)) % 3]
 			Props.make("props/" + g[0], stand, Vector3(-0.55 + (i % 3) * 0.55, [0.31, 0.59, 0.87][i / 3], [-0.27, 0.0, 0.18][i / 3] * -1.0), i * 0.8, g[1])
 		_poster(root, at + Vector3(2.3 * s, 2.62, -2.86), 0.0, ["TODO CRECE", "NOVEDADES", "RIEGA MÁS", "RECIÉN LLEGADO"][(0 if s < 0 else 2) if garden else (1 if s < 0 else 3)], tint, cream, 34)
 	Props.make("props/cesta" if garden else "props/jarra", root, at + Vector3(-1.1, 1.06, -0.85), 0.4, 0.8)
@@ -166,7 +168,7 @@ static func _shop(root: Node3D, k: String) -> void:
 	else:
 		var stand := Props.make("props/expositor", root, at + Vector3(-2.7, 0, 3.75), 0.0, 0.85)
 		for i in 9:
-			Props.make("props/" + ["pila_vasos", "jarra", "sirope1"][i / 3], stand, Vector3(-0.55 + (i % 3) * 0.55, [0.31, 0.59, 0.87][i / 3], [0.27, 0.0, -0.18][i / 3]), i * 0.8, 1.2)
+			Props.make("props/" + ["pila_vasos", "jarra", "exprimidor"][i / 3], stand, Vector3(-0.55 + (i % 3) * 0.55, [0.31, 0.59, 0.87][i / 3], [0.27, 0.0, -0.18][i / 3]), i * 0.8, 0.6 if i > 5 else 1.2)
 		Props.make("props/banco", root, at + Vector3(2.9, 0, 3.75))
 		Props.make("props/planta", root, at + Vector3(3.95, 0, 3.6), 0.0, 1.1)
 	var board := Props.make("props/pizarra", root, at + Vector3(-1.65, 0, 4.35), 0.25)
@@ -328,7 +330,7 @@ static func _blocked(p: Vector3) -> bool:
 		return true
 	if (absf(p.x - Garden.SHED.x) < 2.0 and absf(p.z - Garden.SHED.z) < 2.4) or p.distance_to(Sim.STAND) < 0.6:
 		return true
-	return p.x > -9.0 and p.x < -0.5 and p.z > 1.7 and p.z < 6.0
+	return p.x > -9.0 and p.x < -0.5 and p.z > -2.5 and p.z < 6.0
 
 
 static func grass_patch(root: Node3D, center: Vector3, size: Vector2, count: int, ok: Callable) -> MultiMeshInstance3D:

@@ -18,10 +18,15 @@ const PLANTS := {
 	"pluma": {"name": "Pluma Eterna", "fx": "Caes... pero tardas una hora", "price": 3700, "grow": 90.0, "from": ["azul", "oro"]},
 	"siesta": {"name": "Siesta Feliz", "fx": "Duermes diez minutos, parecen diez días", "price": 4000, "grow": 90.0, "from": ["verde", "oro"]},
 	"eco": {"name": "Eco Dorado", "fx": "Todo lo que dices se repite, bonito", "price": 4500, "grow": 95.0, "from": ["roja", "oro"]},
+	# La que el abuelo nunca terminó: hacen falta las cuatro páginas de su diario.
+	"sol": {"name": "Sol de Limón", "fx": "Brillas y calientas como un sol", "price": 9000, "grow": 120.0, "from": ["karaoke", "siesta"], "secret": true},
 }
 const MARKET := {
 	"bags": {"name": "10 bolsitas", "cost": [300], "stock": true},
 	"pot": {"name": "Otra maceta", "cost": [1500, 2500, 4000, 6000, 9000, 13000]},
+	"room": {"name": "Ampliar el sótano (8 macetas)", "cost": [30000, 50000]},
+	"helper": {"name": "Ayudante (30 € al día)", "cost": [15000, 25000, 40000], "cred": 6},
+	"sack": {"name": "Bolsa de deporte (llevas 40)", "cost": [8000], "cred": 4},
 	"lamp": {"name": "Focos potentes", "cost": [12000]},
 	"drip": {"name": "Riego por goteo", "cost": [15000]},
 	"phone": {"name": "Móvil de segunda mano", "cost": [5000]},
@@ -35,9 +40,43 @@ const PLACES := [
 	{"name": "Al otro lado de la calle", "pos": Vector3(1.0, 0, 19.7), "from": Vector3(-23, 0, 19.7), "pay": 1.4, "face": PI},
 	{"name": "En la farola de las tiendas", "pos": Vector3(30.6, 0, 9.3), "from": Vector3(51, 0, 9.3), "pay": 1.6, "face": PI},
 ]
+# Clientes con historia. steps: [planta, cuántas, lo que te dicen]. Al acabar, un favor y una página del diario.
+const STORY := {
+	"paquita": {"name": "Doña Paquita", "look": "madre", "gift": "Vigila la calle desde su balcón: pasa la mitad de policías", "steps": [
+		["verde", 2, "Es para el bingo de los jueves. Allí no se ríe nadie desde 2009."],
+		["siesta", 2, "Mi marido ronca. Si va a roncar, que al menos lo disfrute."],
+		["globo", 3, "La excursión del centro de mayores. Queremos ver el pueblo desde arriba."]],
+		"page": "«Paquita me guardó el secreto cuarenta años. A cambio, solo me pidió reírse.»"},
+	"rulo": {"name": "Rulo", "look": "kenji", "gift": "Habla bien de ti: todos los pedidos pagan un 15 % más", "steps": [
+		["roja", 2, "Mi grupo necesita un cantante. Yo soy el batería, pero algo habrá que hacer."],
+		["opera", 2, "Tenemos concierto en la plaza y el escenario es muy bajo."],
+		["karaoke", 3, "Nos ha llamado una discográfica. Ahora o nunca."]],
+		"page": "«El Karaoke Salvaje es media receta. La mitad ruidosa.»"},
+	"fermin": {"name": "Don Fermín", "look": "jordi", "gift": "Te enseña a podar: las plantas crecen un 25 % más rápido", "steps": [
+		["azul", 3, "Di clase de física treinta años. Quiero comprobar una cosa sobre la gravedad."],
+		["pluma", 2, "Mis cálculos dicen que caeré en una hora. Traeré un libro."],
+		["eco", 2, "Conocí a tu abuelo. Le gustaba oírse hablar. Le gustaba oírse hablar."]],
+		"page": "«La Siesta Feliz es la otra media. La mitad tranquila.»"},
+	"alcaldesa": {"name": "La alcaldesa", "look": "mei", "gift": "Hace una llamada: las multas se quedan en la mitad", "steps": [
+		["oro", 2, "Usted no me ha visto. El pleno de hoy dura seis horas y quiero que se note menos."],
+		["eco", 3, "Es para mi discurso. Así el aplauso parecerá más largo."],
+		["siesta", 4, "Para la oposición. No haga preguntas."]],
+		"page": "«Juntas hacen el Sol de Limón. Nunca me atreví a plantarlo. Si lo consigues... avísame.»"},
+	"abuelo": {"name": "Un señor con gafas de sol", "look": "abuelo", "gift": "Se queda por aquí: todos los pedidos pagan un 25 % más", "steps": [
+		["sol", 1, "He olido limones desde la playa. ¿Es lo que creo que es?"]], "page": ""},
+}
+const STORY_AFTER := 3  # entregas
+const STORY_PAY := 1.6
+const HELP_TIME := 2.2
+const HELP_WAGE := 3000
+const HELP_KEEP := 4  # hojas de cada planta que no embolsa, para cruces
+const HELP_LEAVES := 40
+const HELP_BAGS := 15  # bolsas de cada planta que llega a guardar
+const BULK_PAY := 0.75
 const YIELD := 3
 const LEAF_CARRY := 12  # hojas que te caben encima
-const CARRY := 10  # bolsas que te puedes llevar encima
+const CARRY := 10  # bolsas que te puedes llevar encima...
+const CARRY_BIG := 40  # ...y con la bolsa de deporte
 const TAKE_TIME := 1.0
 const SHOW_TIME := 9.0  # lo prueba allí mismo, y se nota
 const DRY_TIME := 45.0
@@ -57,7 +96,8 @@ var leaves := {}
 var bags := {}
 var known: Array = ["azul"]
 var delivered := 0
-var up := {"pot": 0, "lamp": 0, "drip": 0, "phone": 0}
+var up := {"pot": 0, "lamp": 0, "drip": 0, "phone": 0, "room": 0, "helper": 0, "sack": 0}
+var story := {}  # pasos hechos de cada cliente de STORY
 var stats := {"planted": 0, "picked": 0, "packed": 0, "failed": 0, "caught": 0, "laundered": 0}
 var pots: Array = []
 
@@ -68,44 +108,76 @@ var cop := {}
 var _next_order := 8.0
 var _next_cop := 60.0
 var _next_id := 1
+var _next_story := 40.0
+var _next_bulk := 60.0
+var helpers: Array[Dictionary] = []  # {kind, pot, plant, t}: qué hace cada ayudante
+var _no_bags := false
 
 
 func _init(random: RandomNumberGenerator = null) -> void:
 	rng = random if random else RandomNumberGenerator.new()
-	for i in 8:
-		pots.append({"plant": "", "growth": 0.0, "water": 0.0})
+	for i in 24:
+		pots.append({"plant": "", "growth": 0.0, "water": 0.0, "want": ""})
+	for i in 3:
+		helpers.append({"kind": "", "pot": -1, "plant": "", "t": 0.0})
 
 
 func pot_count() -> int:
-	return 2 + up.pot
+	return 2 + up.pot + 8 * up.room
+
+
+## ¿Ha terminado la historia de ese cliente? Cada uno deja un favor para siempre.
+func friend(who: String) -> bool:
+	return story.get(who, 0) >= STORY[who].steps.size()
+
+
+## Páginas del diario del abuelo que has encontrado.
+func pages() -> Array[String]:
+	var out: Array[String] = []
+	for k: String in STORY:
+		if STORY[k].page != "" and friend(k):
+			out.append(STORY[k].page)
+	return out
+
+
+## ¿Conoces la receta de un cruce? La secreta se aprende con el diario.
+func recipe_known(plant: String) -> bool:
+	return PLANTS[plant].has("from") and (known.has(plant) or (PLANTS[plant].has("secret") and pages().size() == 4))
 
 
 # ---------------------------------------------------------------- Avance ---
 
-func tick(dt: float) -> void:
+func tick(dt: float, tempting := false) -> void:
 	for p: Dictionary in pots:
 		if p.plant == "" or p.growth >= 1.0:
 			continue
 		p.water = 1.0 if up.drip > 0 else maxf(0.0, p.water - dt / DRY_TIME)
 		if p.water > 0.0:
-			p.growth = minf(1.0, p.growth + dt * (1.5 if up.lamp > 0 else 1.0) / PLANTS[p.plant].grow)
+			p.growth = minf(1.0, p.growth + dt * (1.5 if up.lamp > 0 else 1.0) * (1.25 if friend("fermin") else 1.0) / PLANTS[p.plant].grow)
 	_tick_orders(dt)
+	_tick_story(dt)
+	_tick_bulk(dt)
+	for i: int in up.helper:
+		_tick_helper(helpers[i], dt)
 	for l in leaving:
 		l.t -= dt
 		if l.t <= 0.0:
 			l.pos = l.pos.move_toward(l.to, (0.5 if l.plant == "oro" else 1.8) * dt)
 	leaving = leaving.filter(func(l: Dictionary) -> bool: return l.pos != l.to)
-	_tick_cop(dt)
+	# Con la jarra especial a la vista, la policía pasa más.
+	_tick_cop(dt * (1.6 if tempting and cop.is_empty() else 1.0))
 
 
 func _tick_orders(dt: float) -> void:
-	if stats.picked > 0 and orders.size() < MAX_ORDERS:
+	if stats.picked > 0 and orders.filter(func(o: Dictionary) -> bool: return o.get("who", "") == "").size() < MAX_ORDERS:
 		_next_order -= dt
 		if _next_order <= 0.0:
 			_next_order = rng.randf_range(35, 65)
 			_new_order()
 	for o in orders:
-		o.t -= dt
+		# Los clientes con historia no tienen prisa hasta que les dices que sí.
+		if o.accepted or o.get("who", "") == "" or o.who == "mayorista":
+			o.t -= dt
 		if o.accepted:
 			var spot: Vector3 = PLACES[o.place].pos
 			var there: bool = o.pos == spot
@@ -121,7 +193,7 @@ func _tick_orders(dt: float) -> void:
 
 
 func _send_away(o: Dictionary, wait: float, happy: bool) -> void:
-	leaving.append({"id": o.id, "pos": o.pos, "to": PLACES[o.place].from, "place": o.place, "look": o.look, "plant": o.plant if happy else "", "t": wait, "happy": happy})
+	leaving.append({"id": o.id, "pos": o.pos, "to": PLACES[o.place].from, "place": o.place, "look": o.look, "plant": o.plant if happy else "", "t": wait, "happy": happy, "who": o.get("who", "")})
 
 
 func _new_order() -> void:
@@ -133,11 +205,166 @@ func _new_order() -> void:
 	if free.is_empty():
 		return
 	var place: int = free[0] if delivered < 2 else free[rng.randi() % free.size()]
-	var pay := int(PLANTS[plant].price * qty * PLACES[place].pay * rng.randf_range(0.95, 1.25) / 50.0) * 50
+	var pay := int(PLANTS[plant].price * qty * PLACES[place].pay * _bonus() * rng.randf_range(0.95, 1.25) / 50.0) * 50
 	orders.append({"id": _next_id, "plant": plant, "qty": qty, "place": place, "pay": pay,
 		"accepted": false, "t": OFFER_TIME, "pos": PLACES[place].from, "look": rng.randi()})
 	_next_id += 1
 	event.emit("order", {"text": "%d × %s" % [qty, PLANTS[plant].name]})
+
+
+func _bonus() -> float:
+	return (1.15 if friend("rulo") else 1.0) * (1.25 if friend("abuelo") else 1.0)
+
+
+# De uno en uno: primero quien pide algo que ya sabes hacer.
+func _tick_story(dt: float) -> void:
+	if delivered < STORY_AFTER or orders.any(func(o: Dictionary) -> bool: return STORY.has(o.get("who", ""))):
+		return
+	_next_story -= dt
+	if _next_story > 0.0:
+		return
+	_next_story = rng.randf_range(50, 90)
+	var ready: Array[String] = []
+	for k: String in STORY:
+		if friend(k) or (k == "abuelo" and not known.has("sol")):
+			continue
+		if known.has(STORY[k].steps[story.get(k, 0)][0]):
+			ready.append(k)
+	if ready.is_empty():
+		return
+	var who: String = ready[rng.randi() % ready.size()]
+	var step: Array = STORY[who].steps[story.get(who, 0)]
+	_add_order(who, step[0], step[1], [0, 1, 2], int(PLANTS[step[0]].price * step[1] * STORY_PAY / 50.0) * 50)
+
+
+# El mayorista: muchas bolsas de golpe, más baratas. Hace falta la bolsa de deporte.
+func _tick_bulk(dt: float) -> void:
+	if up.sack < 1 or orders.any(func(o: Dictionary) -> bool: return o.get("who", "") == "mayorista"):
+		return
+	_next_bulk -= dt
+	if _next_bulk > 0.0:
+		return
+	_next_bulk = rng.randf_range(110, 170)
+	var plant: String = known[rng.randi() % known.size()]
+	var qty := rng.randi_range(4, 6 + 4 * up.room) * 2
+	_add_order("mayorista", plant, qty, [0, 2], int(PLANTS[plant].price * qty * BULK_PAY * _bonus() / 50.0) * 50)
+
+
+func _add_order(who: String, plant: String, qty: int, places: Array, pay: int) -> void:
+	var free := places.filter(func(i: int) -> bool: return not _busy(i))
+	if free.is_empty():
+		_next_story = maxf(_next_story, 10.0)
+		_next_bulk = maxf(_next_bulk, 10.0)
+		return
+	var place: int = free[rng.randi() % free.size()]
+	orders.append({"id": _next_id, "plant": plant, "qty": qty, "place": place, "pay": pay, "who": who,
+		"accepted": false, "t": OFFER_TIME * (1.5 if who == "mayorista" else 1.0), "pos": PLACES[place].from, "look": rng.randi()})
+	_next_id += 1
+	event.emit("order", {"text": "%d × %s" % [qty, PLANTS[plant].name], "who": who_name(who)})
+
+
+static func who_name(who: String) -> String:
+	return "El mayorista" if who == "mayorista" else STORY[who].name if STORY.has(who) else ""
+
+
+# ------------------------------------------------------------- Ayudantes ---
+# Hacen lo repetitivo. Qué se planta en cada maceta lo decides tú (want).
+
+func _tick_helper(h: Dictionary, dt: float) -> void:
+	h.t -= dt
+	if h.t > 0.0:
+		return
+	if h.kind != "":
+		_help(h)
+		h.kind = ""
+	var job := _help_job()
+	h.merge(job, true)
+	h.t = HELP_TIME if h.kind != "" else 0.6
+
+
+func _help_job() -> Dictionary:
+	var taken := func(i: int) -> bool: return helpers.any(func(o: Dictionary) -> bool: return o.kind != "" and o.pot == i)
+	# Si se amontonan hojas, primero se embolsa; y con la estantería a tope se deja la planta en la maceta.
+	var pile := _pack_job(HELP_KEEP + 8)
+	if pile.kind != "":
+		return pile
+	for i in pot_count():
+		if pots[i].plant != "" and pots[i].growth >= 1.0 and leaves.get(pots[i].plant, 0) < HELP_LEAVES and not taken.call(i):
+			return {"kind": "pick", "pot": i, "plant": pots[i].plant}
+	for i in pot_count():
+		if pots[i].plant != "" and pots[i].growth < 1.0 and pots[i].water < 0.25 and not taken.call(i):
+			return {"kind": "water", "pot": i, "plant": pots[i].plant}
+	for i in pot_count():
+		if pots[i].plant == "" and pots[i].want != "" and not taken.call(i) and _can_seed(pots[i].want):
+			return {"kind": "plant", "pot": i, "plant": pots[i].want}
+	return _pack_job(HELP_KEEP)
+
+
+func _pack_job(over: int) -> Dictionary:
+	for k: String in leaves:
+		if leaves[k] > over and bags.get(k, 0) < HELP_BAGS + 10 * up.room:
+			if bags_empty > 0:
+				_no_bags = false
+				return {"kind": "pack", "pot": -1, "plant": k}
+			if not _no_bags:
+				_no_bags = true
+				event.emit("no_bags", {})
+	return {"kind": "", "pot": -1, "plant": ""}
+
+
+# Usa una semilla guardada; si no hay, compra la básica en sucio o hace el cruce si sabe la receta.
+func _can_seed(plant: String) -> bool:
+	if seeds.get(plant, 0) > 0:
+		return true
+	if PLANTS[plant].has("from"):
+		return recipe_known(plant) and PLANTS[plant].from.all(func(k: String) -> bool: return leaves.get(k, 0) >= CROSS_LEAVES)
+	return seed_for_sale(plant) and cash >= PLANTS[plant].seed
+
+
+func _help(h: Dictionary) -> void:
+	var p: Dictionary = pots[h.pot] if h.pot >= 0 else {}
+	match h.kind:
+		"pick":
+			if p.plant != "" and p.growth >= 1.0:
+				_add(leaves, p.plant, YIELD)
+				stats.picked += 1
+				_learn(p.plant)
+				p.merge({"plant": "", "growth": 0.0, "water": 0.0}, true)
+		"water":
+			p.water = 1.0
+		"plant":
+			if p.plant == "" and _can_seed(h.plant):
+				if seeds.get(h.plant, 0) < 1:
+					if PLANTS[h.plant].has("from"):
+						_cross(PLANTS[h.plant].from, true)
+					else:
+						cash -= PLANTS[h.plant].seed
+						_add(seeds, h.plant, 1)
+				_add(seeds, h.plant, -1)
+				p.merge({"plant": h.plant, "growth": 0.0, "water": 1.0}, true)
+				stats.planted += 1
+		"pack":
+			var n := mini(3, mini(leaves.get(h.plant, 0) - HELP_KEEP, bags_empty))
+			if n > 0:
+				_add(leaves, h.plant, -n)
+				bags_empty -= n
+				_add(bags, h.plant, n)
+				stats.packed += n
+
+
+## Cobran al acabar el día, primero en sucio. Quien no cobra, se va.
+func pay_helpers(sim: Sim) -> Dictionary:
+	var out := {"paid": 0, "left": 0}
+	for i: int in up.helper:
+		if cash + sim.money < HELP_WAGE:
+			up.helper -= 1
+			out.left += 1
+			continue
+		var dirty := mini(cash, HELP_WAGE)
+		cash -= dirty
+		sim.money -= HELP_WAGE - dirty
+		out.paid += HELP_WAGE - dirty
+	return out
 
 
 func _busy(place: int) -> bool:
@@ -151,7 +378,7 @@ func _tick_cop(dt: float) -> void:
 			return
 		_next_cop -= dt
 		if _next_cop <= 0.0:
-			_next_cop = rng.randf_range(70, 130)
+			_next_cop = rng.randf_range(70, 130) * (2.0 if friend("paquita") else 1.0)
 			var side := 1.0 if rng.randf() < 0.5 else -1.0
 			cop = {"pos": Vector3(Sim.STREET_X * side, 0, Sim.WALK_Z + 0.35), "dir": -side}
 			event.emit("cop", {})
@@ -188,9 +415,11 @@ func pot_option(i: int, seed_pick: String) -> Dictionary:
 		return {"action": "", "label": "", "time": 0.0}
 	var p: Dictionary = pots[i]
 	if p.plant == "":
+		if seed_pick == "":
+			return {"action": "", "label": "Maceta vacía", "time": 0.0}
 		if seeds.get(seed_pick, 0) > 0:
 			return {"action": "pot_plant", "label": "Plantar %s" % PLANTS[seed_pick].name, "time": 0.8}
-		return {"action": "", "label": "Necesitas semillas (ordenador viejo)", "time": 0.0}
+		return {"action": "", "label": "Falta una semilla de %s" % PLANTS[seed_pick].name, "time": 0.0}
 	if p.growth >= 1.0:
 		return {"action": "pot_pick", "label": "Cosechar %s" % PLANTS[p.plant].name, "time": 0.8}
 	if p.water < 0.5:
@@ -207,9 +436,13 @@ func act(action: String, arg: Variant, sim: Sim) -> String:
 			if pots[arg[0]].plant != "" or seeds.get(arg[1], 0) < 1:
 				return "Ahora no se puede"
 			_add(seeds, arg[1], -1)
-			pots[arg[0]].merge({"plant": arg[1], "growth": 0.0, "water": 0.0}, true)
+			pots[arg[0]].merge({"plant": arg[1], "growth": 0.0, "water": 0.0, "want": arg[1]}, true)
 			stats.planted += 1
 			event.emit("plant", {})
+		"pot_want":
+			if not (arg is Array and arg.size() == 2 and _pot_ok(arg[0]) and (arg[1] is String and (arg[1] == "" or PLANTS.has(arg[1])))):
+				return "Maceta incorrecta"
+			pots[arg[0]].want = arg[1]
 		"pot_water":
 			if not _pot_ok(arg) or pots[arg].plant == "":
 				return "Ahora no se puede"
@@ -231,8 +464,8 @@ func act(action: String, arg: Variant, sim: Sim) -> String:
 				return "No tienes nada que embolsar"
 			if bags_empty < 1:
 				return "No te quedan bolsitas"
-			if carried(sim) >= CARRY:
-				return "Llevas %d bolsas: guárdalas en la estantería" % CARRY
+			if carried(sim) >= carry_max():
+				return "Llevas %d bolsas: guárdalas en la estantería" % carry_max()
 			_add(sim.hands.leaves if sim.hands.leaves.has(arg) else leaves, arg, -1)
 			bags_empty -= 1
 			_add(sim.hands.bags, arg, 1)
@@ -243,9 +476,9 @@ func act(action: String, arg: Variant, sim: Sim) -> String:
 			var want: Array = arg if arg is Array and arg.size() == 2 and arg[1] is int and arg[1] > 0 else [arg, 1]
 			if not want[0] is String or bags.get(want[0], 0) < 1:
 				return "No quedan bolsas de esa planta"
-			if carried(sim) >= CARRY:
-				return "No puedes llevar más de %d bolsas" % CARRY
-			var n := mini(want[1], mini(bags[want[0]], CARRY - carried(sim)))
+			if carried(sim) >= carry_max():
+				return "No puedes llevar más de %d bolsas" % carry_max()
+			var n := mini(want[1], mini(bags[want[0]], carry_max() - carried(sim)))
 			_add(bags, want[0], -n)
 			_add(sim.hands.bags, want[0], n)
 			event.emit("take_bag", {})
@@ -290,6 +523,10 @@ func act(action: String, arg: Variant, sim: Sim) -> String:
 
 static func carried(sim: Sim) -> int:
 	return _count(sim.hands.bags)
+
+
+func carry_max() -> int:
+	return CARRY_BIG if up.sack > 0 else CARRY
 
 
 static func _count(d: Dictionary) -> int:
@@ -344,24 +581,36 @@ static func hybrid(a: String, b: String) -> String:
 	return ""
 
 
-func _cross(arg: Variant) -> String:
+func _cross(arg: Variant, quiet := false) -> String:
 	if not (arg is Array and arg.size() == 2 and arg[0] is String and arg[1] is String):
 		return "Elige dos plantas"
 	var result := hybrid(arg[0], arg[1])
 	if result == "":
 		return "Esas dos no combinan"
+	if PLANTS[result].has("secret") and not recipe_known(result):
+		return "Casi... pero falta algo. Quizá el abuelo lo dejó escrito"
 	for k: String in arg:
 		if leaves.get(k, 0) < CROSS_LEAVES:
 			return "Necesitas %d hojas de cada planta en la estantería" % CROSS_LEAVES
 	for k: String in arg:
 		_add(leaves, k, -CROSS_LEAVES)
 	_add(seeds, result, 2)
-	event.emit("crossed", {"name": PLANTS[result].name if known.has(result) else "una semilla desconocida"})
+	if not quiet:
+		event.emit("crossed", {"name": PLANTS[result].name if known.has(result) else "una semilla desconocida"})
 	return ""
 
 
 func seed_for_sale(plant: String) -> bool:
 	return PLANTS[plant].has("seed") and delivered >= PLANTS[plant].cred
+
+
+## Por qué todavía no se vende algo del mercado, o "" si ya se puede.
+func locked(item: String) -> String:
+	if delivered < MARKET[item].get("cred", 0):
+		return "Haz %d entregas" % MARKET[item].cred
+	if item == "room" and up.pot < MARKET.pot.cost.size():
+		return "Llena antes el sótano de macetas"
+	return ""
 
 
 ## Precio de un artículo del mercado o de una semilla ("seed:azul"). -1 si no se vende.
@@ -373,6 +622,8 @@ func cost(item: String) -> int:
 		return -1
 	if MARKET[item].has("stock"):
 		return MARKET[item].cost[0]
+	if locked(item) != "":
+		return -1
 	return MARKET[item].cost[up[item]] if up[item] < MARKET[item].cost.size() else -1
 
 
@@ -444,7 +695,7 @@ func _deliver(id: Variant, sim: Sim) -> String:
 	_send_away(o, TAKE_TIME + SHOW_TIME, true)
 	orders.erase(o)
 	if cop_near(o.pos):
-		var fine := cash / 5
+		var fine := cash / (10 if friend("alcaldesa") else 5)
 		cash -= fine
 		stats.caught += 1
 		event.emit("caught", {"fine": fine})
@@ -453,7 +704,15 @@ func _deliver(id: Variant, sim: Sim) -> String:
 	delivered += 1
 	sim.today.dirty += o.pay
 	event.emit("delivered", {"amount": o.pay})
+	if STORY.has(o.get("who", "")):
+		_story_step(o.who, sim)
 	return ""
+
+
+func _story_step(who: String, sim: Sim) -> void:
+	story[who] = story.get(who, 0) + 1
+	sim.rep = minf(5.0, sim.rep + 0.2)
+	event.emit("story", {"who": who, "name": STORY[who].name, "done": friend(who), "gift": STORY[who].gift, "page": STORY[who].page, "pages": pages().size()})
 
 
 ## Al servir una limonada, parte del dinero sucio pasa por la caja del puesto.
@@ -493,13 +752,20 @@ func goal(sim: Sim) -> String:
 	if stats.laundered == 0: return "Dinero sucio: sirve limonadas para blanquearlo"
 	if known.size() < 2: return "Compra semillas de Risa Verde en el ordenador viejo"
 	if known.size() < 3: return "Cruza Nube Azul y Risa Verde en la mesa de cruces"
-	if known.size() < PLANTS.size(): return "Completa el álbum: %d de %d plantas" % [known.size(), PLANTS.size()]
-	return "¡Álbum completo! El abuelo estaría orgulloso"
+	if delivered >= Sim.SPECIAL_AFTER and sim.stats.get("special", 0) == 0: return "Lleva una bolsa a la jarra especial, junto a la mesa de limonada"
+	if delivered >= MARKET.helper.cred and up.helper == 0: return "Contrata un ayudante para el sótano en el ordenador viejo"
+	for o in orders:
+		if STORY.has(o.get("who", "")): return "%s quiere %d × %s" % [STORY[o.who].name, o.qty, PLANTS[o.plant].name]
+	if pages().size() == 4 and not known.has("sol"): return "El diario está completo: haz el Sol de Limón (Karaoke Salvaje + Siesta Feliz)"
+	if known.size() < PLANTS.size() - 1: return "Descubre todas las plantas: %d de %d" % [known.size(), PLANTS.size() - 1]
+	if pages().size() < 4: return "Ayuda a los vecinos: páginas del diario del abuelo, %d de 4" % pages().size()
+	if not friend("abuelo"): return "Alguien quiere probar el Sol de Limón. Espera su mensaje"
+	return ""
 
 
 # --------------------------------------------------------------- Guardado ---
 
-const SAVED: Array[String] = ["cash", "bags_empty", "seeds", "leaves", "bags", "known", "delivered", "up", "stats", "pots"]
+const SAVED: Array[String] = ["cash", "bags_empty", "seeds", "leaves", "bags", "known", "delivered", "up", "stats", "pots", "story"]
 
 
 func to_dict() -> Dictionary:
@@ -514,18 +780,25 @@ func valid(d: Variant) -> bool:
 	if not d is Dictionary:
 		return false
 	for k in SAVED:
-		if typeof(d.get(k)) != typeof(get(k)):
+		if typeof(d.get(k, get(k))) != typeof(get(k)):  # lo que falta es de una versión anterior
 			return false
 	for k in ["seeds", "leaves", "bags"]:
 		for plant: Variant in d[k]:
 			if not PLANTS.has(plant):
 				return false
-	return d.pots.size() == pots.size() and d.pots.all(func(p: Variant) -> bool: return p is Dictionary and (p.get("plant") == "" or PLANTS.has(p.get("plant"))))
+	return d.pots.size() in [8, pots.size()] and d.pots.all(func(p: Variant) -> bool: return p is Dictionary and (p.get("plant") == "" or PLANTS.has(p.get("plant"))))
 
 
 func from_dict(d: Dictionary) -> void:
 	for k in SAVED:
-		if k in ["up", "stats"]:
+		if not d.has(k):
+			continue
+		if k == "pots":
+			for i in d.pots.size():
+				pots[i].merge(d.pots[i], true)
+				if not d.pots[i].has("want"):
+					pots[i].want = pots[i].plant
+		elif k in ["up", "stats"]:
 			get(k).merge(d[k], true)
 		else:
 			set(k, d[k].duplicate(true) if d[k] is Dictionary or d[k] is Array else d[k])

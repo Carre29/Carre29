@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://qauv0b5snbx7"
-path="res://.godot/imported/zapatillas.png-11c2a80962897df1bfed59ae8364409d.ctex"
+uid="uid://bfgo43y72ex2k"
+path="res://.godot/imported/ayudante.png-eda0b10f0782c50befc2be900dedf4db.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/zapatillas.png"
-dest_files=["res://.godot/imported/zapatillas.png-11c2a80962897df1bfed59ae8364409d.ctex"]
+source_file="res://assets/ui/ayudante.png"
+dest_files=["res://.godot/imported/ayudante.png-eda0b10f0782c50befc2be900dedf4db.ctex"]
 
 [params]
 

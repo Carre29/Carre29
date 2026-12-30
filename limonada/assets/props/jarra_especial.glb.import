@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://bxnikirqyijg"
-path="res://.godot/imported/zapatillas.glb-2fc64e2af4a578c6212918d8648b382e.scn"
+uid="uid://1n1b1mfta7na"
+path="res://.godot/imported/jarra_especial.glb-ad0c720f82cce7b65a93fbb81b9bb71e.scn"
 
 [deps]
 
-source_file="res://assets/props/zapatillas.glb"
-dest_files=["res://.godot/imported/zapatillas.glb-2fc64e2af4a578c6212918d8648b382e.scn"]
+source_file="res://assets/props/jarra_especial.glb"
+dest_files=["res://.godot/imported/jarra_especial.glb-ad0c720f82cce7b65a93fbb81b9bb71e.scn"]
 
 [params]
 

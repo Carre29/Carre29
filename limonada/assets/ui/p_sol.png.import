@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c1d2vhifr33ii"
-path="res://.godot/imported/coche1.png-efbaae65261d5d6a561d195650318d32.ctex"
+uid="uid://ch03wkk45yypu"
+path="res://.godot/imported/p_sol.png-28edd1e4425f36d2a1d1fdbcc7c5a04a.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/coche1.png"
-dest_files=["res://.godot/imported/coche1.png-efbaae65261d5d6a561d195650318d32.ctex"]
+source_file="res://assets/ui/p_sol.png"
+dest_files=["res://.godot/imported/p_sol.png-28edd1e4425f36d2a1d1fdbcc7c5a04a.ctex"]
 
 [params]
 

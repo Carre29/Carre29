@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://ck104e1mb2hm4"
-path="res://.godot/imported/patinete.glb-81080f3d6f254abaf1360f196eeecc7b.scn"
+uid="uid://cl2wq5ejwfbjh"
+path="res://.godot/imported/b_sol.glb-a49a648675a8ecb0c99945b4192c0acf.scn"
 
 [deps]
 
-source_file="res://assets/props/patinete.glb"
-dest_files=["res://.godot/imported/patinete.glb-81080f3d6f254abaf1360f196eeecc7b.scn"]
+source_file="res://assets/props/b_sol.glb"
+dest_files=["res://.godot/imported/b_sol.glb-a49a648675a8ecb0c99945b4192c0acf.scn"]
 
 [params]
 

@@ -86,6 +86,11 @@ var _phone_body: VBoxContainer
 var _phone_tab := "Pedidos"
 var _phone_shown := ""
 var _phone_timers := {}
+var _pick: Control
+var _pick_body: VBoxContainer
+var _book: Control
+var _book_body: VBoxContainer
+var _book_page := "Plantas"
 
 
 func _ready() -> void:
@@ -116,6 +121,14 @@ func _ready() -> void:
 	terminal.request.connect(func(a: String, arg: Variant) -> void: request.emit(a, arg))
 	terminal.closed.connect(func() -> void: closed.emit())
 	add_child(terminal)
+	_pick = _full(theme)
+	_pick_body = VBoxContainer.new()
+	_pick_body.add_theme_constant_override("separation", 14)
+	_window(_pick, _style(PAPER, 16, 24, 18)).add_child(_pick_body)
+	_book = _full(theme)
+	_book_body = VBoxContainer.new()
+	_book_body.add_theme_constant_override("separation", 12)
+	_window(_book, _style(Color("f3e6bf"), 8, 30, 20)).add_child(_book_body)
 	_phone = _full(theme)
 	_build_phone()
 	_pause = _full(theme)
@@ -125,7 +138,7 @@ func _ready() -> void:
 	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_fade)
-	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pause]:
+	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pick, _book, _pause]:
 		c.hide()
 
 
@@ -382,6 +395,8 @@ func _draw_orders() -> void:
 			fresh += 1
 	if fresh > 0:
 		lines.append("Mensajes: %d" % fresh)
+	if sim.special.left > 0:
+		lines.append("Jarra especial: %d%s" % [sim.special.left, "" if sim.special.on else " (escondida)"])
 	_orders_box.visible = not lines.is_empty()
 	_orders.text = "\n".join(lines)
 
@@ -453,8 +468,8 @@ func _stock() -> Array:
 	var out := [["En el puesto", [["i_limon", "Limones", sim.lemons], ["limonada", "Limonadas", sim.glasses], ["cups", "Vasos", sim.cups], ["spray", "Insecticida", sim.spray], ["sapling", "Limoneros", sim.saplings]]]]
 	if sim.shed_open:
 		out[0][1].append(["limones", "Cajas de 100", sim.store])
-	if sim.land:
-		out[0][1].append(["i_limon", "En tu terreno", sim.lemons2])
+	for i: int in sim.up.flavor:
+		out[0][1].append([["menta", "fresa", "frambuesa"][i], "Sabor", sim.herbs[i].stock])
 	if sim.hatch_open:
 		for part: Array in [["Semillas", c.seeds], ["Hojas en la estantería", c.leaves], ["Bolsas en la estantería", c.bags]]:
 			if not part[1].is_empty():
@@ -504,10 +519,10 @@ func _make_signal(parent: Node) -> void:
 ## Qué dice el móvil según el peligro: [texto, color].
 static func signal_says(level: float) -> Array:
 	if level >= 1.0:
-		return ["¡No vendas! Hay policía", Color("ff6b5e")]
+		return ["¡Cuidado! Hay policía", Color("ff6b5e")]
 	if level > 0.0:
 		return ["Se acerca un policía", Color("ffc04d")]
-	return ["Puedes vender", Color("7fe08a")]
+	return ["Sin policía", Color("7fe08a")]
 
 
 func _draw_signal() -> void:
@@ -560,7 +575,7 @@ func phone_open() -> bool:
 func _draw_phone() -> void:
 	var c := sim.cellar
 	var ids := c.orders.map(func(o: Dictionary) -> Array: return [o.id, o.accepted, o.pos == Cellar.PLACES[o.place].pos, c.danger(Cellar.PLACES[o.place].pos) >= 1.0])
-	var now := str([_phone_tab, ids, c.cash, sim.money, c.bags, c.leaves, c.seeds, c.bags_empty, sim.hands, sim.lemons, sim.lemons2, sim.glasses, sim.cups, sim.spray, sim.saplings, sim.store, int(sim.hour() * 6)])
+	var now := str([_phone_tab, ids, c.cash, sim.money, c.bags, c.leaves, c.seeds, c.bags_empty, sim.hands, sim.lemons, sim.special, sim.glasses, sim.cups, sim.spray, sim.saplings, sim.store, int(sim.hour() * 6)])
 	if now != _phone_shown and (_phone_shown == "" or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		_phone_shown = now
 		_phone_timers.clear()
@@ -599,6 +614,9 @@ func _draw_phone() -> void:
 
 func _phone_orders(v: Node) -> void:
 	var c := sim.cellar
+	if sim.special.left > 0:
+		var jar := _button(v, ("Esconder" if sim.special.on else "Sacar") + " la jarra especial", func() -> void: request.emit("special_toggle", null))
+		_paint(jar, Color("c0392b") if sim.special.on else Color("2f8a4a"), Color.WHITE)
 	if c.orders.is_empty():
 		_wrapped(v, "No hay mensajes. Cuando alguien quiera algo, te escribirá.", 17, GREY, 340)
 	for o in c.orders:
@@ -617,6 +635,8 @@ func _phone_orders(v: Node) -> void:
 		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(text)
 		_label(text, "%d × %s" % [o.qty, Cellar.PLANTS[o.plant].name], 18)
+		if o.get("who", "") != "":
+			_label(text, Cellar.who_name(o.who), 15, Color("5b3fa0"))
 		_label(text, spot.name, 14, GREY)
 		_label(text, "Bolsas: llevas %d, guardadas %d" % [sim.hands.bags.get(o.plant, 0), c.bags.get(o.plant, 0)], 14, GREY)
 		var right := VBoxContainer.new()
@@ -661,7 +681,7 @@ func _sold_here(item: String) -> bool:
 
 # Se rehace solo cuando cambia algo, para no quitar un botón a mitad de un clic.
 func _draw_shop() -> void:
-	var now := str([_where, _tab, _selected, _cart, sim.money, sim.price, sim.lemons >= 5, sim.up, sim.staff, sim.boxes.size(), sim.parcels.size(), sim.hands.box, sim.store, sim.shipped, sim.flat, sim.land, sim.home, sim.today.get("boxes", 0), _stock() if _tab == STOCK_TAB else null])
+	var now := str([_where, _tab, _selected, _cart, sim.money, sim.price, sim.lemons >= 5, sim.up, sim.staff, sim.boxes.size(), sim.parcels.size(), sim.hands.box, sim.store, sim.shipped, sim.flat, sim.home, sim.today.get("boxes", 0), _stock() if _tab == STOCK_TAB else null])
 	if now == _shop_shown or (_shop_shown != "" and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		return
 	_shop_shown = now
@@ -791,7 +811,7 @@ func _icon_of(item: String) -> String:
 		"basket": return "mochila" if l > 0 else "cesta"
 		"fence": return ["fence", "camara", "alarma"][mini(l, 2)]
 		"sign": return ["pizarra", "sign", "luces"][mini(l, 2)]
-		"flavor": return "sirope%d" % (mini(l, 2) + 1)
+		"flavor": return ["menta", "fresa", "frambuesa"][mini(l, 2)]
 	return item
 
 
@@ -881,7 +901,7 @@ func _draw_staff(p: Node) -> void:
 		_wrapped(v, d.desc, 17, GREY, 620)
 		_label(v, "Sueldo: %s al día cada uno" % Sim.euros(d.wage), 17, GREY)
 		if k == "picker":
-			_label(v, "Dos en casa de tus padres y dos en tu terreno." if sim.land else "Puedes tener dos. Con un terreno propio, dos más.", 17, GREY)
+			_label(v, "En tu jardín caben cuatro." if sim.flat else "En el jardín de tus padres caben dos. En tu propia casa, cuatro.", 17, GREY)
 		var n := _label(h, "%d de %d" % [sim.staff[k], sim.staff_max(k)], 22)
 		n.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var side := VBoxContainer.new()
@@ -908,7 +928,10 @@ func _draw_house(parent: Node) -> void:
 	v.add_theme_constant_override("separation", 10)
 	pad.add_child(v)
 	if not sim.flat:
-		var step := ["Terreno propio", "Pasadas las tiendas. Sitio para otros 8 limoneros, con su cajón, y dos jardineros más. Trae dos parcelas listas.", Sim.LAND, "land"] if not sim.land else ["La casita", "La que hay en tu terreno. Podrás dormir allí y amueblarla a tu gusto. Trae un colchón en el suelo.", Sim.DREAM, "flat"]
+		var step := ["Mudarte a la casa de al lado", "Te llevas el negocio entero: puesto, limoneros, cajas y sótano. El jardín es el doble de grande (16 limoneros, 4 jardineros) y la casa es tuya para amueblarla.", Sim.DREAM, "flat"]
+		var ok: bool = sim.family >= Sim.FAMILY.size()
+		if not ok:
+			step[1] += " Antes, paga a papá lo que le debes."
 		var card := PanelContainer.new()
 		card.add_theme_stylebox_override("panel", _style(Color("fff6d6"), 10, 20, 14))
 		v.add_child(card)
@@ -930,19 +953,19 @@ func _draw_house(parent: Node) -> void:
 		bar.add_theme_stylebox_override("fill", _style(Color("3fa65a"), 7, 0, 0))
 		text.add_child(bar)
 		var b := _button(h, "Comprar\n%s" % Sim.euros(step[2]), func() -> void: request.emit(step[3], null))
-		b.disabled = sim.money < step[2]
+		b.disabled = sim.money < step[2] or not ok
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	else:
 		_label(v, "Una casa bonita da buena fama. Con lo que tienes, no bajará de " + ("%.1f" % sim.fame_floor()).replace(".", ","), 17, GREY)
-	for group: Array in [["Para ti", ["me"]], ["Para la casa y el jardín", ["in", "out"]]]:
-		_label(v, group[0] if sim.flat or group[1][0] == "me" else group[0] + " (cuando tengas la casita)", 21)
+	for group: Array in [["Para la casa", "in"], ["Para el jardín", "out"]]:
+		_label(v, group[0] if sim.flat else group[0] + " (cuando te mudes)", 21)
 		var grid := GridContainer.new()
 		grid.columns = 5
 		grid.add_theme_constant_override("h_separation", 9)
 		grid.add_theme_constant_override("v_separation", 9)
 		v.add_child(grid)
 		for k: String in Sim.HOME:
-			if Sim.HOME[k].place in group[1]:
+			if Sim.HOME[k].place == group[1]:
 				_house_card(grid, k)
 
 
@@ -960,7 +983,7 @@ func _house_card(grid: Node, k: String) -> void:
 	_wrapped(c, d.desc, 13, GREY, 188).size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var b := _button(c, "Ya es tuyo" if got else "Comprar  %s" % Sim.euros(d.cost), func() -> void: request.emit("furnish", k))
 	b.add_theme_font_size_override("font_size", 15)
-	b.disabled = got or sim.money < d.cost or (d.place != "me" and not sim.flat)
+	b.disabled = got or sim.money < d.cost or not sim.flat
 
 
 func _draw_home(p: Node) -> void:
@@ -1072,7 +1095,7 @@ func open_report(d: Dictionary) -> void:
 
 ## Te vas de casa de tus padres.
 func open_flat(day: int) -> void:
-	_story("¡Tienes tu propia casa!", "Día %d. Has servido %d limonadas para llegar hasta aquí.\n\nMamá: «¿Y ahora quién me trae limones?»\nPapá: «Ya era hora... Te vamos a echar de menos. No se lo digas a nadie.»\n\nEstá vacía, pero es tuya. Entra por la puerta y ve amueblándola." % [day, sim.stats.served], "Ir a verla")
+	_story("¡Te mudas!", "Día %d. Has servido %d limonadas para llegar hasta aquí.\n\nMamá: «¿Tan lejos te vas?»\nPapá: «Es la casa de al lado, Carmen.»\n\nTe has llevado el puesto, los limoneros y las cajas. Y resulta que el sótano del abuelo pasa por debajo de las dos casas. El viejo lo tenía todo pensado.\n\nAhora tienes el doble de huerto y una casa vacía por amueblar." % [day, sim.stats.served], "Empezar aquí")
 
 
 ## La casa, terminada.
@@ -1098,12 +1121,169 @@ func _report_row(name_: String, value: String, color := INK, size := 20) -> void
 	_label(h, value, size, color)
 
 
+# -------------------------------------------------- Elegir planta y libro ---
+
+## Menú de plantas: list = [[planta, texto, se puede]...].
+func open_pick(title: String, list: Array, done: Callable) -> void:
+	_bag.hide()
+	_empty(_pick_body)
+	_label(_pick_body, title, 25).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var grid := GridContainer.new()
+	grid.columns = mini(6, maxi(1, list.size()))
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	_pick_body.add_child(grid)
+	for it: Array in list:
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", _style(Color("e7eaee"), 10, 10, 8))
+		grid.add_child(card)
+		var v := VBoxContainer.new()
+		card.add_child(v)
+		_picture(v, "p_" + it[0], Vector2(130, 90))
+		_label(v, it[1], 14, GREY).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var b := _button(v, Cellar.PLANTS[it[0]].name, func() -> void:
+			closed.emit()
+			done.call(it[0]))
+		b.add_theme_font_size_override("font_size", 16)
+		b.disabled = not it[2]
+	_paint(_button(_pick_body, "Volver", func() -> void: closed.emit()), Color("d5d8e0"), INK)
+	_pick.show()
+
+
+func open_book() -> void:
+	_bag.hide()
+	_hud.hide()
+	_book.show()
+	_draw_book()
+
+
+func book_open() -> bool:
+	return _book.visible
+
+
+const BROWN := Color("4a3520")
+const FADED := Color("8a7350")
+
+func _draw_book() -> void:
+	_empty(_book_body)
+	var c := sim.cellar
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	_book_body.add_child(head)
+	_label(head, "El libro del abuelo", 28, BROWN).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for page in ["Plantas", "Vecinos", "Cómo se hace"]:
+		_paint(_button(head, page, func() -> void:
+			_book_page = page
+			_draw_book()), BROWN if page == _book_page else Color("ddc995"), Color.WHITE if page == _book_page else BROWN)
+	_paint(_button(head, "X", func() -> void: closed.emit()), Color("b5533c"), Color.WHITE)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(1100, 530)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_book_body.add_child(scroll)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 9)
+	scroll.add_child(v)
+	match _book_page:
+		"Plantas":
+			_label(v, "Descubiertas: %d de %d.  Las recetas se apuntan solas la primera vez que cosechas la planta." % [c.known.size(), Cellar.PLANTS.size()], 16, FADED)
+			var grid := GridContainer.new()
+			grid.columns = 2
+			grid.add_theme_constant_override("h_separation", 10)
+			grid.add_theme_constant_override("v_separation", 8)
+			v.add_child(grid)
+			for k: String in Cellar.PLANTS:
+				_book_plant(grid, k)
+		"Vecinos": _book_people(v)
+		_: _wrapped(v, "1.  Elige qué va en cada maceta. Riega y espera.\n2.  Cosecha y guarda las hojas en su estantería.\n3.  En la mesa de embolsar, cada hoja llena una bolsita.\n4.  Guarda las bolsas y coge solo las que pida cada cliente.\n\nCruces: 2 hojas de una planta y 2 de otra dan 2 semillas de una planta nueva.\n\nAyudante: riega, cosecha, vuelve a plantar lo que hayas elegido, hace los cruces que ya sabes y embolsa. Siempre deja %d hojas de cada planta sin tocar. Las semillas básicas las paga con tu dinero sucio.\n\nLimonada especial: lleva una bolsa a la mesita morada, junto al puesto. Da para %d vasos que se pagan mucho mejor. Si viene la policía, escóndela.\n\nEl mayorista pide muchas bolsas de golpe y paga algo menos. Hace falta la bolsa de deporte." % [Cellar.HELP_KEEP, Sim.SPECIAL_GLASSES], 19, BROWN, 1060)
+
+
+func _paper(parent: Node) -> HBoxContainer:
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _style(Color("fbf3d9"), 8, 12, 8))
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(card)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	card.add_child(h)
+	return h
+
+
+func _book_plant(grid: Node, k: String) -> void:
+	var c := sim.cellar
+	var d: Dictionary = Cellar.PLANTS[k]
+	var got := c.known.has(k)
+	var h := _paper(grid)
+	h.custom_minimum_size.x = 515
+	var pic := _picture(h, "p_" + k, Vector2(78, 84))
+	if not got:
+		pic.modulate = Color(0, 0, 0, 0.55)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", -1)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(v)
+	_label(v, d.name if got or c.recipe_known(k) else "???", 20, BROWN)
+	if got:
+		_label(v, d.fx, 14, FADED)
+	var how := "Semillas en el ordenador viejo"
+	if c.recipe_known(k):
+		how = "%s + %s" % [Cellar.PLANTS[d.from[0]].name, Cellar.PLANTS[d.from[1]].name]
+	elif d.has("secret"):
+		how = "Página arrancada. Diario del abuelo: %d de 4" % c.pages().size()
+	elif d.has("from"):
+		how = "Se cruza con %s y otra más..." % Cellar.PLANTS[d.from[0]].name if c.known.has(d.from[0]) else "Es un cruce de dos plantas"
+	elif not c.seed_for_sale(k):
+		how = "Te la venderán cuando hagas %d entregas" % d.cred
+	_label(v, how, 16, Color("2f6b3c") if got or c.recipe_known(k) else FADED)
+	if got:
+		_label(v, "Bolsa: %s    Crece en %d s" % [Sim.euros(d.price), d.grow], 14, BROWN)
+		_label(v, "Tienes: %d semillas, %d hojas, %d bolsas" % [c.seeds.get(k, 0), c.leaf_total(k, sim), c.bags.get(k, 0) + sim.hands.bags.get(k, 0)], 14, BROWN)
+
+
+func _book_people(v: Node) -> void:
+	var c := sim.cellar
+	for k: String in Cellar.STORY:
+		var d: Dictionary = Cellar.STORY[k]
+		var done: int = c.story.get(k, 0)
+		if k == "abuelo" and not c.known.has("sol") and done == 0:
+			continue
+		var h := _paper(v)
+		var t := VBoxContainer.new()
+		t.add_theme_constant_override("separation", 0)
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(t)
+		_label(t, d.name if not c.friend(k) or k != "abuelo" else "El abuelo", 21, BROWN)
+		if c.friend(k):
+			_label(t, d.gift, 16, Color("2f6b3c"))
+			if d.page != "":
+				_wrapped(t, "Página del diario: " + d.page, 16, BROWN, 880)
+		else:
+			var step: Array = d.steps[done]
+			_wrapped(t, "«%s»" % step[2], 16, BROWN, 880)
+			var name_: String = Cellar.PLANTS[step[0]].name if c.known.has(step[0]) else "una planta que aún no conoces"
+			_label(t, "Quiere: %d × %s" % [step[1], name_], 16, FADED)
+		_label(h, "%d de %d" % [done, d.steps.size()], 20, BROWN).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if c.pages().size() < 4:
+		_label(v, "Cada vecino guarda una página del diario del abuelo: %d de 4." % c.pages().size(), 16, FADED)
+
+
+## Un vecino con historia ha recibido lo suyo.
+func open_story(d: Dictionary) -> void:
+	var s: Dictionary = Cellar.STORY[d.who]
+	if d.who == "abuelo":
+		_story("El abuelo", "El señor de las gafas prueba el Sol de Limón, empieza a brillar... y se las quita.\n\n«Cuarenta años intentándolo y lo haces tú en un jardín.»\n\n«¿Muerto? ¿Quién te ha dicho eso, tu padre? Me fui a la playa. Allí nadie me pedía que ordenara el trastero.»\n\n«Venga, enséñame en qué has convertido mi sótano.»\n\n%s." % s.gift, "Bajar con él")
+	elif d.done:
+		_story(d.name, "«Eres de fiar. Esto era de tu abuelo, me pidió que lo guardara.»\n\nPágina del diario (%d de 4):\n%s\n\nY además: %s." % [d.pages, d.page, d.gift.to_lower()], "Guardar la página")
+	else:
+		_story(d.name, "«Perfecto. Ya te escribiré cuando necesite otra cosa.»\n\nTu fama sube un poco. Le falta%s %d encargo%s para confiar en ti del todo." % ["n" if s.steps.size() - sim.cellar.story[d.who] > 1 else "", s.steps.size() - sim.cellar.story[d.who], "s" if s.steps.size() - sim.cellar.story[d.who] > 1 else ""], "Seguir")
+
+
 func _build_note() -> void:
 	var p := _window(_note, _style(Color("f3e6bf"), 4, 40, 32))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 22)
 	p.add_child(v)
-	_label(v, "Si lees esto, has encontrado mi sótano.\n\nEn estas macetas crecen plantas que no salen en ningún libro.\nTe dejo dos semillas y mi viejo ordenador.\nCruza las plantas entre sí: hay diez en total.\n\nTu padre no sabe nada. Que siga así.\n\nEl abuelo", 23, Color("4a3520"))
+	_label(v, "Si lees esto, has encontrado mi sótano.\n\nEn estas macetas crecen plantas que no salen en ningún libro.\nTe dejo dos semillas y mi viejo ordenador.\nCruza las plantas entre sí. Lo apunto todo en mi libro (tecla B).\nHay diez... y otra que nunca me atreví a terminar.\n\nTu padre no sabe nada. Que siga así.\n\nEl abuelo", 23, Color("4a3520"))
 	_button(v, "Guardar la nota", func() -> void: closed.emit())
 
 
@@ -1229,14 +1409,14 @@ func open_pause() -> void:
 
 
 func close_all() -> void:
-	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pause]:
+	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pick, _book, _pause]:
 		c.hide()
 	_waiting = ""
 	_hud.show()
 
 
 func busy() -> bool:
-	return _shop.visible or _dad.visible or _note.visible or _report.visible or terminal.visible or _phone.visible or _pause.visible
+	return _shop.visible or _dad.visible or _note.visible or _report.visible or terminal.visible or _phone.visible or _pick.visible or _book.visible or _pause.visible
 
 
 func paused() -> bool:
