@@ -56,7 +56,31 @@ func _run() -> void:
 				s.plots[i].merge({"owned": true, "planted": true, "growth": 1.0, "ripe": 1 + i % 5, "bugs": 0.0, "protect": 99.0}, true)
 			_crowd()
 			await frames(20)
+		if n.begins_with("s_"):
+			_cellar_ready()
+			if not main.inside and n not in ["s_entrega", "s_poli"]:
+				main._travel(true)
+				main._resume()
+				main.ui._fade.color.a = 0.0
 		match n:
+			"s_sala": view(CellarView.AT + Vector3(3.3, 0, 1.6), CellarView.AT + Vector3(-1.6, 0.9, -1.4))
+			"s_macetas": view(CellarView.AT + Vector3(-1.2, 0, 1.3), CellarView.AT + Vector3(-1.3, 0.85, -1.6))
+			"s_mesas": view(CellarView.AT + Vector3(-0.6, 0, 0.6), CellarView.AT + Vector3(0.0, 0.9, 3.0))
+			"s_pedidos": main.ui.open_terminal("Pedidos")
+			"s_comprar": main.ui.open_terminal("Comprar")
+			"s_cruces":
+				main.ui.terminal._mix.assign(["azul", "verde"])
+				main.ui.open_terminal("Cruces")
+			"s_album": main.ui.open_terminal("Álbum")
+			"s_nota": main.ui.open_note()
+			"s_entrega":
+				s.cellar.orders[0].pos = Cellar.PLACES[0].pos
+				view(Vector3(-0.6, 0, -13.0), Cellar.PLACES[0].pos + Vector3(0, 1.45, 0))
+				await frames(30)
+			"s_poli":
+				s.cellar.cop = {"pos": Vector3(-1.5, 0, 9.9), "dir": 1.0}
+				view(Vector3(2.0, 0, 6.2), Vector3(-0.6, 1.4, 9.9))
+				await frames(20)
 			"mesa": view(Vector3(2.3, 0, 5.7), Sim.STAND + Vector3(0, 0.75, 0))
 			"servir": view(Vector3(2.0, 0, 6.2), Sim.STAND + Vector3(0.1, 1.1, 1.2))
 			"huerto": view(Vector3(0.6, 0, 1.6), Vector3(-2.7, 0.7, 4.4))
@@ -82,6 +106,24 @@ func _run() -> void:
 				main.garden._lid.rotation.x = -1.9
 		await snap(a[0], n)
 	quit()
+
+func _cellar_ready() -> void:
+	if s.hatch_open:
+		return
+	main._trial_start()
+	var c := s.cellar
+	c.up.pot = 4
+	c.cash = 4250
+	c.known = ["azul", "verde", "globo", "roja"]
+	c.delivered = 4
+	c.seeds = {"azul": 1, "globo": 2}
+	c.leaves = {"azul": 4, "verde": 2}
+	c.bags = {"azul": 2}
+	var plants := ["azul", "globo", "roja", "oro", "verde", "opera"]
+	for i in 6:
+		c.pots[i] = {"plant": plants[i], "growth": [1.0, 0.95, 0.8, 1.0, 1.0, 0.1][i], "water": 1.0}
+	c.orders.assign([{"id": 1, "plant": "azul", "qty": 2, "place": 0, "pay": 1750, "accepted": true, "t": 171.0, "pos": Cellar.PLACES[0].from, "look": 1},
+		{"id": 2, "plant": "globo", "qty": 1, "place": 2, "pay": 4100, "accepted": false, "t": 96.0, "pos": Cellar.PLACES[2].from, "look": 2}])
 
 func _crowd() -> void:
 	if not s.customers.is_empty():

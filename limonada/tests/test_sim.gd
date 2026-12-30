@@ -93,7 +93,12 @@ func _initialize() -> void:
 	var t := Sim.new(7)
 	check(t.from_dict(bytes_to_var(var_to_bytes(s.to_dict()))), "carga")
 	check(t.to_dict() == s.to_dict(), "carga idéntica")
-	check(not Sim.new().from_dict({}) and not Sim.new().from_dict({"version": 3}), "rechaza basura")
+	check(not Sim.new().from_dict({}) and not Sim.new().from_dict({"version": 4}), "rechaza basura")
+	var old := s.to_dict(); old.version = 3; old.erase("cellar")
+	check(t.from_dict(old) and t.cellar.seeds == {"azul": 2}, "carga partidas de antes del sótano")
+	var broken := s.to_dict(); broken.cellar.seeds = {"rara": 1}
+	check(not t.from_dict(broken), "rechaza un sótano roto")
+	cellar_tests()
 	# Sin dinero ni vasos siempre hay salida
 	s = ready_sim(8); s.money = 0; s.cups = 0; s.spray = 0; s.lemons = 10
 	s.act("sell_lemons"); s.act("sell_lemons")
@@ -118,6 +123,96 @@ func _initialize() -> void:
 		bot(seed_value)
 	print("FALLOS: ", fails)
 	quit(1 if fails else 0)
+
+func cellar_tests() -> void:
+	var s := ready_sim(40)
+	check(s.act("pot_plant", [0, "azul"]) != "", "el sótano no funciona cerrado")
+	s.hatch_open = true
+	var c := s.cellar
+	for bad: Variant in [null, 3, [9, "azul"], [2, "azul"], [0, "roja"], [0, 5]]:
+		check(s.act("pot_plant", bad) != "", "plantar mal %s" % str(bad))
+	check(s.act("pot_plant", [0, "azul"]) == "" and s.act("pot_plant", [0, "azul"]) != "", "plantar en maceta")
+	run(s, 20)
+	check(c.pots[0].growth == 0.0, "sin agua no crece en el sótano")
+	for k in 3: s.act("pot_water", 0); run(s, 30)
+	check(s.act("pot_pick", 0) == "" and c.leaves == {"azul": 3}, "cosechar")
+	check(s.act("pack", "azul") == "" and s.act("pack", "azul") == "" and c.bags == {"azul": 2} and c.bags_empty == 8, "embolsar")
+	check(s.act("cross", ["azul", "verde"]) != "" and s.act("cross", ["azul", "azul"]) != "", "cruces imposibles")
+	c.leaves = {"azul": 2, "verde": 3}
+	check(s.act("cross", ["verde", "azul"]) == "" and c.seeds.get("globo") == 2 and c.leaves == {"verde": 1}, "cruzar")
+	var pairs := {}
+	for k: String in Cellar.PLANTS:
+		if Cellar.PLANTS[k].has("from"): pairs[Cellar.hybrid(Cellar.PLANTS[k].from[0], Cellar.PLANTS[k].from[1])] = true
+	check(pairs.size() == 6, "seis cruces distintos")
+	for i in 900:
+		if not c.orders.is_empty(): break
+		s.tick(0.1)
+	check(c.orders.size() == 1, "llega un pedido")
+	var id: int = c.orders[0].id
+	check(s.act("deliver", id) != "", "no se entrega sin aceptar")
+	check(s.act("accept", id) == "" and s.act("accept", id) != "" and s.act("reject", id) != "", "aceptar")
+	run(s, 15)
+	var pay: int = c.orders[0].pay
+	check(s.act("deliver", id) == "" and c.cash == pay and c.delivered == 1, "entregar cobra en sucio")
+	var money := s.money
+	c.cash = 700; s.glasses = 2; s.price = 100
+	s.customers.assign([{"id": 1, "pos": Vector3(Sim.STAND.x, 0, Sim.QUEUE_Z), "dir": 1.0, "state": "queue", "patience": 1.0, "say": "", "say_t": 0.0, "max_price": 500, "look": 1}])
+	check(s.act("serve") == "" and s.money == money + 600 and c.cash == 200, "la limonada blanquea")
+	c.cash = 200; s.money = 200
+	check(s.act("market", "seed:roja") != "" and s.act("market", "seed:globo") != "" and s.act("market", "nada") != "", "lo que no se vende")
+	check(s.act("market", "seed:verde") == "" and c.cash == 0 and s.money == 100, "paga primero en sucio")
+	c.orders.assign([{"id": 99, "plant": "azul", "qty": 1, "place": 2, "pay": 1000, "accepted": true, "t": 50.0, "pos": Cellar.PLACES[2].pos, "look": 1}])
+	c.bags = {"azul": 1}; c.cash = 1000; c.cop = {"pos": Cellar.PLACES[2].pos + Vector3(5, 0, 0), "dir": 1.0}
+	check(s.act("deliver", 99) == "" and c.cash == 800 and c.stats.caught == 1 and c.orders.is_empty(), "el policía te pilla")
+	c.orders.assign([{"id": 100, "plant": "azul", "qty": 1, "place": 0, "pay": 1000, "accepted": true, "t": 0.05, "pos": Cellar.PLACES[0].pos, "look": 1}])
+	s.tick(0.1)
+	check(c.stats.failed == 1 and c.orders.is_empty(), "pedido caducado")
+	for seed_value in [1, 2, 3]: cellar_bot(seed_value)
+
+## Jugador que solo atiende el sótano: ¿cuánto se tarda en completar el álbum?
+func cellar_bot(seed_value: int) -> void:
+	var s := ready_sim(seed_value)
+	s.hatch_open = true; s.money = 3000
+	var c := s.cellar
+	var busy := 0.0
+	var t := 0.0
+	var earned := 0
+	while c.known.size() < Cellar.PLANTS.size() and t < 7200:
+		s.tick(0.1); t += 0.1; busy -= 0.1
+		s.money = maxi(s.money, 0)
+		if busy > 0: continue
+		var done := false
+		for o in c.orders.duplicate():
+			if not o.accepted and c.bags.get(o.plant, 0) + c.leaves.get(o.plant, 0) >= o.qty: s.act("accept", o.id); busy = 3.0; done = true; break
+			if o.accepted and c.bags.get(o.plant, 0) >= o.qty and not c.cop_near(o.pos):
+				var before := c.cash
+				if s.act("deliver", o.id) == "": busy = 25.0; earned += c.cash - before; done = true; break
+		if done: continue
+		for i in c.pot_count():
+			if c.pots[i].plant != "":
+				var o := c.pot_option(i, "")
+				if o.action != "": s.act(o.action, i); busy = 1.8; done = true; break
+				continue
+			var want := ""
+			for k: String in Cellar.PLANTS:
+				if not c.known.has(k) and c.seeds.get(k, 0) > 0: want = k
+			if want == "":
+				for k: String in ["azul", "verde", "roja", "oro"]:
+					if (c.known.has(k) or c.seed_for_sale(k)) and c.leaves.get(k, 0) + c.bags.get(k, 0) < 5 and not c.pots.any(func(p: Dictionary) -> bool: return p.plant == k): want = k; break
+				if want == "": want = c.known[c.rng.randi() % c.known.size()]
+			if c.seeds.get(want, 0) < 1 and s.act("market", "seed:" + want) != "": continue
+			s.act("pot_plant", [i, want]); busy = 2.5; done = true; break
+		if done: continue
+		for k: String in Cellar.PLANTS:
+			if Cellar.PLANTS[k].has("from") and not c.known.has(k) and not c.seeds.has(k) and s.act("cross", Cellar.PLANTS[k].from) == "": busy = 4.0; done = true; break
+		if done: continue
+		if c.bags_empty < 3: s.act("market", "bags"); busy = 3.0; continue
+		if c.leaves.size() > 0:
+			var k := c.pack_choice()
+			if c.bags.get(k, 0) < 3: s.act("pack", k); busy = 1.5; continue
+		if c.up.pot < 4 and c.cash > c.cost("pot") + 1000: s.act("market", "pot"); busy = 3.0
+	check(c.known.size() == Cellar.PLANTS.size(), "álbum completable")
+	print("sótano %d: álbum en %d min, %d entregas, ganado %s, fallidos %d" % [seed_value, t / 60, c.delivered, Sim.euros(earned), c.stats.failed])
 
 ## Jugador simulado: una acción cada vez, con tiempo de desplazamiento.
 func bot(seed_value: int) -> void:

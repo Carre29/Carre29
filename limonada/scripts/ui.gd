@@ -7,6 +7,7 @@ signal request(action: String, arg: Variant)
 signal closed
 signal new_game
 signal quit_game
+signal trial
 signal settings_changed
 
 const INK := Color("23272e")
@@ -23,6 +24,14 @@ var _hud: Control
 var _money: Label
 var _stock: Label
 var _rep: Label
+var _dirty: Label
+var _orders: Label
+var _orders_box: PanelContainer
+var terminal := TerminalUI.new()
+var inside := false
+var trial_mode := false
+var _fade: ColorRect
+var _note: Control
 var _goal: Label
 var _prompt: Label
 var _bar: ProgressBar
@@ -63,10 +72,52 @@ func _ready() -> void:
 	_ignore_mouse(_hud)
 	_laptop = _full(theme)
 	_build_laptop()
+	terminal.sim = sim
+	terminal.request.connect(func(a: String, arg: Variant) -> void: request.emit(a, arg))
+	terminal.closed.connect(func() -> void: closed.emit())
+	add_child(terminal)
+	terminal.hide()
+	_note = _full(theme)
+	_build_note()
+	_note.hide()
 	_pause = _full(theme)
 	_build_pause()
 	_laptop.hide()
 	_pause.hide()
+	_fade = ColorRect.new()
+	_fade.color = Color(0, 0, 0, 0)
+	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_fade)
+
+
+func fade() -> void:
+	_fade.color.a = 1.0
+	create_tween().tween_property(_fade, "color:a", 0.0, 0.7)
+
+
+func _build_note() -> void:
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_note.add_child(center)
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _style(Color("f3e6bf"), 4, 40, 32))
+	center.add_child(p)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 22)
+	p.add_child(v)
+	var l := _label(v, "Si lees esto, has encontrado mi sótano.\n\nEn estas macetas crecen plantas que no salen en ningún libro.\nTe dejo dos semillas y mi viejo ordenador.\nCruza las plantas entre sí: hay diez en total.\n\nTu padre no sabe nada. Que siga así.\n\nEl abuelo", 23)
+	l.add_theme_color_override("font_color", Color("4a3520"))
+	_button(v, "Guardar la nota", func() -> void: closed.emit())
+
+
+func open_note() -> void:
+	_note.show()
+
+
+func open_terminal(tab: String) -> void:
+	_hud.hide()
+	terminal.open(tab)
 
 
 func _style(color: Color, radius: int, mx: int, my: int) -> StyleBoxFlat:
@@ -124,10 +175,20 @@ func _build_hud() -> void:
 	left.add_theme_stylebox_override("panel", _style(GLASS, 10, 18, 12))
 	_money = _label(v, "", 32)
 	_money.add_theme_color_override("font_color", Color("8fe388"))
+	_dirty = _label(v, "", 20)
+	_dirty.add_theme_color_override("font_color", Color("c9a2ff"))
 	_stock = _label(v, "", 17)
 	_rep = _label(v, "", 17)
 	for l: Label in [_stock, _rep]:
 		l.add_theme_color_override("font_color", Color("e8eaed"))
+
+	_orders_box = PanelContainer.new()
+	_orders_box.add_theme_stylebox_override("panel", _style(Color(0.13, 0.08, 0.20, 0.8), 10, 16, 10))
+	_orders_box.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 20)
+	_orders_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_hud.add_child(_orders_box)
+	_orders = _label(_orders_box, "", 17)
+	_orders.add_theme_color_override("font_color", Color("e6d6ff"))
 
 	var top := PanelContainer.new()
 	top.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 20)
@@ -179,14 +240,49 @@ func _build_hud() -> void:
 
 func refresh() -> void:
 	_money.text = Sim.euros(sim.money)
-	_stock.text = "Limones: %d\nVasos: %d\nLimonadas: %d\nInsecticida: %d\nLimoneros sin plantar: %d" % [
-		sim.lemons, sim.cups, sim.glasses, sim.spray, sim.saplings]
+	if inside:
+		_stock.text = _cellar_stock()
+	else:
+		_stock.text = "Limones: %d\nVasos: %d\nLimonadas: %d\nInsecticida: %d\nLimoneros sin plantar: %d" % [
+			sim.lemons, sim.cups, sim.glasses, sim.spray, sim.saplings]
+	_dirty.visible = sim.hatch_open
+	_dirty.text = "Sucio: %s" % Sim.euros(sim.cellar.cash)
+	_draw_orders()
+	if terminal.visible:
+		terminal.refresh()
 	_rep.text = "Fama: %.1f / 5" % sim.rep
 	_stock.visible = sim.started
-	_rep.visible = sim.started
+	_rep.visible = sim.started and not inside
 	_goal.text = sim.goal()
 	if _laptop.visible:
 		_refresh_laptop()
+
+
+func _cellar_stock() -> String:
+	var c := sim.cellar
+	var out := "Bolsitas vacías: %d" % c.bags_empty
+	for part: Array in [["Semillas", c.seeds], ["Hojas", c.leaves], ["Bolsas listas", c.bags]]:
+		if not part[1].is_empty():
+			out += "\n\n%s" % part[0]
+			for k: String in part[1]:
+				out += "\n  %s: %d" % [Cellar.PLANTS[k].name, part[1][k]]
+	return out
+
+
+func _draw_orders() -> void:
+	var lines: Array[String] = []
+	var fresh := 0
+	for o in sim.cellar.orders:
+		if o.accepted:
+			lines.append("%s   %d × %s\n%s" % [TerminalUI.clock(o.t), o.qty, Cellar.PLANTS[o.plant].name, Cellar.PLACES[o.place].name])
+		else:
+			fresh += 1
+	if fresh > 0:
+		lines.append("Mensajes nuevos: %d" % fresh)
+	if not sim.cellar.cop.is_empty():
+		lines.append("Policía en la calle")
+	_orders_box.visible = not lines.is_empty()
+	_orders.text = "\n".join(lines)
 
 
 func prompt(text: String, progress := 0.0) -> void:
@@ -473,6 +569,7 @@ func _build_pause() -> void:
 	_slider(v, sounds.volume, func(x: float) -> void: sounds.volume = x; settings_changed.emit())
 	_quality = _button(v, "", func() -> void: high_quality = not high_quality; settings_changed.emit())
 	_confirm = _button(v, "Partida nueva", _ask_new)
+	_button(v, "Volver a mi partida" if trial_mode else "Probar el sótano (partida aparte)", func() -> void: trial.emit())
 	_button(v, "Guardar y salir", func() -> void: quit_game.emit())
 
 
@@ -512,11 +609,13 @@ func open_pause() -> void:
 func close_all() -> void:
 	_laptop.hide()
 	_pause.hide()
+	terminal.hide()
+	_note.hide()
 	_hud.show()
 
 
 func busy() -> bool:
-	return _laptop.visible or _pause.visible
+	return _laptop.visible or _pause.visible or terminal.visible or _note.visible
 
 
 func paused() -> bool:

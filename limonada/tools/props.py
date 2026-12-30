@@ -6,14 +6,15 @@ MATS={}
 C={'white':(.80,.79,.75,.5,0),'cream':(.78,.70,.55,.6,0),'dark':(.03,.03,.035,.45,0),'metal':(.55,.56,.58,.35,1),'metal_dark':(.09,.09,.10,.4,.8),'rubber':(.02,.02,.02,.9,0),
  'yellow':(.92,.60,.06,.6,0),'red':(.55,.05,.04,.4,0),'green':(.09,.23,.13,.45,0),'blue':(.06,.18,.36,.4,0),'teal':(.10,.32,.33,.45,0),'orange':(.8,.25,.04,.45,0),
  'glass':(.03,.045,.055,.06,0),'chrome':(.8,.8,.82,.12,1),'screen':(.35,.75,.95,.3,0),'lemon':(.93,.68,.04,.42,0),'lemon_in':(.96,.80,.30,.5,0),'juice':(.95,.72,.18,.15,0),
- 'clear':(.85,.93,.95,.05,0),'straw':(.75,.10,.09,.5,0),'light':(1,.9,.7,.3,0),'brass':(.65,.45,.15,.3,1),'grey':(.35,.36,.37,.7,0),'violet':(.055,.012,.13,.6,0),'carpaint':(.80,.26,.04,.35,.0),'carpaint2':(.05,.30,.12,.35,.0),'cushion':(.13,.30,.33,.8,0),'cushion2':(.10,.24,.27,.8,0),'pillow':(.80,.45,.10,.8,0),'pine':(.045,.115,.055,.9,0),'pine2':(.065,.155,.065,.9,0),'leafy':(.09,.26,.08,.7,0),'hydrant':(.62,.05,.035,.45,0),'pic1':(.25,.48,.62,.9,0),'pic2':(.80,.52,.22,.9,0),'terracotta':(.55,.24,.13,.85,0),'plate':(.85,.85,.82,.4,0),'taillight':(.5,.02,.02,.2,0)}
+ 'clear':(.85,.93,.95,.05,0),'straw':(.75,.10,.09,.5,0),'light':(1,.9,.7,.3,0),'brass':(.65,.45,.15,.3,1),'grey':(.35,.36,.37,.7,0),'violet':(.055,.012,.13,.6,0),'carpaint':(.80,.26,.04,.35,.0),'carpaint2':(.05,.30,.12,.35,.0),'cushion':(.13,.30,.33,.8,0),'cushion2':(.10,.24,.27,.8,0),'pillow':(.80,.45,.10,.8,0),'uv':(.62,.18,1.0,.4,0),'crt':(.10,.75,.35,.4,0),'steel':(.42,.44,.47,.45,.3),'potblack':(.035,.035,.04,.7,0),'sack':(.10,.30,.14,.8,0),'can':(.62,.07,.05,.45,0),'beige':(.62,.57,.45,.6,0),'stem':(.10,.24,.07,.8,0),'leafd':(.07,.21,.08,.8,0),'flask1':(.10,.50,.95,.2,0),'flask2':(.95,.25,.45,.2,0),'azul':(.10,.42,.95,.5,0),'verde':(.30,.85,.12,.5,0),'roja':(.92,.08,.10,.5,0),'oro':(.98,.62,.05,.5,0),'blanco':(.92,.90,.95,.5,0),'pine':(.045,.115,.055,.9,0),'pine2':(.065,.155,.065,.9,0),'leafy':(.09,.26,.08,.7,0),'hydrant':(.62,.05,.035,.45,0),'pic1':(.25,.48,.62,.9,0),'pic2':(.80,.52,.22,.9,0),'terracotta':(.55,.24,.13,.85,0),'plate':(.85,.85,.82,.4,0),'taillight':(.5,.02,.02,.2,0)}
+PL=('azul','verde','roja','oro','blanco')
 def mat(n):
     if n in MATS: return MATS[n]
     m=bpy.data.materials.new(n); m.use_nodes=True; b=m.node_tree.nodes['Principled BSDF']; m.use_backface_culling = not n.startswith('T_leaf')
     if n in C:
         r,g,bl,ro,me=C[n]; b.inputs['Base Color'].default_value=(r,g,bl,1); b.inputs['Roughness'].default_value=ro; b.inputs['Metallic'].default_value=me
         if n in('clear','juice'): b.inputs['Alpha'].default_value=.28 if n=='clear' else .88
-        if n in('screen','light','violet'): b.inputs['Emission Color'].default_value=(r,g,bl,1); b.inputs['Emission Strength'].default_value=1.0
+        if n in('screen','light','violet','uv','crt') or n in PL: b.inputs['Emission Color'].default_value=(r,g,bl,1); b.inputs['Emission Strength'].default_value={'uv':4.0,'crt':1.6}.get(n,.35 if n in PL else 1.0)
     MATS[n]=m; return m
 def reset(): bpy.ops.wm.read_factory_settings(use_empty=True); MATS.clear()
 def link(me,n,m,smooth=False,bevel=0,seg=2,loc=None,rot=None):
@@ -147,6 +148,74 @@ box((1.58,1.58,.02),(0,0,.01),'violet',.001); save('trampilla_marco')
 for i in range(6): box((.262,1.58,.045),(-.66+i*.264,-.79,.03),'T_dark',.006)
 for y in(-.25,-1.33): box((1.6,.09,.014),(0,y,.06),'metal_dark',.003)
 box((.10,.13,.05),(0,-1.45,.085),'brass',.012); tube(arc((0,-1.40,.11),.035,0,180,10,'xy'),.009,'chrome'); save('trampilla_tapa')
+# --- sótano
+def table(n,top,w=1.7,d=.75,shelf=True):
+    box((w,d,.05),(0,0,.84),top,.012)
+    for x in(-w/2+.06,w/2-.06):
+        for y in(-d/2+.06,d/2-.06): box((.06,.06,.82),(x,y,.41),'steel',.008)
+    if shelf: box((w-.12,d-.12,.03),(0,0,.22),'steel',.006)
+def jar(x,y,z,c,s=1): lathe([(.05*s,0),(.055*s,.01),(.055*s,.13*s),(.045*s,.15*s)],(x,y,z),'clear',16); lathe([(.05*s,.005),(.05*s,.09*s),(1e-5,.10*s)],(x,y,z),c,16); cyl(.05*s,.025,(x,y,z+.158*s),'red',n=16)
+def bag(x,y,z,c,a=0):
+    b=ball(.05,(x,y,z+.045),'clear',(1,.55,1.05),14); ball(.036,(x,y,z+.036),c,(1,.6,.85),12); cyl(.014,.02,(x,y,z+.095),'clear',n=8); lathe([(.012,0),(.030,.022)],(x,y,z+.10),'clear',8)
+table('mesa_bolsas','T_oak'); box((.30,.24,.05),(-.45,0,.895),'steel',.01); box((.24,.20,.012),(-.45,-.01,.928),'metal',.004); box((.10,.012,.03),(-.45,-.122,.895),'crt',.002)
+for i,c in enumerate(('azul','verde','roja')): bag(.10+i*.13,.12,.865,c)
+box((.22,.16,.10),(.55,.10,.915),'T_oak',.006); box((.16,.12,.03),(.20,-.18,.88),'clear',.004); jar(.72,-.16,.865,'oro',.9); save('mesa_bolsas')
+table('mesa_cruces','steel')
+for x,c in((-.48,'flask1'),(.48,'flask2')): lathe([(.02,0),(.11,.03),(.13,.10),(.10,.18),(.035,.24),(.035,.32),(.042,.325)],(x,0,.90),'clear',22); lathe([(.02,.01),(.10,.035),(.12,.10),(1e-5,.12)],(x,0,.90),c,22); cyl(.12,.03,(x,0,.88),'metal_dark')
+lathe([(.05,0),(.17,.05),(.20,.16),(.17,.27),(.10,.31),(1e-5,.315)],(0,0,.98),'clear',26); lathe([(.05,.01),(.16,.05),(.185,.13),(1e-5,.14)],(0,0,.98),'violet',26); cyl(.13,.10,(0,0,.92),'metal_dark'); box((.10,.02,.04),(0,-.125,.92),'crt',.003)
+tube([(-.48,0,1.22),(-.48,0,1.34),(-.24,0,1.40),(-.06,0,1.36),(-.05,0,1.27)],.014,'chrome'); tube([(.48,0,1.22),(.48,0,1.34),(.24,0,1.40),(.06,0,1.36),(.05,0,1.27)],.014,'chrome'); jar(-.72,.22,.865,'azul',.8); jar(.74,.22,.865,'verde',.8); save('mesa_cruces')
+table('mesa_ordenador','T_dark',1.35,.7,False); box((.50,.42,.13),(0,.05,.935),'beige',.015); box((.44,.40,.36),(0,.07,1.20),'beige',.03); box((.36,.02,.28),(0,-.135,1.21),'dark',.01); box((.32,.012,.24),(0,-.145,1.21),'crt',.012); box((.44,.16,.03),(0,-.24,.885),'beige',.008)
+for a in range(4):
+    for c in range(12): box((.026,.026,.012),(-.18+c*.0328,-.295+a*.034,.905),'cream',.003)
+box((.10,.004,.02),(.14,-.162,.945),'dark',.001); box((.16,.12,.03),(.50,-.12,.88),'pic2',.004,(0,0,14)); lathe([(.035,0),(.04,.09),(.035,.09),(.03,.01)],(-.50,-.10,.865),'white',14); save('mesa_ordenador')
+lathe([(.17,0),(.235,.36),(.25,.36),(.25,.40),(.225,.40),(.215,.33)],(0,0,0),'potblack',24); lathe([(.215,.335),(.10,.36),(1e-5,.365)],(0,0,0),'T_soil',22); save('maceta')
+box((.95,.34,.07),(0,0,0),'metal_dark',.012); box((.86,.27,.015),(0,0,-.040),'uv',.004)
+for x in(-.38,.38): tube([(x,0,.03),(x,0,.62)],.006,'metal_dark',6)
+save('foco')
+for x in(-.62,.62):
+    for y in(-.18,.18): box((.045,.045,1.85),(x,y,.925),'steel',.005)
+for z in(.18,.72,1.26,1.80): box((1.28,.42,.035),(0,0,z),'steel',.006)
+for x in(-.36,.12): box((.42,.30,.30),(x,0,.35),'sack',.07); box((.24,.004,.14),(x,-.152,.36),'cream',.002)
+for x in(.44,): box((.18,.20,.26),(x,0,.33),'can',.02); cyl(.02,.05,(x+.04,0,.48),'dark',n=10)
+for k,c in enumerate(('azul','roja','verde','oro','azul')): jar(-.48+k*.23,0,.74,c,1.05)
+box((.40,.30,.24),(-.35,0,1.40),'T_oak',.006); box((.34,.26,.18),(.15,0,1.37),'T_oak',.006); lathe([(.05,0),(.05,.16),(.02,.20),(.02,.23)],(.48,0,1.28),'white',14); save('estanteria')
+for x in(-.24,.24): box((.055,.07,3.0),(x,0,1.5),'T_dark',.008)
+for i in range(10): box((.46,.045,.05),(0,0,.22+i*.29),'T_dark',.008)
+save('escalera')
+tube([(0,0,0),(0,0,-.42)],.008,'dark',6); lathe([(.02,0),(.17,-.13),(.175,-.135),(.165,-.13),(.018,-.01)],(0,0,-.42),'green',22); ball(.045,(0,0,-.55),'light'); save('lampara_techo')
+lathe([(.27,0),(.29,.04),(.29,.28),(.305,.30),(.29,.32),(.29,.56),(.305,.58),(.29,.60),(.29,.84),(.27,.88)],(0,0,0),'blue',24); cyl(.04,.02,(.14,0,.885),'metal_dark'); save('bidon')
+bag(0,0,0,'blanco'); save('bolsita')
+# --- plantas inventadas: cada básica tiene su forma de hoja y de flor; los cruces mezclan las dos
+SH={'azul':('ancha','nube'),'verde':('fina','espiga'),'roja':('punta','luna'),'oro':('redonda','gota')}
+def leafm(p,d,L,W,kind,m='leafd',droop=.35):
+    d=Vector(d).normalized(); s=d.cross(Vector((0,0,1))).normalized(); n=[0,.25,.55,.8,1]; wd={'ancha':[.12,.9,1,.65,0],'fina':[.1,.45,.45,.3,0],'punta':[.1,.6,.95,.35,0],'redonda':[.1,.95,1.15,1.0,.25]}[kind]; v=[];f=[]
+    for q,w in zip(n,wd): c=Vector(p)+d*L*q+Vector((0,0,-droop*L*q*q)); v+=[tuple(c-s*W*w+Vector((0,0,.10*W*w))),tuple(c-Vector((0,0,.12*W))),tuple(c+s*W*w+Vector((0,0,.10*W*w)))]
+    for i in range(4): f+=[(3*i,3*i+1,3*i+4,3*i+3),(3*i+1,3*i+2,3*i+5,3*i+4)]
+    me=mesh(v,f+[q[::-1] for q in f]); link(me,'hoja',m)
+def bloom(p,kind,c,s,rg):
+    x,y,z=p
+    if kind=='nube':
+        for i in range(8): a=i*2.4; ball(.050*s*rg.uniform(.75,1.15),(x+.05*s*math.cos(a)*(i%3>0),y+.05*s*math.sin(a)*(i%3>0),z+.026*s*(i%4)),c if i%4 else 'blanco',n=10)
+    elif kind=='espiga':
+        for i in range(9): a=i*2.4; q=1-i/11; ball(.030*s*q+.008,(x+.032*s*q*math.cos(a),y+.032*s*q*math.sin(a),z+i*.026*s),c,(1,1,1.3),8)
+    elif kind=='luna':
+        for i in range(6): a=i*math.pi/3; leafm((x,y,z),(math.cos(a),math.sin(a),.75),.13*s,.034*s,'punta',c,.1)
+        ball(.032*s,(x,y,z+.02),'oro' if c!='oro' else 'blanco',n=10)
+    else: lathe([(1e-5,-.07*s),(.035*s,-.045*s),(.045*s,-.01*s),(.030*s,.035*s),(1e-5,.085*s)],(x,y,z),c,12)
+def plant(n,a,b=None):
+    rg=random.Random(hash(n)%999 if False else sum(map(ord,n))); L1,F1=SH[a]; L2,F2=SH[b or a]; H=.86 if not b else .98
+    tube([(0,0,0),(.02,.01,H*.35),(-.015,.015,H*.7),(0,0,H)],.016,'stem',8,.008)
+    N=11 if not b else 14
+    for i in range(N):
+        q=.14+.72*i/N; ang=i*2.4; l=(.40-.22*q)*(1.1 if b else 1); leafm((0,0,H*q),(math.cos(ang),math.sin(ang),.42),l,l*.24,L1 if i%2 else L2)
+    bloom((0,0,H),F1,a,1.25,rg); k=5 if not b else 7
+    for i in range(k):
+        q=.50+.42*i/k; ang=i*2.4+1.1; R=.30-.17*q; p=(math.cos(ang)*R,math.sin(ang)*R,H*q+.10); tube([(0,0,H*q),(p[0]*.6,p[1]*.6,H*q+.05),p],.006,'stem',6); bloom(p,F2 if i%2 else F1,(b or a) if i%2 else a,.72,rg)
+    save('p_'+n)
+for n,a,b in(('azul','azul',None),('verde','verde',None),('roja','roja',None),('oro','oro',None),('globo','azul','verde'),('opera','azul','roja'),('karaoke','verde','roja'),('pluma','azul','oro'),('siesta','verde','oro'),('eco','roja','oro')): plant(n,a,b)
+tube([(0,0,0),(.01,0,.10),(0,0,.18)],.008,'stem',6)
+for i in range(4): a=i*1.57; leafm((0,0,.10+.02*i),(math.cos(a),math.sin(a),.6),.13,.036,'ancha')
+save('p_brote')
 # --- llave
 tube(arc((0,0,.30),.075,-90,270,26),.017,'brass'); cyl(.018,.26,(0,0,.10),'brass'); box((.075,.022,.03),(.045,0,.01),'brass',.004); box((.055,.022,.03),(.035,0,.065),'brass',.004); cyl(.027,.03,(0,0,.205),'brass'); save('llave')
 # --- calle y muebles

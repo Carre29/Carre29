@@ -20,6 +20,8 @@ const TEXTURED := {
 	"asphalt": ["asphalt", 9.0, Color(1.0, 0.98, 0.98)],
 	"parquet": ["parquet", 2.0, Color.WHITE],
 	"carpet": ["carpet", 2.0, Color.WHITE],
+	"cellarfloor": ["paving", 2.2, Color(0.72, 0.68, 0.66)],
+	"cellarwall": ["brick", 1.6, Color(0.92, 1.05, 1.12)],
 	"wallroom": ["plaster", 3.0, Color(0.93, 0.80, 0.62)],
 }
 

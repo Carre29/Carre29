@@ -50,6 +50,71 @@ func click(b: Button) -> void:
 		Input.parse_input_event(e)
 		await frames(2)
 
+func find_button(root_: Node, text: String) -> Button:
+	for b: Button in root_.find_children("*", "Button", true, false):
+		if b.text == text and b.is_visible_in_tree() and not b.disabled: return b
+	return null
+
+func _cellar(s: Sim) -> void:
+	var c := s.cellar
+	var V := CellarView
+	await look_at(Garden.HATCH + Vector3(0, 0.2, 0))
+	await hold(KEY_E, 0.6)
+	check(main.inside and main.ui.busy(), "bajar al sótano y leer la nota")
+	await hold(KEY_ESCAPE, 0.05)
+	check(not main.ui.busy(), "cerrar la nota")
+	check(not get_nodes_in_group("sol")[0].visible, "abajo no entra el sol")
+	c.seeds = {"azul": 1, "verde": 1}
+	for i in 2:
+		var at := V.AT + V.POTS[i]
+		await stand_at(at + Vector3(0, 0, 1.2), at + Vector3(0, 0.6, 0))
+		if i == 0:
+			await hold(KEY_Q, 0.05)
+			check(main.seed_pick == "verde", "Q cambia de semilla")
+		await hold(KEY_E, 1.0)
+		await hold(KEY_E, 1.0)
+		check(c.pots[i].plant != "" and c.pots[i].water > 0.8, "plantar y regar maceta %d" % (i + 1))
+	for k in 5:
+		for i in 2: s.act("pot_water", i)
+		for n in 200: s.tick(0.1)
+	for i in 2:
+		var at := V.AT + V.POTS[i]
+		await stand_at(at + Vector3(0, 0, 1.2), at + Vector3(0, 0.6, 0))
+		await hold(KEY_E, 1.0)
+	check(c.leaves.size() == 2 and c.known.size() == 2, "cosechar y descubrir")
+	await stand_at(V.AT + V.CROSS + Vector3(0, 0, -1.1), V.AT + V.CROSS + Vector3(0, 1.05, 0))
+	await hold(KEY_E, 0.1)
+	check(main.ui.terminal.visible, "abrir la mesa de cruces")
+	check(absf(main.ui.terminal.get_child(0).get_child(0).get_global_rect().get_center().x - root.get_visible_rect().size.x / 2) < 3.0, "el ordenador sale centrado")
+	await click(find_button(main.ui.terminal, "Elegir"))
+	await click(find_button(main.ui.terminal, "Elegir"))
+	await click(find_button(main.ui.terminal, "Cruzar"))
+	check(c.seeds.get("globo") == 2, "cruzar con el ratón")
+	for t in TerminalUI.TABS:
+		main.ui.terminal.open(t)
+		await frames(3)
+	await hold(KEY_ESCAPE, 0.05)
+	await stand_at(V.AT + V.PACK + Vector3(0, 0, -1.1), V.AT + V.PACK + Vector3(0, 0.95, 0))
+	await hold(KEY_E, 1.9)
+	check(c.bags.size() >= 1, "embolsar")
+	c.orders.assign([{"id": 700, "plant": "azul", "qty": 1, "place": 0, "pay": 900, "accepted": false, "t": 100.0, "pos": Cellar.PLACES[0].from, "look": 1}])
+	c.bags = {"azul": 1}
+	await stand_at(V.AT + V.DESK + Vector3(-1.1, 0, 0), V.AT + V.DESK + Vector3(0, 1.15, 0))
+	await hold(KEY_E, 0.1)
+	await click(find_button(main.ui.terminal, "Aceptar"))
+	check(c.orders[0].accepted, "aceptar el pedido")
+	await hold(KEY_ESCAPE, 0.05)
+	await stand_at(V.AT + V.ENTRY, V.AT + V.LADDER + Vector3(0, 1.4, -0.4))
+	await hold(KEY_E, 0.6)
+	check(not main.inside and get_nodes_in_group("sol")[0].visible and main.player.position.distance_to(Garden.HATCH) < 3.0, "subir al jardín")
+	for n in 200: s.tick(0.1)
+	c.cop = {}
+	var spot: Vector3 = Cellar.PLACES[0].pos
+	await stand_at(spot + Vector3(0, 0, 1.6), spot + Vector3(0, 1.3, 0))
+	check(absf(main.player.position.z - spot.z) < 2.0, "se puede llegar detrás de la casa")
+	await hold(KEY_E, 0.9)
+	check(c.delivered == 1 and c.cash == 900, "entregar el pedido")
+
 func _initialize() -> void:
 	_run()
 
@@ -150,6 +215,7 @@ func _run() -> void:
 	await stand_at(Garden.HATCH + Vector3(0, 0, 2.3), Garden.HATCH + Vector3(0, 0.3, 0))
 	await hold(KEY_E, 2.3)
 	check(s.hatch_open, "abrir la trampilla")
+	await _cellar(s)
 	main._save()
 	var saved := s.to_dict()
 	var again: Node = load("res://main.tscn").instantiate()

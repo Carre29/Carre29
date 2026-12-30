@@ -6,7 +6,7 @@ extends RefCounted
 
 signal event(kind: String, data: Dictionary)
 
-const SAVE_VERSION := 3
+const SAVE_VERSION := 4
 
 # --- Equilibrio ---
 const GROW_TIME := 35.0
@@ -48,7 +48,7 @@ const SHOP := {
 	"juicer": {"tab": "Puesto", "name": "Exprimidora", "desc": "Exprime sola", "cost": [4500]},
 	"sign": {"tab": "Puesto", "name": "Mejorar puesto", "desc": "Atrae más clientes", "cost": [3500, 8000]},
 	"fence": {"tab": "Jardín", "name": "Valla", "desc": "Adiós, ladrones", "cost": [5500]},
-	"key": {"tab": "Jardín", "name": "Llave oxidada", "desc": "¿Qué abrirá?", "cost": [20000]},
+	"key": {"tab": "Jardín", "name": "Llave oxidada", "desc": "¿Qué abrirá?", "cost": [12000]},
 }
 # Etapas para independizarse. El piso todavía no se puede comprar.
 const FAMILY_AFTER := 15  # limonadas servidas
@@ -74,6 +74,7 @@ var up := {"plot": 0, "can": 0, "sign": 0, "juicer": 0, "fence": 0, "sprinkler":
 var stats := {"harvested": 0, "squeezed": 0, "served": 0, "lost": 0, "earned": 0, "watered": 0, "planted": 0, "stolen": 0}
 var plots: Array[Dictionary] = []
 var hatch_open := false
+var cellar: Cellar
 
 # Personas: no se guardan, vuelven a aparecer solas.
 var customers: Array[Dictionary] = []
@@ -89,6 +90,8 @@ func _init(seed_value := -1) -> void:
 		rng.seed = seed_value
 	else:
 		rng.randomize()
+	cellar = Cellar.new(rng)
+	cellar.event.connect(func(kind: String, data: Dictionary) -> void: event.emit(kind, data))
 	for i in PLOTS.size():
 		plots.append({"owned": i < 2, "planted": false, "growth": 0.0, "water": 0.0,
 			"ripe": 0, "fruit_t": 0.0, "bugs": 0.0, "eat_t": 0.0, "protect": 0.0})
@@ -108,6 +111,8 @@ func tick(dt: float) -> void:
 	_tick_juicer(dt)
 	_tick_customers(dt)
 	_tick_thief(dt)
+	if hatch_open:
+		cellar.tick(dt)
 
 
 # Sin árboles y sin dinero para uno no habría forma de seguir.
@@ -353,7 +358,7 @@ func act(action: String, arg: Variant = null) -> String:
 				hatch_open = true
 				event.emit("hatch", {})
 		_:
-			return "Acción desconocida"
+			return cellar.act(action, arg, self) if hatch_open else "Acción desconocida"
 	return ""
 
 
@@ -417,7 +422,9 @@ func _serve() -> String:
 	stats.served += 1
 	rep = minf(5.0, rep + 0.05)
 	_leave(c, ["¡Qué rica!", "¡Gracias!", "Mmm, fresquita", "¡Volveré!"][rng.randi() % 4])
-	event.emit("served", {"id": c.id, "amount": price})
+	var clean := cellar.launder()
+	_earn(clean)
+	event.emit("served", {"id": c.id, "amount": price, "clean": clean})
 	return ""
 
 
@@ -528,7 +535,7 @@ func goal() -> String:
 	if family == 1: return "Paga tu parte de los gastos de casa (Mi negocio)"
 	if up.key == 0: return "Descubre qué hay bajo la trampilla: compra la llave"
 	if not hatch_open: return "Abre la trampilla del jardín"
-	return "Fin del prototipo. ¡Puedes seguir jugando!"
+	return cellar.goal()
 
 
 static func euros(cents: int) -> String:
@@ -546,12 +553,16 @@ func to_dict() -> Dictionary:
 	for k in SAVED:
 		var v: Variant = get(k)
 		d[k] = v.duplicate(true) if v is Dictionary or v is Array else v
+	d.cellar = cellar.to_dict()
 	return d
 
 
 ## Devuelve false, sin tocar nada, si los datos no son de una partida válida.
 func from_dict(d: Dictionary) -> bool:
-	if d.get("version") != SAVE_VERSION:
+	if d.get("version") == 3:  # partidas de antes del sótano
+		d = d.duplicate()
+		d.merge({"version": SAVE_VERSION, "cellar": Cellar.new().to_dict()}, true)
+	if d.get("version") != SAVE_VERSION or not cellar.valid(d.get("cellar")):
 		return false
 	for k in SAVED:
 		if not d.has(k) or typeof(d[k]) != typeof(get(k)):
@@ -566,4 +577,5 @@ func from_dict(d: Dictionary) -> bool:
 			get(k).merge(d[k], true)
 		else:
 			set(k, d[k])
+	cellar.from_dict(d.cellar)
 	return true

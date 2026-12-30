@@ -23,6 +23,8 @@ var _price: Label3D
 var _lid: Node3D
 var _glow: OmniLight3D
 var _soil := {}
+var _buyers := {}
+var _cop: Person
 
 
 func _ready() -> void:
@@ -205,6 +207,7 @@ func update(dt: float) -> void:
 	_lid.rotation.x = lerp_angle(_lid.rotation.x, -1.9 if sim.hatch_open else 0.0, minf(1.0, dt * 2))
 	_glow.light_energy = 0.9 * (1.0 + 0.3 * sin(now * 2)) if sim.hatch_open else 0.0
 	_draw_people(dt)
+	_draw_secret(dt)
 
 
 func _draw_plot(i: int, now: float) -> void:
@@ -245,6 +248,44 @@ func _draw_plot(i: int, now: float) -> void:
 	v.status.text = text
 	v.status.modulate = col
 	v.status.position.y = lerpf(0.9, 2.15, p.growth)
+
+
+# Compradores de los pedidos aceptados y policía de paso.
+func _draw_secret(dt: float) -> void:
+	var seen := {}
+	for o in sim.cellar.orders:
+		if not o.accepted:
+			continue
+		seen[o.id] = true
+		if not _buyers.has(o.id):
+			var n := Person.create("raro1" if o.look % 2 else "raro2")
+			n.position = o.pos
+			# Se ve a través de las paredes para saber adónde ir.
+			n.say.no_depth_test = true
+			n.say.fixed_size = true
+			n.say.pixel_size = 0.0011
+			n.say.modulate = Color.WHITE
+			n.say.outline_modulate = Color(0.30, 0.10, 0.45)
+			n.say.outline_size = 14
+			add_child(n)
+			_buyers[o.id] = n
+		var who: Person = _buyers[o.id]
+		who.say.text = "Pedido: %d × %s" % [o.qty, Cellar.PLANTS[o.plant].name]
+		who.move(o.pos, dt, 0.0 if o.place == 0 else -PI / 2 if o.place == 1 else PI)
+	for id: int in _buyers.keys():
+		if not seen.has(id):
+			_buyers[id].queue_free()
+			_buyers.erase(id)
+	if sim.cellar.cop.is_empty():
+		if _cop:
+			_cop.queue_free()
+			_cop = null
+	else:
+		if not _cop:
+			_cop = Person.create("poli")
+			_cop.position = sim.cellar.cop.pos
+			add_child(_cop)
+		_cop.move(sim.cellar.cop.pos, dt)
 
 
 func _owned_at(pos: Vector3) -> bool:

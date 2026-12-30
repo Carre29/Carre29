@@ -37,6 +37,9 @@ static func build(root: Node3D) -> void:
 	for at: Vector3 in [Vector3(-7.2, 0, 7.35), Vector3(16, 0, 19.3)]:
 		Props.make("props/hidrante", root, at)
 	Props.make("props/papelera", root, Vector3(-5.2, 0, 7.45))
+	Props.make("props/papelera", root, Vector3(-4.4, 0, -13.0))
+	Props.make("props/bidon", root, Vector3(-3.6, 0, -13.05), 0.4)
+	Props.make("props/caja", root, Vector3(3.0, 0, -13.1), 0.3, 1.3)
 	_wires(root)
 	for side in [-1, 1]:
 		for i in 5:
@@ -62,18 +65,22 @@ static func build(root: Node3D) -> void:
 		Props.wall(root, Vector3(1, 6, 40), Vector3(13.0 * side, 3, 2))
 	Props.wall(root, Vector3(30, 6, 1), Vector3(0, 3, 10.9))
 	Props.wall(root, Vector3(40, 1, 60), Vector3(0, -0.5, 0))
-	Props.wall(root, Vector3(30, 6, 1), Vector3(0, 3, -6.0))
+	Props.wall(root, Vector3(30, 6, 1), Vector3(0, 3, -16.6))
 
 
 # Bosque de pinos y tres filas de montañas, cada vez más claras por la neblina.
 static func _horizon(root: Node3D) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 3
+	# Muchos árboles iguales: se dibujan de una vez por modelo.
+	var spots := {"pino": [], "pino2": []}
 	for i in 110:
 		var a := TAU * i / 110.0
 		var d := r.randf_range(0.0, 16.0)
 		var at := Vector3(cos(a) * (62 + d), 0, sin(a) * (50 + d) + 4)
-		Props.make("props/pino" if i % 2 else "props/pino2", root, at, i * 2.4, r.randf_range(1.5, 2.4))
+		spots["pino" if i % 2 else "pino2"].append(Transform3D(Basis(Vector3.UP, i * 2.4).scaled(Vector3.ONE * r.randf_range(1.5, 2.4)), at))
+	for kind: String in spots:
+		_forest(root, kind, spots[kind])
 	Props.box(root, Vector3(700, 0.2, 700), Vector3(0, -0.35, 0), Props.mat("grass"))
 	var noise := FastNoiseLite.new()
 	noise.frequency = 1.0
@@ -100,6 +107,25 @@ static func _horizon(root: Node3D) -> void:
 		n.material_override = m
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(n)
+
+
+static func _forest(root: Node3D, kind: String, at: Array) -> void:
+	var sample := Props.make("props/" + kind)
+	var src: MeshInstance3D = sample if sample is MeshInstance3D else sample.find_children("*", "MeshInstance3D", true, false)[0]
+	var mesh: Mesh = src.mesh.duplicate()
+	for i in mesh.get_surface_count():
+		mesh.surface_set_material(i, src.get_active_material(i))
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = mesh
+	mm.instance_count = at.size()
+	for i in at.size():
+		mm.set_instance_transform(i, at[i])
+	var n := MultiMeshInstance3D.new()
+	n.multimesh = mm
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(n)
+	sample.free()
 
 
 static func _wires(root: Node3D) -> void:
@@ -129,6 +155,7 @@ static func _light(root: Node3D) -> void:
 	sun.shadow_normal_bias = 0.6
 	sun.directional_shadow_max_distance = 48
 	sun.directional_shadow_split_1 = 0.12
+	sun.add_to_group("sol")
 	root.add_child(sun)
 	var sky_mat := ShaderMaterial.new()
 	sky_mat.shader = load("res://assets/sky.gdshader")
@@ -164,13 +191,13 @@ static func _light(root: Node3D) -> void:
 # Matas de césped alrededor del jugador. Cada trozo se deja de dibujar de lejos.
 static func _lawn(root: Node3D) -> void:
 	for gx in range(-3, 3):
-		for gz in range(-1, 2):
+		for gz in range(-4, 2):
 			var c := Vector3(gx * 6.0 + 3.0, 0, gz * 4.6 + 0.1)
 			grass_patch(root, c, Vector2(6.0, 4.6), 620, func(p: Vector3) -> bool: return not _blocked(p))
 
 
 static func _blocked(p: Vector3) -> bool:
-	if p.z > 6.95 or p.z < -5.5:
+	if p.z > 6.95 or p.z < -15.5 or (absf(p.x) < 6.6 and p.z < -5.4 and p.z > -12.7):
 		return true
 	if absf(p.x - 4.1) < 1.0 and p.z > -5.4:
 		return true

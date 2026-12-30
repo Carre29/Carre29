@@ -10,6 +10,8 @@ En Godot 4.6: *Importar* → `project.godot` → F5.
 
 ## Cómo está montado
 - `scripts/sim.gd`: reglas, precios y equilibrio. Todo cambio pasa por `act()`.
+- `scripts/cellar.gd`: reglas del sótano (plantas inventadas, cruces, pedidos, policía).
+- `scripts/cellar_view.gd`, `terminal_ui.gd`: la sala y el ordenador viejo.
 - `scripts/main.gd`: jugador, interacción y guardado.
 - `scripts/intro.gd`: historia del principio (diálogos y planos).
 - `scripts/garden.gd`, `scenery.gd`, `person.gd`, `props.gd`: lo que se ve.

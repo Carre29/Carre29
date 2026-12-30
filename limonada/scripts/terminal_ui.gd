@@ -1,0 +1,268 @@
+class_name TerminalUI
+extends Control
+## El ordenador viejo del sótano: pedidos, mercado negro, cruces y álbum.
+
+signal request(action: String, arg: Variant)
+signal closed
+
+const GREEN := Color("8dffb0")
+const DIM := Color("4f9a6a")
+const BACK := Color("07130c")
+const TABS: Array[String] = ["Pedidos", "Comprar", "Cruces", "Álbum"]
+
+var sim: Sim
+var _tabs := {}
+var _tab := "Pedidos"
+var _body: VBoxContainer
+var _cash: Label
+var _drawn := ""
+var _timers := {}
+var _mix: Array[String] = []
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var th := Theme.new()
+	th.default_font_size = 19
+	th.set_color("font_color", "Label", GREEN)
+	for s: Array in [["normal", Color("12301e")], ["hover", Color("1d4c2f")], ["pressed", Color("2b6d44")], ["disabled", Color("0c1a12")], ["focus", Color(0, 0, 0, 0)]]:
+		th.set_stylebox(s[0], "Button", _style(s[1], DIM if s[0] != "focus" else s[1], 14, 7))
+	for s in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		th.set_color(s, "Button", GREEN)
+	th.set_color("font_disabled_color", "Button", Color("35563f"))
+	theme = th
+	var center := CenterContainer.new()
+	center.set_anchors_preset(PRESET_FULL_RECT)
+	add_child(center)
+	var frame := PanelContainer.new()
+	frame.add_theme_stylebox_override("panel", _style(Color("b9ad8d"), Color("8f8468"), 22, 22))
+	center.add_child(frame)
+	var screen := PanelContainer.new()
+	screen.custom_minimum_size = Vector2(1000, 560)
+	screen.add_theme_stylebox_override("panel", _style(BACK, Color("20462f"), 24, 18))
+	frame.add_child(screen)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 14)
+	screen.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	v.add_child(head)
+	for t in TABS:
+		_tabs[t] = _button(head, t, open.bind(t))
+	_cash = _label(head, "", 19)
+	_cash.size_flags_horizontal = SIZE_EXPAND_FILL
+	_cash.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_button(head, "X", func() -> void: closed.emit())
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(scroll)
+	_body = VBoxContainer.new()
+	_body.size_flags_horizontal = SIZE_EXPAND_FILL
+	_body.add_theme_constant_override("separation", 10)
+	scroll.add_child(_body)
+
+
+func _style(back: Color, line: Color, mx: int, my: int) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = back
+	s.border_color = line
+	s.set_border_width_all(1)
+	s.set_corner_radius_all(5)
+	s.content_margin_left = mx
+	s.content_margin_right = mx
+	s.content_margin_top = my
+	s.content_margin_bottom = my
+	return s
+
+
+func _label(parent: Node, text: String, size := 19, color := GREEN) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	parent.add_child(l)
+	return l
+
+
+func _button(parent: Node, text: String, do: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.pressed.connect(do)
+	parent.add_child(b)
+	return b
+
+
+func open(tab: String) -> void:
+	_tab = tab
+	_drawn = ""
+	show()
+	refresh()
+
+
+# Solo se rehace la página cuando cambia algo: si no, los botones
+# desaparecerían a mitad de un clic.
+func refresh() -> void:
+	var c := sim.cellar
+	_cash.text = "Sucio: %s   Limpio: %s  " % [Sim.euros(c.cash), Sim.euros(sim.money)]
+	for t: String in _tabs:
+		_tabs[t].text = "[ %s ]" % t if t == _tab else t
+	var ids := c.orders.map(func(o: Dictionary) -> Array: return [o.id, o.accepted])
+	var now := str([_tab, ids, c.cash, sim.money, c.seeds, c.leaves, c.bags, c.bags_empty, c.known, c.up, c.delivered, _mix])
+	if now != _drawn:
+		_drawn = now
+		_timers.clear()
+		for n in _body.get_children():
+			_body.remove_child(n)
+			n.queue_free()
+		match _tab:
+			"Pedidos": _orders(c)
+			"Comprar": _shop(c)
+			"Cruces": _cross(c)
+			"Álbum": _album(c)
+	for o in c.orders:
+		if _timers.has(o.id):
+			_timers[o.id].text = clock(o.t)
+
+
+static func clock(t: float) -> String:
+	return "%d:%02d" % [int(t) / 60, int(t) % 60]
+
+
+func _card(parent: Node) -> HBoxContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _style(Color("0b1f14"), Color("1f4a30"), 14, 10))
+	p.size_flags_horizontal = SIZE_EXPAND_FILL
+	parent.add_child(p)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	p.add_child(h)
+	return h
+
+
+func _icon(parent: Node, plant: String, size := 72.0, dark := false) -> void:
+	var t := TextureRect.new()
+	t.texture = load("res://assets/ui/p_%s.png" % plant)
+	t.custom_minimum_size = Vector2(size, size)
+	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	t.modulate = Color(0, 0, 0, 0.75) if dark else Color.WHITE
+	parent.add_child(t)
+
+
+func _text(parent: Node, big: String, small: String) -> void:
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = SIZE_EXPAND_FILL
+	v.size_flags_vertical = SIZE_SHRINK_CENTER
+	v.add_theme_constant_override("separation", 0)
+	parent.add_child(v)
+	_label(v, big, 21)
+	if small != "":
+		_label(v, small, 16, DIM)
+
+
+func _orders(c: Cellar) -> void:
+	if c.orders.is_empty():
+		_label(_body, "No hay mensajes." if c.stats.picked > 0 else "No hay mensajes. Cosecha algo y se correrá la voz.", 20, DIM)
+	for o in c.orders:
+		var h := _card(_body)
+		_icon(h, o.plant)
+		_text(h, "%d × %s   %s" % [o.qty, Cellar.PLANTS[o.plant].name, Sim.euros(o.pay)], Cellar.PLACES[o.place].name)
+		_timers[o.id] = _label(h, clock(o.t), 20, DIM)
+		if o.accepted:
+			_label(h, "Te esperan", 19)
+		else:
+			_button(h, "Aceptar", func() -> void: request.emit("accept", o.id))
+			_button(h, "No", func() -> void: request.emit("reject", o.id))
+
+
+func _shop(c: Cellar) -> void:
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	_body.add_child(grid)
+	for k: String in Cellar.PLANTS:
+		if not Cellar.PLANTS[k].has("seed"):
+			continue
+		var h := _card(grid)
+		var open_ := c.seed_for_sale(k)
+		_icon(h, k, 60, not open_)
+		if open_:
+			_text(h, "Semilla: %s" % Cellar.PLANTS[k].name, "Tienes: %d" % c.seeds.get(k, 0))
+			_buy(h, c, "seed:" + k)
+		else:
+			_text(h, "Semilla: ???", "Haz %d entregas" % Cellar.PLANTS[k].cred)
+	for k: String in Cellar.MARKET:
+		var h := _card(grid)
+		var levels: int = Cellar.MARKET[k].cost.size()
+		_text(h, Cellar.MARKET[k].name, "Tienes: %d" % c.bags_empty if k == "bags" else "%d de %d" % [c.up[k], levels] if levels > 1 else "")
+		_buy(h, c, k)
+
+
+func _buy(h: Node, c: Cellar, item: String) -> void:
+	var cost := c.cost(item)
+	var b := _button(h, Sim.euros(cost) if cost >= 0 else "Comprado", func() -> void: request.emit("market", item))
+	b.disabled = cost < 0 or c.cash + sim.money < cost
+	b.custom_minimum_size.x = 110
+	b.size_flags_vertical = SIZE_SHRINK_CENTER
+
+
+func _cross(c: Cellar) -> void:
+	_label(_body, "Elige dos plantas. Gasta %d hojas de cada una." % Cellar.CROSS_LEAVES, 19)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	_body.add_child(row)
+	for k: String in Cellar.PLANTS:
+		if not Cellar.PLANTS[k].has("seed") or not c.known.has(k):
+			continue
+		var h := _card(row)
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = SIZE_EXPAND_FILL
+		h.add_child(v)
+		_icon(v, k, 110)
+		_label(v, Cellar.PLANTS[k].name, 19).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_label(v, "Hojas: %d" % c.leaves.get(k, 0), 16, DIM).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_button(v, "Elegida" if _mix.has(k) else "Elegir", _pick.bind(k))
+	if _mix.size() == 2:
+		var out := Cellar.hybrid(_mix[0], _mix[1])
+		var h := _card(_body)
+		_icon(h, out, 90, not c.known.has(out))
+		_text(h, "2 semillas de %s" % (Cellar.PLANTS[out].name if c.known.has(out) else "???"), "")
+		var b := _button(h, "Cruzar", func() -> void: request.emit("cross", _mix.duplicate()))
+		b.disabled = _mix.any(func(k: String) -> bool: return c.leaves.get(k, 0) < Cellar.CROSS_LEAVES)
+		b.size_flags_vertical = SIZE_SHRINK_CENTER
+
+
+func _pick(k: String) -> void:
+	if _mix.has(k):
+		_mix.erase(k)
+	else:
+		_mix.append(k)
+		if _mix.size() > 2:
+			_mix.pop_front()
+	refresh()
+
+
+func _album(c: Cellar) -> void:
+	_label(_body, "Plantas descubiertas: %d de %d" % [c.known.size(), Cellar.PLANTS.size()], 19)
+	var grid := GridContainer.new()
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	_body.add_child(grid)
+	for k: String in Cellar.PLANTS:
+		var got := c.known.has(k)
+		var h := _card(grid)
+		var v := VBoxContainer.new()
+		v.custom_minimum_size.x = 150
+		h.add_child(v)
+		_icon(v, k, 104, not got)
+		_label(v, Cellar.PLANTS[k].name if got else "???", 18).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var hint: String = Cellar.PLANTS[k].fx
+		if not got:
+			hint = "Un cruce" if Cellar.PLANTS[k].has("from") else "Se compra"
+		var l := _label(v, hint, 14, DIM)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size = Vector2(150, 42)

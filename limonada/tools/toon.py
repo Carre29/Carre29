@@ -17,6 +17,9 @@ P={
  'jordi':dict(skin='medio',hair='d8d6d0',style='calvo',shirt='9c4a3c',sleeve=1,pants='6b6350',shoes='4a3020',belly=.35,stache=1,tall=.96),
  'padre':dict(skin='medio',hair='4a3a30',style='entradas',shirt='4a6fa0',sleeve=1,pants='4a4038',shoes='5a3a22',belly=.6,stache=1,angry=1),
  'madre':dict(skin='claro',hair='a5432a',style='melena',shirt='b8567a',sleeve=1,pants='3c3f58',shoes='3a2a2a',sex=1,glasses=1),
+ 'raro1':dict(skin='moreno',hair='1a1614',style='capucha',shirt='3d4a5c',sleeve=1,pants='2b2d36',shoes='e8e4da',beard=1,sun=1),
+ 'raro2':dict(skin='claro',hair='6a3d8a',style='capucha',shirt='5a3f6e',sleeve=1,pants='30323c',shoes='1d1e24',sex=1,sun=1),
+ 'poli': dict(skin='claro',hair='3a2a1e',style='gorra',shirt='2f5080',sleeve=0,pants='1f2a44',shoes='121318',stache=1,belly=.45,badge=1),
  'ladron':dict(skin='claro',hair='22242b',style='gorro',shirt='22242b',sleeve=1,stripes='d8d5cc',pants='22242b',shoes='17181c',mask=1,angry=1),
 }
 KEEP=['root','spine04','spine02','neck01','head']+[b+s for s in('.L','.R') for b in('clavicle','shoulder01','upperarm01','lowerarm01','lowerarm02','wrist','upperleg01','lowerleg01','foot')]
@@ -163,6 +166,15 @@ def person(d):
             if q.z<-.25 or (q.y<-.45 and q.z<.45): continue
             m.ball((q.x*.135,q.y*.130+.018,1.765+q.z*.115),(.045,.045,.045),tuple(x*rg.uniform(.8,1.5) for x in ha),H,8,6)
     elif st=='gorro': shell(lambda g:.66-.10*ss(g,.8,1.6),lambda g,t:.018,col=lin('2c303a')); shell(lambda g:.64-.10*ss(g,.8,1.6),lambda g,t:.026,col=lin('3a3f4c'),tmax=.74)
+    elif st=='capucha':
+        shell(lambda g:.80-.55*ss(g,.62,.95)-.30*ss(g,1.0,1.4),lambda g,t:.030+.012*ss(t,.6,1),col=tuple(x*.9 for x in sh),ext=1); m.loft([((0,.018,z),r,r*.92,mixw(z,SPINE),tuple(x*.8 for x in sh)) for z,r in((1.40,.115),(1.44,.125),(1.48,.112))],sh,20,(0,0))
+        for sg in(-1,1): m.tube([(.03*sg,-.105,1.40),(.034*sg,-.128,1.30)],.004,lin('e8e4da'),{'spine02':1},H and 6)
+    elif st=='gorra':
+        shell(lambda g:.74-.34*ss(g,.8,1.2)-.12*ss(g,1.6,2.3),lambda g,t:.010); shell(lambda g:.72,lambda g,t:.030+.022*ss(t,.75,.95),col=lin('1f2a44'),tmax=.985); m.loft([((0,-.06-.02*k,z0+hh*(.735-.02*k)),.112-.012*k,.085,H) for k in range(3)],lin('101218'),24); m.ball((0,-.150,z0+hh*.84),(.020,.006,.024),lin('e8b83a'),H,10,6)
+    if d.get('sun'):
+        for sg in(-1,1): m.ball((.047*sg,front(.047,.5)-.016,ez+.002),(.040,.012,.030),lin('0c0d11'),H,16,8)
+        m.tube([(-hr(.5)*1.02,.0,ez+.012),(-.085,front(.08,.5)-.012,ez+.014),(0,front(0,.5)-.022,ez+.014),(.085,front(.08,.5)-.012,ez+.014),(hr(.5)*1.02,.0,ez+.012)],.0045,lin('0c0d11'),H,6)
+    if d.get('badge'): m.ball((.075,-.112,1.27),(.020,.008,.024),lin('e8b83a'),{'spine02':1},10,6); m.loft([((0,-.028,z),.182,.158,mixw(z,SPINE)) for z in(.925,.965)],lin('14151a'),24,(0,0))
     if d.get('beard'): 
         v0=len(m.v); shell(lambda g:.02 if g<1.25 else .30,lambda g,t:.009 if g<1.3 else -.02,tmax=.27,rows=8)
     if d.get('mask'): m.loft([((0,cy(t)-.001,z0+hh*t),hr(t)+.004,hy(t)+.004,H) for t in np.linspace(.42,.60,6)],lin('15161a'),30,(0,0))

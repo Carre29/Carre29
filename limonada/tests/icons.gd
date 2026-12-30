@@ -33,8 +33,11 @@ func _run() -> void:
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	vp.add_child(cam)
-	for k: String in ITEMS:
-		var d: Array = ITEMS[k]
+	var items := ITEMS.duplicate()
+	for k: String in Cellar.PLANTS:
+		items["p_" + k] = ["p_" + k, 0.4, 1.32, 0.52]
+	for k: String in items:
+		var d: Array = items[k]
 		var n: Node3D
 		if d[0] == "":
 			n = Node3D.new()
