@@ -111,6 +111,14 @@ func _run() -> void:
 				for i in 8: s.plots[i].merge({"owned": true, "planted": true, "growth": 1.0, "ripe": 1 + i % 5, "protect": 99.0, "bugs": 0.0}, true)
 				view(Vector3(7.0, 0, 10.0), Vector3(-0.5, 1.3, 5)); await frames(40)
 			"s_sala": view(CellarView.AT + Vector3(3.3, 0, 1.6), CellarView.AT + Vector3(-1.6, 0.9, -1.4))
+			"s_estante":
+				s.cellar.bags = {"azul": 4, "globo": 2, "roja": 6, "verde": 1}; s.cellar.leaves = {"azul": 6, "verde": 3, "globo": 4}; s.cellar.bags_empty = 24
+				view(CellarView.AT + Vector3(-2.2, 0, 1.2), CellarView.AT + Vector3(-4.2, 0.95, 1.2))
+			"s_mesa":
+				s.cellar.bags_empty = 34; view(CellarView.AT + Vector3(-1.7, 0, 1.9), CellarView.AT + CellarView.PACK + Vector3(0, 0.85, 0)); await frames(4)
+			"escalera": s.shed_open = true; s.hatch_open = true; main.garden._lid.rotation.x = -1.9; view(Garden.SHED_DOOR + Vector3(0.45, 0, 0.0), Garden.HATCH + Vector3(0.1, -0.3, 0)); await frames(40)
+			"coger":
+				s.customers[0].state = "take"; s.customers[0].t = 0.62; view(Vector3(1.2, 0, 6.3), Vector3(2.5, 1.05, 8.4)); await frames(24); s.customers[0].t = 0.62
 			"s_regar": view(CellarView.AT + Vector3(-1.2, 0, 1.0), CellarView.AT + CellarView.POTS[4] + Vector3(0, 0.6, 0)); job = "pot_water"
 		if job != "":
 			for i in 14:

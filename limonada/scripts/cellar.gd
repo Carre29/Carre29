@@ -32,6 +32,8 @@ const PLACES := [
 	{"name": "Al lado del coche naranja", "pos": Vector3(-8.6, 0, 9.95), "from": Vector3(-22, 0, 9.95), "pay": 1.5},
 ]
 const YIELD := 3
+const CARRY := 6  # bolsas que te puedes llevar encima
+const TAKE_TIME := 1.0
 const DRY_TIME := 45.0
 const CROSS_LEAVES := 2
 const LAUNDER := 500  # céntimos sucios que limpia cada limonada servida
@@ -55,6 +57,7 @@ var pots: Array = []
 
 # No se guardan: los pedidos y el policía vuelven a aparecer solos.
 var orders: Array[Dictionary] = []
+var leaving: Array[Dictionary] = []  # compradores que ya se van
 var cop := {}
 var _next_order := 8.0
 var _next_cop := 60.0
@@ -81,6 +84,11 @@ func tick(dt: float) -> void:
 		if p.water > 0.0:
 			p.growth = minf(1.0, p.growth + dt * (1.5 if up.lamp > 0 else 1.0) / PLANTS[p.plant].grow)
 	_tick_orders(dt)
+	for l in leaving:
+		l.t -= dt
+		if l.t <= 0.0:
+			l.pos = l.pos.move_toward(l.to, 1.8 * dt)
+	leaving = leaving.filter(func(l: Dictionary) -> bool: return l.pos != l.to)
 	_tick_cop(dt)
 
 
@@ -93,12 +101,21 @@ func _tick_orders(dt: float) -> void:
 	for o in orders:
 		o.t -= dt
 		if o.accepted:
-			o.pos = o.pos.move_toward(PLACES[o.place].pos, 2.0 * dt)
+			var spot: Vector3 = PLACES[o.place].pos
+			var there: bool = o.pos == spot
+			o.pos = o.pos.move_toward(spot, 2.0 * dt)
+			if not there and o.pos == spot:
+				event.emit("arrived", {"name": PLACES[o.place].name})
 		if o.t <= 0.0:
 			if o.accepted:
 				stats.failed += 1
+				_send_away(o, 0.0, false)
 				event.emit("order_failed", {"name": PLACES[o.place].name})
 	orders = orders.filter(func(o: Dictionary) -> bool: return o.t > 0.0)
+
+
+func _send_away(o: Dictionary, wait: float, happy: bool) -> void:
+	leaving.append({"id": o.id, "pos": o.pos, "to": PLACES[o.place].from, "place": o.place, "look": o.look, "t": wait, "happy": happy})
 
 
 func _new_order() -> void:
@@ -137,6 +154,7 @@ func cop_near(pos: Vector3) -> bool:
 # Al dormir se olvidan los pedidos y las plantas regadas crecen.
 func overnight() -> void:
 	orders.clear()
+	leaving.clear()
 	cop = {}
 	_next_order = 15.0
 	for p: Dictionary in pots:
@@ -197,6 +215,21 @@ func act(action: String, arg: Variant, sim: Sim) -> String:
 			_add(bags, arg, 1)
 			stats.packed += 1
 			event.emit("packed", {})
+		"take_bag":
+			if not arg is String or bags.get(arg, 0) < 1:
+				return "No quedan bolsas de esa planta"
+			if carried(sim) >= CARRY:
+				return "No puedes llevar más de %d bolsas" % CARRY
+			_add(bags, arg, -1)
+			_add(sim.hands.bags, arg, 1)
+			event.emit("take_bag", {})
+		"store_bags":
+			if sim.hands.bags.is_empty():
+				return "No llevas bolsas"
+			for k: String in sim.hands.bags:
+				_add(bags, k, sim.hands.bags[k])
+			sim.hands.bags = {}
+			event.emit("take_bag", {})
 		"cross":
 			return _cross(arg)
 		"market":
@@ -218,6 +251,13 @@ func act(action: String, arg: Variant, sim: Sim) -> String:
 		_:
 			return "Acción desconocida"
 	return ""
+
+
+static func carried(sim: Sim) -> int:
+	var n := 0
+	for k: String in sim.hands.bags:
+		n += sim.hands.bags[k]
+	return n
 
 
 func _pot_ok(i: Variant) -> bool:
@@ -312,9 +352,10 @@ func _deliver(id: Variant, sim: Sim) -> String:
 		return "Aquí no hay nadie esperando"
 	if o.pos.distance_to(PLACES[o.place].pos) > 0.3:
 		return "Todavía está llegando"
-	if bags.get(o.plant, 0) < o.qty:
-		return "Necesitas %d × %s" % [o.qty, PLANTS[o.plant].name]
-	_add(bags, o.plant, -o.qty)
+	if sim.hands.bags.get(o.plant, 0) < o.qty:
+		return "Tienes que llevar encima %d × %s" % [o.qty, PLANTS[o.plant].name]
+	_add(sim.hands.bags, o.plant, -o.qty)
+	_send_away(o, TAKE_TIME, true)
 	orders.erase(o)
 	if cop_near(o.pos):
 		var fine := cash / 5
@@ -349,14 +390,16 @@ func pack_choice() -> String:
 	return best
 
 
-func goal() -> String:
+func goal(sim: Sim) -> String:
 	if stats.planted == 0: return "Planta una semilla del abuelo en una maceta"
 	if stats.picked == 0: return "Riega la planta y espera a que crezca"
 	if stats.packed == 0: return "Mete las hojas en bolsitas en la mesa"
 	if delivered == 0:
 		if orders.is_empty(): return "Espera un pedido en el ordenador viejo"
 		if not orders.any(func(o: Dictionary) -> bool: return o.accepted): return "Acepta el pedido en el ordenador viejo"
-		return "Entrega el pedido sin que te vean"
+		var o: Dictionary = orders.filter(func(x: Dictionary) -> bool: return x.accepted)[0]
+		if sim.hands.bags.get(o.plant, 0) < o.qty: return "Coge de la estantería %d × %s" % [o.qty, PLANTS[o.plant].name]
+		return "Entrega el pedido: %s" % PLACES[o.place].name
 	if stats.laundered == 0: return "Dinero sucio: sirve limonadas para blanquearlo"
 	if known.size() < 2: return "Compra semillas de Risa Verde en el ordenador viejo"
 	if known.size() < 3: return "Cruza Nube Azul y Risa Verde en la mesa de cruces"

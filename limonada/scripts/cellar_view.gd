@@ -8,12 +8,18 @@ const POTS: Array[Vector3] = [Vector3(-1.9, 0, -2.3), Vector3(-0.6, 0, -2.3), Ve
 const PACK := Vector3(-1.7, 0, 2.95)
 const CROSS := Vector3(0.8, 0, 2.95)
 const DESK := Vector3(3.95, 0, -0.6)
+# Dos estanterías en la pared izquierda: bolsas listas y hojas.
+const BAG_RACK := Vector3(-4.22, 0, 0.35)
+const LEAF_RACK := Vector3(-4.22, 0, 2.15)
 const LADDER := Vector3(3.9, 0, -2.75)
 const ENTRY := Vector3(3.2, 0.02, -1.9)
 
 var cellar: Cellar
+var packing := ""  # planta que se está embolsando
 var _pots: Array[Dictionary] = []
-var _bulb: OmniLight3D
+var _racks := {"bags": {}, "leaves": {}}
+var _empty: Array[Node3D] = []
+var _loose := {}
 
 
 func _ready() -> void:
@@ -37,11 +43,12 @@ func _room() -> void:
 	for x in [-3.0, 0.0, 3.0]:
 		Props.box(self, Vector3(0.16, 0.2, 7.2), Vector3(x, 2.62, 0), Props.mat("T_dark"))
 	for solid: Array in [["mesa_bolsas", PACK, PI, Vector3(1.75, 2, 0.8)], ["mesa_cruces", CROSS, PI, Vector3(1.75, 2, 0.8)], ["mesa_ordenador", DESK, -PI / 2, Vector3(0.8, 2, 1.4)],
-			["estanteria", Vector3(-4.2, 0, 1.6), PI / 2, Vector3(0.5, 2, 1.35)], ["bidon", Vector3(4.0, 0, 2.9), 0.0, Vector3(0.6, 2, 0.6)], ["bidon", Vector3(3.3, 0, 3.05), 1.0, Vector3(0.6, 2, 0.6)]]:
+			["estante", BAG_RACK, PI / 2, Vector3(0.6, 2, 1.7)], ["estante", LEAF_RACK, PI / 2, Vector3(0.6, 2, 1.7)], ["bidon", Vector3(4.0, 0, 2.9), 0.0, Vector3(0.6, 2, 0.6)], ["bidon", Vector3(3.3, 0, 3.05), 1.0, Vector3(0.6, 2, 0.6)]]:
 		Props.make("props/" + solid[0], self, solid[1], solid[2])
 		Props.wall(self, solid[3], solid[1] + Vector3(0, 1, 0))
 	Props.make("props/escalera", self, LADDER + Vector3(0, 0, -0.55)).rotation.x = -0.12
-	Props.make("props/caja", self, Vector3(-3.9, 0, 3.0), 0.4)
+	Props.make("props/caja", self, Vector3(2.35, 0, 3.05), 0.4)
+	_make_racks()
 	Props.make("props/silla", self, Vector3(3.1, 0, -0.55), PI / 2 + 0.3)
 	Props.make("props/cuadro2", self, Vector3(-0.4, 1.8, 3.46), PI)
 	for at: Array in [[Vector3(-0.4, 2.62, 1.9), 2.6, 7.5], [Vector3(3.3, 2.62, -0.8), 1.15, 6.0]]:
@@ -53,7 +60,6 @@ func _room() -> void:
 		o.omni_range = at[2]
 		o.shadow_enabled = at[1] > 2.0
 		add_child(o)
-		_bulb = o
 
 
 static func environment() -> Environment:
@@ -72,6 +78,51 @@ static func environment() -> Environment:
 	e.glow_bloom = 0.04
 	e.glow_hdr_threshold = 0.9
 	return e
+
+
+## Hueco de cada planta en su estantería (cinco por balda).
+static func slot(rack: Vector3, plant: String) -> Vector3:
+	var i := Cellar.PLANTS.keys().find(plant)
+	return rack + Vector3(0.02, 1.22 if i < 5 else 0.70, 0.62 - (i % 5) * 0.31)
+
+
+func _make_racks() -> void:
+	for k: String in Cellar.PLANTS:
+		for part: Array in [["bags", BAG_RACK, "b_"], ["leaves", LEAF_RACK, "h_"]]:
+			var at := slot(part[1], k)
+			var list: Array[Node3D] = []
+			for n in 6:
+				var off := Vector3(0.10 - (n / 2) * 0.10, 0, 0.062 * (1 if n % 2 else -1)) if part[0] == "bags" else Vector3(0.05 - (n % 2) * 0.10, (n / 2) * 0.05, 0.03 * (n % 3 - 1))
+				list.append(Props.make("props/" + part[2] + k, self, at + off, PI / 2 + n * (0.1 if part[0] == "bags" else 2.0), 1.05 if part[0] == "bags" else 1.15))
+			var tag := Sprite3D.new()
+			tag.texture = load("res://assets/ui/p_%s.png" % k)
+			tag.pixel_size = 0.13 / 192.0
+			tag.position = at + Vector3(0.235, -0.055, 0)
+			tag.rotation.y = PI / 2
+			tag.shaded = false
+			add_child(tag)
+			_racks[part[0]][k] = [list, tag]
+	Props.label(self, "BOLSAS", BAG_RACK + Vector3(0.25, 1.88, 0), 60, Color(0.95, 0.9, 0.8), false).rotation.y = PI / 2
+	Props.label(self, "HOJAS", LEAF_RACK + Vector3(0.25, 1.88, 0), 60, Color(0.95, 0.9, 0.8), false).rotation.y = PI / 2
+	# En la mesa: bolsitas vacías y las hojas que tocan ahora.
+	for i in 6:
+		_empty.append(Props.make("props/bolsitas_vacias", self, PACK + Vector3(-0.12 - (i % 3) * 0.13, 0.866, -0.16 + (i / 3) * 0.12), i * 0.2, 1.1))
+	for k: String in Cellar.PLANTS:
+		_loose[k] = Props.make("props/h_" + k, self, PACK + Vector3(0.45, 0.935, 0.0), 0.6, 1.3)
+
+
+func _draw_racks() -> void:
+	for part: Array in [["bags", cellar.bags], ["leaves", cellar.leaves]]:
+		for k: String in Cellar.PLANTS:
+			var n: int = part[1].get(k, 0)
+			var r: Array = _racks[part[0]][k]
+			for i in r[0].size():
+				r[0][i].visible = i < n
+			r[1].visible = cellar.known.has(k)
+	for i in _empty.size():
+		_empty[i].visible = i < ceili(cellar.bags_empty / 9.0)
+	for k: String in _loose:
+		_loose[k].visible = k == packing
 
 
 func _make_pot(i: int) -> void:
@@ -95,6 +146,7 @@ func _make_pot(i: int) -> void:
 
 
 func update() -> void:
+	_draw_racks()
 	for i in _pots.size():
 		var v := _pots[i]
 		v.root.visible = i < cellar.pot_count()

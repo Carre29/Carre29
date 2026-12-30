@@ -8,6 +8,10 @@ const RUN := 7.4
 const JUMP := 4.9
 const GRAVITY := 14.0
 const REACH := 3.2
+# Lo que pone la barra mientras se hace cada cosa.
+const WORK := {"plant": "Plantando", "water": "Regando", "spray": "Echando insecticida", "squash": "Quitando bichos", "harvest": "Recogiendo", "drop_lemons": "Dejando limones",
+	"serve": "Sirviendo", "take_box": "Cogiendo la caja", "unpack": "Poniendo las cosas", "pot_plant": "Plantando", "pot_water": "Regando", "pot_pick": "Cosechando", "pack": "Embolsando",
+	"take_bag": "Cogiendo", "store_bags": "Dejando las bolsas", "deliver": "Entregando", "shed": "Abriendo", "hatch": "Abriendo", "down": "Bajando", "up": "Subiendo"}
 
 # Partida aparte para probar el sótano sin tocar la normal. Sobrevive al recargar la escena.
 static var trial := false
@@ -22,6 +26,7 @@ var hands := Hands.new()
 var player := CharacterBody3D.new()
 var camera := Camera3D.new()
 var seed_pick := "azul"
+var pack_pick := ""
 var inside := false
 var _cellar_env := CellarView.environment()
 var _job := {}  # acción en marcha: {thing, t, time, anim}
@@ -29,7 +34,6 @@ var _released := true  # hay que soltar la tecla antes de repetir
 var _press := 0  # pasos hechos al exprimir a mano
 var _save_t := 0.0
 var _bob := 0.0
-var _step := 0.0
 var _vy := 0.0
 var _kick_hit := false
 var _intro: Intro
@@ -163,7 +167,6 @@ func _physics_process(dt: float) -> void:
 	var on_floor := player.position.y <= 0.021
 	if free and on_floor and Input.is_action_just_pressed("jump"):
 		_vy = JUMP
-		sounds.play("salto")
 	var speed := RUN if Input.is_action_pressed("run") else WALK
 	if not sim.hands.box.is_empty():
 		speed *= 0.82
@@ -172,17 +175,11 @@ func _physics_process(dt: float) -> void:
 	player.velocity = flat + Vector3(0, _vy, 0)
 	player.move_and_slide()
 	if player.position.y <= 0.02:
-		if _vy < -2.0:
-			sounds.play("paso")
 		player.position.y = 0.02
 		_vy = 0.0
 	var moved := Vector2(player.velocity.x, player.velocity.z).length()
 	if on_floor:
 		_bob += dt * moved * 1.9
-		_step += dt * moved
-		if _step > 2.3:
-			_step = 0.0
-			sounds.play("paso")
 	camera.position.y = 1.62 + sin(_bob) * 0.022
 	_save_t += dt
 	if _save_t > 20.0:
@@ -219,7 +216,7 @@ func _things() -> Array[Dictionary]:
 		return _box_things()
 	for b: Dictionary in sim.boxes:
 		var what: Array = b.items.keys().map(func(k: String) -> String: return Sim._level_name(k, sim.up.get(k, 0)))
-		out.append({"key": "box%d" % b.id, "pos": b.pos + Vector3(0, 0.3, 0), "action": "take_box", "arg": b.id, "label": "Coger: " + ", ".join(what), "time": 0.25})
+		out.append({"key": "box%d" % b.id, "pos": b.pos + Vector3(0, 0.3, 0), "action": "take_box", "arg": b.id, "label": "Coger: " + ", ".join(what), "time": 0.3})
 	for i in Sim.PLOTS.size():
 		var o := sim.plot_option(i)
 		if o.label != "":
@@ -236,7 +233,7 @@ func _things() -> Array[Dictionary]:
 		elif sim.cups < 1:
 			press.merge({"action": "", "label": "No te quedan vasos"}, true)
 		out.append(press)
-	var stand := {"key": "stand", "pos": Sim.STAND + Vector3(0, 0.95, 0.1), "action": "serve", "arg": null, "label": "Servir", "time": 0.4}
+	var stand := {"key": "stand", "pos": Sim.STAND + Vector3(0, 0.95, 0.1), "action": "serve", "arg": null, "label": "Servir", "time": 0.5}
 	if sim.queue().is_empty():
 		stand.merge({"action": "", "label": ""}, true)
 	elif sim.glasses < 1:
@@ -255,10 +252,11 @@ func _things() -> Array[Dictionary]:
 		out.append({"key": "down", "pos": Garden.HATCH + Vector3(0, 0.2, 0), "action": "down", "arg": null, "label": "Bajar al sótano", "time": 0.2})
 	for o in sim.cellar.orders:
 		if o.accepted:
-			var ready: bool = sim.cellar.bags.get(o.plant, 0) >= o.qty
+			var have: int = sim.hands.bags.get(o.plant, 0)
+			var ready: bool = have >= o.qty
 			var text := "Entregar (%s)" % Sim.euros(o.pay)
 			if not ready:
-				text = "Quiere %d × %s" % [o.qty, Cellar.PLANTS[o.plant].name]
+				text = "Quiere %d × %s. Llevas %d" % [o.qty, Cellar.PLANTS[o.plant].name, have]
 			elif sim.cellar.cop_near(o.pos):
 				text += "   ¡POLICÍA CERCA!"
 			out.append({"key": "buyer%d" % o.id, "pos": o.pos + Vector3(0, 1.3, 0), "action": "deliver" if ready else "", "arg": o.id, "label": text, "time": 0.5})
@@ -269,14 +267,14 @@ func _things() -> Array[Dictionary]:
 func _box_things() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if not sim.box_for("shelf").is_empty():
-		out.append({"key": "to_shelf", "pos": Sim.SHELF + Vector3(0, 1.0, 0), "action": "unpack", "arg": "shelf", "label": "Colocar en la estantería", "time": 0.7})
+		out.append({"key": "to_shelf", "pos": Sim.SHELF + Vector3(0, 1.0, 0), "action": "unpack", "arg": "shelf", "label": "Colocar en la estantería", "time": 1.4})
 	if not sim.box_for("table").is_empty():
 		var swap: bool = sim.box_for("table").has("juicer")
-		out.append({"key": "to_table", "pos": Sim.STAND + Vector3(0, 0.9, 0), "action": "unpack", "arg": "table", "label": "Cambiar la exprimidora" if swap else "Montar en el puesto", "time": 0.9})
+		out.append({"key": "to_table", "pos": Sim.STAND + Vector3(0, 0.9, 0), "action": "unpack", "arg": "table", "label": "Cambiar la exprimidora" if swap else "Montar en el puesto", "time": 1.6})
 	if not sim.box_for("garden").is_empty():
 		for i in Sim.PLOTS.size():
 			if sim.plots[i].owned:
-				out.append({"key": "to_garden%d" % i, "pos": Sim.PLOTS[i] + Vector3(0, 0.5, 0), "action": "unpack", "arg": "garden", "label": "Montar en el huerto", "time": 0.9})
+				out.append({"key": "to_garden%d" % i, "pos": Sim.PLOTS[i] + Vector3(0, 0.5, 0), "action": "unpack", "arg": "garden", "label": "Montar en el huerto", "time": 1.6})
 	return out
 
 
@@ -292,15 +290,35 @@ func _cellar_things() -> Array[Dictionary]:
 		if o.action == "pot_plant" and c.seeds.size() > 1:
 			text += "      [%s] otra semilla" % Keys.label("alt")
 		out.append({"key": "pot%d" % i, "pos": CellarView.AT + CellarView.POTS[i] + Vector3(0, 0.6, 0), "action": o.action, "arg": arg, "label": text, "time": o.time})
-	var pick := c.pack_choice()
-	var pack := {"key": "pack", "pos": CellarView.AT + CellarView.PACK + Vector3(0, 0.95, 0), "action": "pack", "arg": pick, "label": "", "time": 0.55}
-	if pick == "":
-		pack.merge({"action": "", "label": "Mesa de bolsitas: necesitas hojas"}, true)
+	if c.leaves.get(pack_pick, 0) < 1:
+		pack_pick = c.pack_choice()
+	cellar_view.packing = pack_pick
+	var pack := {"key": "pack", "pos": CellarView.AT + CellarView.PACK + Vector3(0, 0.95, 0), "action": "pack", "arg": pack_pick, "label": "", "time": 0.7}
+	if pack_pick == "":
+		pack.merge({"action": "", "label": "Necesitas hojas para embolsar"}, true)
 	elif c.bags_empty < 1:
-		pack.merge({"action": "", "label": "No te quedan bolsitas"}, true)
+		pack.merge({"action": "", "label": "No te quedan bolsitas vacías"}, true)
 	else:
-		pack.label = "Embolsar %s (%d)" % [Cellar.PLANTS[pick].name, c.leaves[pick]]
+		pack.label = "Embolsar %s      Bolsitas: %d" % [Cellar.PLANTS[pack_pick].name, c.bags_empty]
+		if c.leaves.size() > 1:
+			pack.label += "      [%s] otra planta" % Keys.label("alt")
 	out.append(pack)
+	# Estantería de bolsas: coges solo lo que pide cada pedido.
+	for k: String in Cellar.PLANTS:
+		if c.bags.get(k, 0) > 0:
+			var asked := 0
+			for o in c.orders:
+				if o.accepted and o.plant == k:
+					asked += o.qty
+			var text := "Coger %s (hay %d)" % [Cellar.PLANTS[k].name, c.bags[k]]
+			if asked > 0:
+				text += "      Pedido: %d, llevas %d" % [asked, sim.hands.bags.get(k, 0)]
+			out.append({"key": "bag_" + k, "pos": CellarView.AT + CellarView.slot(CellarView.BAG_RACK, k) + Vector3(0, 0.06, 0), "action": "take_bag", "arg": k, "label": text, "time": 0.25})
+	if not sim.hands.bags.is_empty():
+		out.append({"key": "store", "pos": CellarView.AT + CellarView.BAG_RACK + Vector3(0, 0.25, 0), "action": "store_bags", "arg": null, "label": "Dejar las bolsas que llevas", "time": 0.4})
+	for k: String in Cellar.PLANTS:
+		if c.leaves.get(k, 0) > 0:
+			out.append({"key": "leaf_" + k, "pos": CellarView.AT + CellarView.slot(CellarView.LEAF_RACK, k) + Vector3(0, 0.06, 0), "action": "", "arg": null, "label": "Hojas de %s: %d" % [Cellar.PLANTS[k].name, c.leaves[k]], "time": 0.0})
 	out.append({"key": "cross", "pos": CellarView.AT + CellarView.CROSS + Vector3(0, 1.05, 0), "action": "ui_terminal", "arg": "Cruces", "label": "Cruzar plantas", "time": 0.0})
 	out.append({"key": "desk", "pos": CellarView.AT + CellarView.DESK + Vector3(0, 1.15, 0), "action": "ui_terminal", "arg": "Pedidos", "label": "Usar el ordenador viejo", "time": 0.0})
 	out.append({"key": "up", "pos": CellarView.AT + CellarView.LADDER + Vector3(0, 1.4, -0.4), "action": "up", "arg": null, "label": "Subir", "time": 0.2})
@@ -334,7 +352,10 @@ func _interact(dt: float) -> void:
 		_released = true
 	if not _job.is_empty():
 		_work(dt)
-		ui.prompt("")
+		if _job.is_empty():
+			ui.prompt("")
+		else:
+			ui.work(WORK.get(_job.thing.action, _job.thing.label), _job.t / _job.time)
 		return
 	var t := looked_at()
 	if t.get("key", "") != "press":
@@ -355,7 +376,7 @@ func _interact(dt: float) -> void:
 	if anim == "press":
 		anim = "cut" if _press == 0 else "press"
 	_job = {"thing": t, "t": 0.0, "time": t.time, "anim": anim}
-	var noise: String = {"cut": "cortar", "press": "exprimir", "water": "regar", "pot_water": "regar", "spray": "spray", "serve": "servir", "unpack": "abrir_caja"}.get(anim, "")
+	var noise: String = {"cut": "cortar", "press": "exprimir", "water": "regar", "pot_water": "regar", "spray": "spray", "unpack": "abrir_caja"}.get(anim, "")
 	if noise != "":
 		sounds.play(noise)
 
@@ -378,7 +399,6 @@ func _finish(t: Dictionary) -> void:
 			if _press >= 3:
 				_press = 0
 				_act("press", null)
-				sounds.play("vaso")
 		"ui_net", "ui_shop":
 			_open(func() -> void: ui.open_shop("net" if t.action == "ui_net" else t.arg))
 		"ui_terminal":
@@ -403,32 +423,44 @@ func _alt(t: Dictionary) -> void:
 	if not sim.hands.box.is_empty():
 		var at := player.position - player.basis.z * 0.9
 		_act("drop_box", Vector3(at.x, 0, at.z))
+	elif t.get("action", "") == "pack":
+		var plants: Array = sim.cellar.leaves.keys()
+		pack_pick = plants[(plants.find(pack_pick) + 1) % plants.size()]
 	elif t.get("action", "") == "pot_plant":
 		var all: Array = sim.cellar.seeds.keys()
 		seed_pick = all[(all.find(seed_pick) + 1) % all.size()]
 
 
-# La patada se puede dar siempre; si hay un ladrón delante, cae.
+# La patada se puede dar siempre y en cualquier sitio. Si hay alguien delante, cae.
 func _kick(_dt: float) -> void:
-	if ui.busy():
+	if ui.busy() or inside:
 		return
-	if Input.is_action_just_pressed("kick") and not hands.kicking() and sim.hands.box.is_empty():
+	var warned := sim.thief_caught_red_handed() and _in_front(sim.thief.pos, 4.5)
+	# Con el ladrón delante también vale la tecla de usar.
+	var pressed := Input.is_action_just_pressed("kick") or (warned and Input.is_action_just_pressed("use"))
+	if pressed and not hands.kicking() and sim.hands.box.is_empty():
 		hands.kick()
 		_kick_hit = false
-		sounds.play("salto")
-	if hands.kicking() and not _kick_hit and _thief_in_front(2.3):
-		_kick_hit = true
-		_act("shoo", null)
-	if sim.shoo_possible() and _thief_in_front(4.5):
+		_job = {}
+		_released = false
+	if hands.kicking() and not _kick_hit:
+		if sim.shoo_possible() and _in_front(sim.thief.pos, 2.9):
+			_kick_hit = true
+			_act("shoo", null)
+		else:
+			for c in sim.customers:
+				if c.state not in ["down", "take"] and _in_front(c.pos, 2.1):
+					_kick_hit = true
+					_act("kick", c.id)
+					break
+	if warned:
 		ui.prompt("¡Dale una patada!", "kick")
 
 
-func _thief_in_front(reach: float) -> bool:
-	if not sim.shoo_possible() or inside:
-		return false
-	var to: Vector3 = sim.thief.pos - player.position
+func _in_front(pos: Vector3, reach: float) -> bool:
+	var to := pos - player.position
 	to.y = 0.0
-	return to.length() < reach and (to.length() < 0.9 or (-player.basis.z).dot(to.normalized()) > 0.6)
+	return to.length() < reach and (to.length() < 0.9 or (-player.basis.z).dot(to.normalized()) > 0.5)
 
 
 ## En multijugador, un amigo enviaría esta acción al anfitrión en vez de
@@ -456,7 +488,6 @@ func _on_event(kind: String, data: Dictionary) -> void:
 			ui.refresh_dad()
 			_save()
 		"served":
-			sounds.play("feliz_" + Person.voice(Person.of(data.look)))
 			ui.money_pop(data.amount + data.clean)
 		"sold": ui.money_pop(data.amount)
 		"lost": sounds.play("enfado_" + Person.voice(Person.of(data.look)))
@@ -467,6 +498,8 @@ func _on_event(kind: String, data: Dictionary) -> void:
 			sounds.play("caer", 1.1)
 			if data.n > 0:
 				ui.toast("Recuperas %d limones" % data.n, good)
+			elif data.has("innocent"):
+				ui.toast("¡Ese no había hecho nada! Pierdes fama", bad)
 		"bought":
 			ui.toast("El camión está de camino" if data.where == "net" else "Llévate la caja a casa", good)
 			_save()
@@ -480,10 +513,11 @@ func _on_event(kind: String, data: Dictionary) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			_save()
 		"hatch":
-			ui.toast("Una luz morada, olor a planta rara...", secret)
+			ui.toast("Una escalera que baja a oscuras...", secret)
 			_save()
 		"order": ui.toast("Mensaje nuevo: quieren %s" % data.text, secret)
-		"accepted": ui.toast("Te esperan: %s" % data.name, secret)
+		"accepted": ui.toast("Va a venir a buscarlo. Sitio: %s" % data.name, secret, 5.0)
+		"arrived": ui.toast("Ya te esperan. Sitio: %s" % data.name, Color("d9b8ff"), 9.0)
 		"delivered":
 			ui.toast("+ %s en dinero sucio" % Sim.euros(data.amount), secret)
 			_save()

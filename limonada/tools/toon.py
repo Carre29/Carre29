@@ -249,6 +249,10 @@ def animate(arm, joints):
     still('talk',60,lambda f,t: pose(f,LG,{'L':18+8*S(2*t),'R':26+12*S(3*t)},{'L':58+14*S(3*t),'R':66+16*S(2*t+.2)},1,4*S(t),0,3*S(3*t)))
     still('pick',36,lambda f,t: pose(f,LG,{'L':70+24*S(2*t),'R':88+24*S(2*t+.5)},{'L':44+20*S(2*t),'R':40+20*S(2*t+.5)},5,3*S(t),0,-14))
     still('serve',36,lambda f,t: pose(f,LG,{'L':20,'R':32+34*max(0,S(t))},{'L':54,'R':62-36*max(0,S(t))},4+4*max(0,S(t)),-6*max(0,S(t)),0,4))
+    # coger algo de la mesa: alarga el brazo derecho, lo agarra y lo trae
+    def reach(f,t):
+        k=G(t,.42,.24); h=min(1,max(0,(t-.42)/.4)); pose(f,LG,{'L':2,'R':4+58*k+20*h*(1-k)},{'L':14,'R':18+6*k+58*h*(1-.4*k)},2+11*k,-7*k,0,3+8*k)
+    still('take',30,reach,2)
     # andar con un vaso en la mano derecha
     a=action('walk_cup')
     for f in range(31):

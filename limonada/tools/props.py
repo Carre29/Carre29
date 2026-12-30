@@ -145,7 +145,7 @@ cyl(.012,.30,(0,0,.15),'metal_dark'); lathe([(.03,0),(.035,.02),(.022,.05)],(0,0
 box((.09,.09,1.05),(0,0,.525),'T_dark',.008); box((.22,.42,.15),(0,0,1.13),'green',.01); lathe([(.11,-.21),(.11,.21)],(0,0,1.205),'green',28,(90,0,0)); box((.012,.10,.06),(.125,.08,1.25),'red',.003); save('buzon')
 lathe([(.11,0),(.12,.12),(.07,.2),(.05,.6),(.04,4.6)],(0,0,0),'metal_dark',20); tube([(0,0,4.55),(0,-.2,4.85),(0,-.7,4.98),(0,-1.1,4.95)],.032,'metal_dark'); box((.24,.60,.09),(0,-1.3,4.93),'metal_dark',.03); box((.18,.48,.02),(0,-1.3,4.88),'light',.005); save('farola')
 for a in((1.9,.16,0,.87),(1.9,.16,0,-.87),(.16,1.6,.87,0),(.16,1.6,-.87,0)): box((a[0],a[1],.14),(a[2],a[3],.05),'T_concrete',.01)
-box((1.58,1.58,.02),(0,0,.01),'violet',.001); save('trampilla_marco')
+save('trampilla_marco')
 for i in range(6): box((.262,1.58,.045),(-.66+i*.264,-.79,.03),'T_dark',.006)
 for y in(-.25,-1.33): box((1.6,.09,.014),(0,y,.06),'metal_dark',.003)
 box((.10,.13,.05),(0,-1.45,.085),'brass',.012); tube(arc((0,-1.40,.11),.035,0,180,10,'xy'),.009,'chrome'); save('trampilla_tapa')
@@ -159,8 +159,7 @@ def jar(x,y,z,c,s=1): lathe([(.05*s,0),(.055*s,.01),(.055*s,.13*s),(.045*s,.15*s
 def bag(x,y,z,c,a=0):
     b=ball(.05,(x,y,z+.045),'clear',(1,.55,1.05),14); ball(.036,(x,y,z+.036),c,(1,.6,.85),12); cyl(.014,.02,(x,y,z+.095),'clear',n=8); lathe([(.012,0),(.030,.022)],(x,y,z+.10),'clear',8)
 table('mesa_bolsas','T_oak'); box((.30,.24,.05),(-.45,0,.895),'steel',.01); box((.24,.20,.012),(-.45,-.01,.928),'metal',.004); box((.10,.012,.03),(-.45,-.122,.895),'crt',.002)
-for i,c in enumerate(('azul','verde','roja')): bag(.10+i*.13,.12,.865,c)
-box((.22,.16,.10),(.55,.10,.915),'T_oak',.006); box((.16,.12,.03),(.20,-.18,.88),'clear',.004); jar(.72,-.16,.865,'oro',.9); save('mesa_bolsas')
+box((.22,.16,.10),(.55,.10,.915),'T_oak',.006); box((.16,.12,.03),(.20,-.18,.88),'clear',.004); save('mesa_bolsas')
 table('mesa_cruces','steel')
 for x,c in((-.48,'flask1'),(.48,'flask2')): lathe([(.02,0),(.11,.03),(.13,.10),(.10,.18),(.035,.24),(.035,.32),(.042,.325)],(x,0,.90),'clear',22); lathe([(.02,.01),(.10,.035),(.12,.10),(1e-5,.12)],(x,0,.90),c,22); cyl(.12,.03,(x,0,.88),'metal_dark')
 lathe([(.05,0),(.17,.05),(.20,.16),(.17,.27),(.10,.31),(1e-5,.315)],(0,0,.98),'clear',26); lathe([(.05,.01),(.16,.05),(.185,.13),(1e-5,.14)],(0,0,.98),'violet',26); cyl(.13,.10,(0,0,.92),'metal_dark'); box((.10,.02,.04),(0,-.125,.92),'crt',.003)
@@ -186,6 +185,8 @@ save('escalera')
 tube([(0,0,0),(0,0,-.42)],.008,'dark',6); lathe([(.02,0),(.17,-.13),(.175,-.135),(.165,-.13),(.018,-.01)],(0,0,-.42),'green',22); ball(.045,(0,0,-.55),'light'); save('lampara_techo')
 lathe([(.27,0),(.29,.04),(.29,.28),(.305,.30),(.29,.32),(.29,.56),(.305,.58),(.29,.60),(.29,.84),(.27,.88)],(0,0,0),'blue',24); cyl(.04,.02,(.14,0,.885),'metal_dark'); save('bidon')
 bag(0,0,0,'blanco'); save('bolsita')
+for i in range(9): box((.10,.075,.004),(.002*(i%3),.002*(i%2),.004+i*.006),'clear' if i%2 else 'cup',.001,(0,0,(i*7)%9-4))
+save('bolsitas_vacias')
 # --- plantas inventadas: cada básica tiene su forma de hoja y de flor; los cruces mezclan las dos
 SH={'azul':('ancha','nube'),'verde':('fina','espiga'),'roja':('punta','luna'),'oro':('redonda','gota')}
 def leafm(p,d,L,W,kind,m='leafd',droop=.35):
@@ -214,6 +215,12 @@ def plant(n,a,b=None):
         q=.50+.42*i/k; ang=i*2.4+1.1; R=.30-.17*q; p=(math.cos(ang)*R,math.sin(ang)*R,H*q+.10); tube([(0,0,H*q),(p[0]*.6,p[1]*.6,H*q+.05),p],.006,'stem',6); bloom(p,F2 if i%2 else F1,(b or a) if i%2 else a,.72,rg)
     save('p_'+n)
 for n,a,b in(('azul','azul',None),('verde','verde',None),('roja','roja',None),('oro','oro',None),('globo','azul','verde'),('opera','azul','roja'),('karaoke','verde','roja'),('pluma','azul','oro'),('siesta','verde','oro'),('eco','roja','oro')): plant(n,a,b)
+# por planta: bolsita llena y montoncito de hojas con su flor
+for n,a,b in(('azul','azul',None),('verde','verde',None),('roja','roja',None),('oro','oro',None),('globo','azul','verde'),('opera','azul','roja'),('karaoke','verde','roja'),('pluma','azul','oro'),('siesta','verde','oro'),('eco','roja','oro')):
+    b=b or a; bag(0,0,0,a); ball(.026,(.014,-.010,.055),b,(1,.7,.9),10); save('b_'+n)
+    rg=random.Random(5)
+    for i in range(7): g=i*2.4; leafm((0,0,.012+.004*i),(math.cos(g),math.sin(g),.12),.12,.032,SH[a][0] if i%2 else SH[b][0],droop=.1)
+    bloom((-.022,0,.045),SH[a][1],a,.62,rg); bloom((.035,.015,.04),SH[b][1],b,.55,rg); save('h_'+n)
 tube([(0,0,0),(.01,0,.10),(0,0,.18)],.008,'stem',6)
 for i in range(4): a=i*1.57; leafm((0,0,.10+.02*i),(math.cos(a),math.sin(a),.6),.13,.036,'ancha')
 save('p_brote')

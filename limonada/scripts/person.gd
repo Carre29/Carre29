@@ -31,7 +31,7 @@ static func create(who: String) -> Person:
 	var body := Props.make("people/" + who, p)
 	p.anim = body.find_child("AnimationPlayer")
 	for a in p.anim.get_animation_list():
-		p.anim.get_animation(a).loop_mode = Animation.LOOP_NONE if a == "fall" else Animation.LOOP_LINEAR
+		p.anim.get_animation(a).loop_mode = Animation.LOOP_NONE if a in ["fall", "take"] else Animation.LOOP_LINEAR
 	for m: MeshInstance3D in body.find_children("*", "MeshInstance3D", true, false):
 		if m.find_blend_shape_by_name("happy") >= 0:
 			p._faces.append(m)
@@ -42,7 +42,7 @@ static func create(who: String) -> Person:
 
 
 func play(a: String, speed := 1.0) -> void:
-	if anim.current_animation != a and anim.assigned_animation != a or (a != "fall" and not anim.is_playing()):
+	if anim.current_animation != a and anim.assigned_animation != a or (a not in ["fall", "take"] and not anim.is_playing()):
 		anim.play(a, 0.2)
 	anim.speed_scale = speed
 
@@ -51,8 +51,8 @@ func set_mood(m: String) -> void:
 	_mood_to = m
 
 
-## Vaso en la mano derecha, para quien se lleva su limonada.
-func hold_cup() -> void:
+## Vaso (o bolsa) en la mano derecha, para quien se lleva lo suyo.
+func hold_cup(what := "vaso") -> void:
 	if _cup:
 		return
 	var sk: Skeleton3D = find_children("*", "Skeleton3D", true, false)[0]
@@ -61,7 +61,7 @@ func hold_cup() -> void:
 			var at := BoneAttachment3D.new()
 			at.bone_name = bone
 			sk.add_child(at)
-			_cup = Props.make("props/vaso", at, Vector3(0, 0.07, 0.03))
+			_cup = Props.make("props/" + what, at, Vector3(0, 0.07, 0.03))
 			_cup.rotation.x = PI / 2
 			return
 

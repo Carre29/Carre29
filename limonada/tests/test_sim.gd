@@ -86,7 +86,7 @@ func _initialize() -> void:
 	check(s.act("family") == "" and s.act("family") == "" and s.money == 0 and s.act("family") != "", "pagar a papá")
 	check(s.act("hatch") != "" and s.act("key") == "" and s.act("shed") == "" and s.act("hatch") == "" and s.hatch_open, "llave, trastero y trampilla")
 	# Día y noche
-	s = ready_sim(3); s.price = 100; s.lemons = 200; s.cups = 200; s.up.juicer = 1; s.staff.seller = true; s.money = 5000
+	s = ready_sim(3); s.price = 100; s.lemons = 200; s.cups = 200; s.up.juicer = 1; s.staff.seller = true; s.money = 9000
 	run(s, Sim.DAY_TIME + 30)
 	check(s.is_night() and s.customers.filter(func(c: Dictionary) -> bool: return c.state == "walk").is_empty(), "de noche no vienen clientes")
 	check(s.today.served > 10 and s.today.sales == s.today.served * 100, "la vendedora vende y se apunta")
@@ -94,15 +94,17 @@ func _initialize() -> void:
 	s.event.connect(func(k: String, d: Dictionary) -> void:
 		if k == "day_end": reports.append(d))
 	var had := s.money
-	check(s.act("sleep") == "" and s.day == 2 and not s.is_night() and s.money == had - 4000, "dormir paga el sueldo")
-	check(reports[0].day == 1 and reports[0].profit == reports[0].sales - 4000 - reports[0].spent, "resumen del día")
+	check(s.act("sleep") == "" and s.day == 2 and not s.is_night() and s.money == had - 8000, "dormir paga el sueldo")
+	check(reports[0].day == 1 and reports[0].profit == reports[0].sales - 8000 - reports[0].spent, "resumen del día")
 	s.money = 100
 	check(s.act("sleep") == "" and not s.staff.seller, "sin sueldo se va")
 	# Recolector
-	s = ready_sim(3); s.money = 6000
+	s = ready_sim(3); s.money = 8000
 	check(s.act("hire", "picker") == "" and s.act("hire", "picker") != "" and s.act("hire", "rey") != "" and s.money == 0, "contratar")
 	s.up.sprinkler = 1; run(s, 120)
-	check(s.lemons >= 8, "el recolector llena el cajón (%d)" % s.lemons)
+	check(s.lemons >= 8, "el jardinero llena el cajón (%d)" % s.lemons)
+	s.spray = 2; s.plots[0].bugs = 0.5; run(s, 25)
+	check(s.plots[0].bugs == 0.0 and s.spray == 1, "y echa insecticida")
 	# Precio: caro no vende, barato sí
 	s = ready_sim(4); s.act("price", 500); run(s, 120)
 	check(s.queue().is_empty(), "a 5 € nadie hace cola")
@@ -116,7 +118,7 @@ func _initialize() -> void:
 	s = ready_sim(5); s.stats.squeezed = 0
 	s._next_thief = 0.0; s.plots[0].merge({"ripe": 5, "growth": 1.0}, true)
 	s.tick(0.1)
-	check(not s.thief.is_empty() and not s.shoo_possible(), "en la acera parece un peatón más")
+	check(not s.thief.is_empty() and not s.thief_caught_red_handed(), "en la acera parece un peatón más")
 	for i in 600:
 		s.tick(0.1)
 		if s.thief.get("loot", 0) > 0: break
@@ -126,6 +128,21 @@ func _initialize() -> void:
 	check(s.thief.state == "flee", "se levanta y huye")
 	run(s, 15)
 	check(s.thief.is_empty(), "desaparece")
+	s = ready_sim(5); s.stats.squeezed = 0
+	s._next_thief = 0.0; s.plots[0].merge({"ripe": 5, "growth": 1.0}, true); s.tick(0.1)
+	check(s.act("shoo") == "" and s.thief.state == "down", "patada en plena calle")
+	s = ready_sim(5); s.stats.squeezed = 0
+	s._next_thief = 0.0; s.plots[0].merge({"ripe": 5, "growth": 1.0}, true); s.tick(0.1); s.plots[0].ripe = 0
+	for i in 600:
+		s.tick(0.1)
+		if s.thief.is_empty() or s.thief.state == "flee": break
+		s.plots[0].ripe = 0
+	check(s.thief.loot == 0 and s.act("shoo") == "", "patada aunque no haya robado nada")
+	s = ready_sim(5); s.rep = 2.0
+	s.customers.assign([{"id": 7, "pos": Vector3(9, 0, 9.6), "dir": 1.0, "state": "walk", "mood": "", "cup": false, "t": 0.0, "patience": 1.0, "say": "", "say_t": 0.0, "max_price": 100, "look": 1}])
+	check(s.act("kick", 7) == "" and s.customers[0].state == "down" and s.rep == 1.5 and s.act("kick", 7) != "", "patada a un inocente: pierdes fama")
+	run(s, 6)
+	check(s.customers.is_empty() or s.customers[0].state == "leave", "se levanta y se va")
 	var visits := []
 	for lvl in 4:
 		s = ready_sim(5); s.up.fence = lvl; s.stats.squeezed = 0
@@ -141,7 +158,7 @@ func _initialize() -> void:
 	var t := Sim.new(7)
 	check(t.from_dict(bytes_to_var(var_to_bytes(s.to_dict()))), "carga")
 	check(t.to_dict() == s.to_dict(), "carga idéntica")
-	check(not Sim.new().from_dict({}) and not Sim.new().from_dict({"version": 5}), "rechaza basura")
+	check(not Sim.new().from_dict({}) and not Sim.new().from_dict({"version": 6}), "rechaza basura")
 	var old := s.to_dict(); old.version = 3; old.erase("cellar")
 	check(t.from_dict(old) and t.cellar.seeds == {"azul": 2}, "carga partidas de antes del sótano")
 	old = {"version": 4, "started": true, "time": 9.0, "money": 77, "up": {"plot": 1, "key": 1, "fence": 1, "sign": 2, "can": 0, "juicer": 1, "sprinkler": 0}, "hatch_open": true}
@@ -203,7 +220,16 @@ func cellar_tests() -> void:
 	check(s.act("accept", id) == "" and s.act("accept", id) != "" and s.act("reject", id) != "", "aceptar")
 	run(s, 15)
 	var pay: int = c.orders[0].pay
-	check(s.act("deliver", id) == "" and c.cash == pay and c.delivered == 1, "entregar cobra en sucio")
+	check(s.act("deliver", id) != "", "con las bolsas en la estantería no se entrega")
+	check(s.act("take_bag", "oro") != "" and s.act("take_bag", 4) != "", "coger bolsas que no hay")
+	for i in c.orders[0].qty: s.act("take_bag", "azul")
+	check(s.act("store_bags") == "" and s.hands.bags.is_empty() and c.bags == {"azul": 2} and s.act("store_bags") != "", "devolver a la estantería")
+	c.bags = {"azul": 9}
+	for i in 9: s.act("take_bag", "azul")
+	check(s.hands.bags == {"azul": 6} and c.bags == {"azul": 3}, "caben 6 encima")
+	check(s.act("deliver", id) == "" and c.cash == pay and c.delivered == 1 and c.leaving.size() == 1, "entregar cobra en sucio")
+	run(s, 20)
+	check(c.leaving.is_empty(), "el comprador se va andando")
 	var money := s.money
 	c.cash = 700; s.glasses = 2; s.price = 100
 	s.customers.assign([{"id": 1, "pos": Vector3(Sim.STAND.x, 0, Sim.QUEUE_Z), "dir": 1.0, "state": "queue", "patience": 1.0, "say": "", "say_t": 0.0, "max_price": 500, "look": 1}])
@@ -212,7 +238,7 @@ func cellar_tests() -> void:
 	check(s.act("market", "seed:roja") != "" and s.act("market", "seed:globo") != "" and s.act("market", "nada") != "", "lo que no se vende")
 	check(s.act("market", "seed:verde") == "" and c.cash == 0 and s.money == 100, "paga primero en sucio")
 	c.orders.assign([{"id": 99, "plant": "azul", "qty": 1, "place": 2, "pay": 1000, "accepted": true, "t": 50.0, "pos": Cellar.PLACES[2].pos, "look": 1}])
-	c.bags = {"azul": 1}; c.cash = 1000; c.cop = {"pos": Cellar.PLACES[2].pos + Vector3(5, 0, 0), "dir": 1.0}
+	s.hands.bags = {"azul": 1}; c.cash = 1000; c.cop = {"pos": Cellar.PLACES[2].pos + Vector3(5, 0, 0), "dir": 1.0}
 	check(s.act("deliver", 99) == "" and c.cash == 800 and c.stats.caught == 1 and c.orders.is_empty(), "el policía te pilla")
 	c.orders.assign([{"id": 100, "plant": "azul", "qty": 1, "place": 0, "pay": 1000, "accepted": true, "t": 0.05, "pos": Cellar.PLACES[0].pos, "look": 1}])
 	s.tick(0.1)
@@ -236,6 +262,7 @@ func cellar_bot(seed_value: int) -> void:
 			if not o.accepted and c.bags.get(o.plant, 0) + c.leaves.get(o.plant, 0) >= o.qty: s.act("accept", o.id); busy = 3.0; done = true; break
 			if o.accepted and c.bags.get(o.plant, 0) >= o.qty and not c.cop_near(o.pos):
 				var before := c.cash
+				for k in o.qty: s.act("take_bag", o.plant)
 				if s.act("deliver", o.id) == "": busy = 25.0; earned += c.cash - before; done = true; break
 		if done: continue
 		for i in c.pot_count():
@@ -281,7 +308,7 @@ func bot(seed_value: int) -> void:
 			continue
 		if not s.boxes.is_empty() and s.hands.lemons == 0: s.act("take_box", s.boxes[0].id); busy = 3.0; continue
 		if s.is_night() and s.act("sleep") == "": busy = 5.0; continue
-		if s.shoo_possible(): s.act("shoo"); busy = 5.0; continue
+		if s.thief_caught_red_handed() and (s.thief.loot > 0 or s.thief.state == "steal"): s.act("shoo"); busy = 5.0; continue
 		var cart := {}
 		if s.cups < 5 and s.in_transit("cups") == 0: cart.cups = 2
 		if s.spray < 1 and s.stats.served > 10 and s.in_transit("spray") == 0: cart.spray = 1

@@ -1,6 +1,6 @@
 class_name Hands
 extends Node3D
-## Lo que se ve en primera persona: brazo, herramienta, caja, limones y patada.
+## Lo que se ve en primera persona: brazo, herramienta, caja y patada.
 ## Cada acción tiene su propio movimiento.
 
 const REST := Vector3(0.34, -0.62, -0.30)
@@ -10,10 +10,6 @@ var _grip: Node3D  # muñeca: gira la herramienta sin mover el brazo
 var _tools := {}
 var _drops := {}
 var _box: Node3D
-var _load: Node3D
-var _basket: Node3D
-var _bag: Node3D
-var _lemons: Array[Node3D] = []
 var _leg: Node3D
 var _kick_t := 9.0
 
@@ -26,7 +22,7 @@ func _ready() -> void:
 	_arm.add_child(_grip)
 	# herramienta: [modelo, posición en la mano, giro, tamaño]
 	var defs := {"water": ["regadera", Vector3(0, -0.20, -0.05), PI, 0.9], "spray": ["insecticida", Vector3(0, -0.10, -0.04), PI, 1.0], "harvest": ["limon", Vector3(0, 0, -0.09), 0.0, 1.0],
-		"plant": ["plantel", Vector3(0, -0.05, -0.06), 0.0, 0.8], "cut": ["cuchillo", Vector3(0, 0.0, -0.05), PI / 2, 1.0], "serve": ["vaso", Vector3(0, -0.05, -0.05), 0.0, 1.0],
+		"plant": ["plantel", Vector3(0, -0.05, -0.06), 0.0, 0.8], "cut": ["cuchillo", Vector3(0, 0.0, -0.05), PI / 2, 1.0],
 		"pack": ["bolsita", Vector3(0, -0.10, -0.06), 0.4, 1.4], "seed": ["p_brote", Vector3(0, -0.02, -0.06), 0.0, 0.9]}
 	for k: String in defs:
 		var d: Array = defs[k]
@@ -38,14 +34,6 @@ func _ready() -> void:
 		d.amount = 90
 		d.local_coords = false
 	_box = Props.make("props/caja_envio", self, Vector3(0, -0.72, -0.72), 0.0, 0.85)
-	_load = Node3D.new()
-	_load.position = Vector3(-0.36, -0.42, -0.66)
-	add_child(_load)
-	_basket = Props.make("props/cesta", _load, Vector3(0, -0.10, 0), 0.4)
-	_bag = Props.make("props/mochila", _load, Vector3(0, -0.24, 0), 0.6, 0.8)
-	for i in 5:
-		_lemons.append(Props.make("props/limon", _load, [Vector3(-0.06, 0, 0), Vector3(0.05, 0.0, 0.02), Vector3(0.0, 0.0, -0.09), Vector3(-0.01, 0.075, -0.02), Vector3(0.09, 0.05, -0.07)][i], i * 1.3, 0.8))
-		_lemons[i].rotation = Vector3(1.4, i * 1.7, 0.3)
 	_leg = Props.make("props/pierna", self, Vector3(0.12, -1.2, -0.2))
 	_leg.hide()
 	_arm.hide()
@@ -69,17 +57,13 @@ func update(dt: float, action: String, t: float, sim: Sim) -> void:
 		_leg.position = Vector3(0.10, -1.15, -0.05).lerp(Vector3(0.03, -0.42, -1.05), out)
 		_leg.rotation.x = lerpf(-0.7, 0.35, out)
 	_box.visible = not sim.hands.box.is_empty()
-	_load.visible = sim.hands.lemons > 0 and not _box.visible
-	_basket.visible = sim.up.basket == 1
-	_bag.visible = sim.up.basket == 2
-	for i in _lemons.size():
-		_lemons[i].visible = i < ceili(5.0 * sim.hands.lemons / sim.carry_max())
 	for d: CPUParticles3D in _drops.values():
 		d.emitting = false
-	_arm.visible = action != ""
-	if action == "":
+	# Al servir o entregar es la otra persona quien coge las cosas.
+	_arm.visible = action not in ["", "serve", "deliver"]
+	if not _arm.visible:
 		return
-	var tool: String = {"pot_water": "water", "pot_pick": "harvest", "pot_plant": "seed", "deliver": "pack", "drop_lemons": "harvest"}.get(action, action)
+	var tool: String = {"pot_water": "water", "pot_pick": "harvest", "pot_plant": "seed", "drop_lemons": "harvest"}.get(action, action)
 	for k: String in _tools:
 		_tools[k].visible = k == tool
 	var pos := Vector3(0.24, -0.27, -0.55)
@@ -110,14 +94,9 @@ func update(dt: float, action: String, t: float, sim: Sim) -> void:
 		"press":
 			pos += Vector3(-0.27, 0.26 - 0.24 * smoothstep(0.0, 0.7, t), -0.36)
 			rot.x = 0.4 - 0.7 * smoothstep(0.0, 0.7, t)
-		"serve":
-			pos += Vector3(-0.18 * s, 0.10 * s, -0.42 * smoothstep(0.0, 0.7, t))
 		"pack":
-			if action == "deliver":
-				pos += Vector3(-0.16 * s, 0.10 * s, -0.36 * smoothstep(0.0, 0.7, t))
-			else:
-				pos += Vector3(-0.10, 0.05 * absf(sin(t * 14.0)), -0.12)
-				rot.z = 0.25 * sin(t * 20.0)
+			pos += Vector3(-0.10, 0.05 * absf(sin(t * 14.0)), -0.12)
+			rot.z = 0.25 * sin(t * 20.0)
 		"squash", "shake":
 			pos += Vector3(0.22 * sin(t * 16.0), 0.12 + 0.05 * sin(t * 23.0), -0.20)
 			rot.y = 0.6 * sin(t * 16.0)

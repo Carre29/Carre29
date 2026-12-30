@@ -41,6 +41,9 @@ var _prompt_box: PanelContainer
 var _prompt_key: Label
 var _prompt_key_box: PanelContainer
 var _prompt: Label
+var _work_box: PanelContainer
+var _work_text: Label
+var _work_bar: ProgressBar
 var _toasts: VBoxContainer
 var _bag: PanelContainer
 var _bag_body: VBoxContainer
@@ -266,6 +269,28 @@ func _build_hud() -> void:
 	_prompt_key = _label(_prompt_key_box, "", 19)
 	_prompt = _label(h, "", 19, Color.WHITE)
 
+	_work_box = PanelContainer.new()
+	_work_box.add_theme_stylebox_override("panel", _style(GLASS, 9, 12, 7))
+	_work_box.set_anchors_preset(Control.PRESET_CENTER)
+	_work_box.offset_left = -105
+	_work_box.offset_right = 105
+	_work_box.offset_top = 46
+	_hud.add_child(_work_box)
+	var wv := VBoxContainer.new()
+	wv.add_theme_constant_override("separation", 5)
+	_work_box.add_child(wv)
+	_work_text = _label(wv, "", 17, Color.WHITE)
+	_work_text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_work_bar = ProgressBar.new()
+	_work_bar.max_value = 1.0
+	_work_bar.step = 0.0
+	_work_bar.show_percentage = false
+	_work_bar.custom_minimum_size.y = 9
+	_work_bar.add_theme_stylebox_override("background", _style(Color(1, 1, 1, 0.18), 4, 0, 0))
+	_work_bar.add_theme_stylebox_override("fill", _style(LEMON, 4, 0, 0))
+	wv.add_child(_work_bar)
+	_work_box.hide()
+
 	_toasts = VBoxContainer.new()
 	_toasts.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 20)
 	_toasts.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -320,7 +345,8 @@ func _draw_orders() -> void:
 	var fresh := 0
 	for o in sim.cellar.orders:
 		if o.accepted:
-			lines.append("%d × %s  %s" % [o.qty, Cellar.PLANTS[o.plant].name, TerminalUI.clock(o.t)])
+			var here: bool = o.pos == Cellar.PLACES[o.place].pos
+			lines.append("%d × %s   %s\n%s: %s" % [o.qty, Cellar.PLANTS[o.plant].name, TerminalUI.clock(o.t), "Te espera" if here else "Vendrá", Cellar.PLACES[o.place].name.to_lower()])
 		else:
 			fresh += 1
 	if fresh > 0:
@@ -329,7 +355,16 @@ func _draw_orders() -> void:
 	_orders.text = "\n".join(lines)
 
 
+## Barra de lo que se está haciendo.
+func work(text: String, progress: float) -> void:
+	_prompt_box.hide()
+	_work_box.visible = not _bag.visible
+	_work_text.text = text
+	_work_bar.value = clampf(progress, 0.0, 1.0)
+
+
 func prompt(text: String, key := "") -> void:
+	_work_box.hide()
 	_prompt_box.visible = text != "" and not _bag.visible
 	_prompt.text = text
 	_prompt_key_box.visible = key != ""
@@ -369,10 +404,13 @@ func _draw_bag() -> void:
 	_bag_shown = now
 	_empty(_bag_body)
 	_label(_bag_body, sim.goal(), 20, LEMON)
-	_items("Llevas encima", [["i_limon", "Limones", "%d/%d" % [sim.hands.lemons, sim.carry_max()]]])
+	var carrying := [["i_limon", "Limones", "%d/%d" % [sim.hands.lemons, sim.carry_max()]]]
+	for k: String in sim.hands.bags:
+		carrying.append(["p_" + k, Cellar.PLANTS[k].name, sim.hands.bags[k]])
+	_items("Llevas encima", carrying)
 	_items("En casa", [["i_limon", "Cajón", sim.lemons], ["cups", "Vasos", sim.cups], ["limonada", "Limonadas", sim.glasses], ["spray", "Insecticida", sim.spray], ["sapling", "Limoneros", sim.saplings]])
 	if sim.hatch_open:
-		for part: Array in [["Semillas", c.seeds], ["Hojas", c.leaves], ["Bolsas listas", c.bags]]:
+		for part: Array in [["Semillas", c.seeds], ["Hojas", c.leaves], ["Bolsas en la estantería", c.bags]]:
 			if not part[1].is_empty():
 				_items(part[0], part[1].keys().map(func(k: String) -> Array: return ["p_" + k, Cellar.PLANTS[k].name, part[1][k]]))
 		_label(_bag_body, "Dinero sucio: %s        Bolsitas vacías: %d" % [Sim.euros(c.cash), c.bags_empty], 17, Color("c9a2ff"))

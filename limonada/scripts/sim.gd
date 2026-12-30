@@ -6,10 +6,10 @@ extends RefCounted
 
 signal event(kind: String, data: Dictionary)
 
-const SAVE_VERSION := 5
+const SAVE_VERSION := 6
 
 # --- Equilibrio ---
-const DAY_TIME := 420.0  # segundos con la calle abierta, de 9 a 21 h
+const DAY_TIME := 900.0  # segundos con la calle abierta, de 9 a 21 h
 const GROW_TIME := 35.0
 const FRUIT_TIME := 8.0
 const MAX_RIPE := 5
@@ -26,6 +26,7 @@ const FIRST_CUSTOMER := 1.0  # tras exprimir la primera limonada; más unos 17 s
 const EASY_SERVES := 12  # los primeros clientes llegan más espaciados
 const PATIENCE := 35.0
 const MAX_QUEUE := 5
+const TAKE_TIME := 1.0  # el cliente alarga la mano y coge el vaso
 const REACT_TIME := 1.3
 const CROWD: Array[float] = [1.0, 1.2, 1.5, 2.0]  # clientes según la mejora del puesto
 const CARRY: Array[int] = [5, 12, 30]  # limones que caben en las manos, la cesta o la mochila
@@ -36,8 +37,8 @@ const FAMILY_AFTER := 15
 const FAMILY: Array[int] = [1500, 6000]
 const DREAM := 6000000
 const STAFF := {
-	"picker": {"name": "Recolector", "desc": "Recoge los limones y los lleva al cajón.", "hire": 6000, "wage": 2500},
-	"seller": {"name": "Vendedora", "desc": "Atiende la cola mientras haya limonada.", "hire": 9000, "wage": 4000},
+	"picker": {"name": "Jardinero", "desc": "Recoge los limones y echa insecticida cuando hay bichos (gasta del tuyo). No riega.", "hire": 8000, "wage": 5000},
+	"seller": {"name": "Vendedora", "desc": "Atiende la cola mientras haya limonada.", "hire": 9000, "wage": 8000},
 }
 
 # --- Lugares (metros). La calle está hacia +z ---
@@ -99,7 +100,7 @@ var stats := {"harvested": 0, "squeezed": 0, "served": 0, "lost": 0, "earned": 0
 var plots: Array[Dictionary] = []
 var staff := {"picker": false, "seller": false}
 # Lo que lleva el jugador. Con más jugadores habrá uno por persona.
-var hands := {"lemons": 0, "box": {}}
+var hands := {"lemons": 0, "box": {}, "bags": {}}
 var boxes: Array = []  # {id, pos, items} en el suelo
 var parcels: Array = []  # cajas pagadas que aún no han llegado
 var cellar: Cellar
@@ -244,7 +245,8 @@ func _tick_customers(dt: float) -> void:
 			"state": "walk", "patience": 1.0, "say": "", "say_t": 0.0, "mood": "", "cup": false, "t": 0.0,
 			"max_price": int(rng.randf_range(100, 320) * (1.0 + 0.05 * rep)), "look": rng.randi()})
 		_next_id += 1
-	var slot := 0
+	# El siguiente espera a que el de delante coja lo suyo y se aparte.
+	var slot := 1 if customers.any(func(c: Dictionary) -> bool: return c.state in ["take", "react", "down"] and c.pos.distance_to(Vector3(STAND.x, 0, QUEUE_Z)) < 0.6) else 0
 	for c in customers:
 		c.say_t = maxf(0.0, c.say_t - dt)
 		match c.state:
@@ -262,6 +264,16 @@ func _tick_customers(dt: float) -> void:
 					stats.lost += 1
 					today.lost += 1
 					event.emit("lost", {"id": c.id, "look": c.look})
+			"take":
+				c.t -= dt
+				if c.t <= TAKE_TIME * 0.5:
+					c.cup = true
+				if c.t <= 0.0:
+					_react(c, c.say, "happy")
+			"down":
+				c.t -= dt
+				if c.t <= 0.0:
+					_react(c, "¡Pero tú de qué vas!", "angry")
 			"react":
 				c.t -= dt
 				if c.t <= 0.0:
@@ -362,11 +374,29 @@ func _best_target() -> int:
 	return best
 
 
-## Solo se puede echar a quien ya está dentro del jardín o huye con limones.
+## Se le puede dar una patada esté donde esté: en el huerto, en la acera o huyendo.
 func shoo_possible() -> bool:
-	if thief.is_empty() or thief.state == "down":
-		return false
-	return thief.loot > 0 or (thief.state in ["walk", "steal"] and thief.pos.z < 7.2)
+	return not thief.is_empty() and thief.state != "down"
+
+
+## Si el ladrón ya se ha delatado: está dentro del jardín o huye.
+func thief_caught_red_handed() -> bool:
+	return shoo_possible() and (thief.state == "flee" or thief.pos.z < 7.2)
+
+
+# Patada a alguien que no había hecho nada: se cae, se enfada y pierdes fama.
+func _kick_customer(id: Variant) -> String:
+	for c in customers:
+		if id is int and c.id == id and c.state != "down":
+			c.state = "down"
+			c.t = 2.3
+			c.say = "¡Ay!"
+			c.say_t = 2.0
+			c.mood = "angry"
+			rep = maxf(0.0, rep - 0.5)
+			event.emit("kicked", {"n": 0, "look": c.look, "innocent": true})
+			return ""
+	return "Ya no está"
 
 
 func _shoo() -> String:
@@ -579,7 +609,7 @@ func _tick_picker(w: Dictionary, dt: float) -> void:
 		"idle":
 			w.t -= dt
 			if w.t <= 0.0 and not is_night():
-				w.plot = _best_target()
+				w.plot = _next_chore()
 				if w.plot >= 0:
 					w.path = [PLOTS[w.plot] + Vector3(0, 0, 1.0)]
 					w.state = "go"
@@ -592,8 +622,13 @@ func _tick_picker(w: Dictionary, dt: float) -> void:
 		"pick":
 			w.t -= dt
 			if w.t <= 0.0:
-				w.load = plots[w.plot].ripe
-				plots[w.plot].ripe = 0
+				var p := plots[w.plot]
+				if p.bugs > 0.0 and spray > 0:
+					spray -= 1
+					p.bugs = 0.0
+					p.protect = SPRAY_PROTECT
+				w.load = p.ripe
+				p.ripe = 0
 				stats.harvested += w.load
 				w.path = [CRATE + Vector3(0.55, 0, -0.85)]
 				w.state = "back"
@@ -603,6 +638,15 @@ func _tick_picker(w: Dictionary, dt: float) -> void:
 				w.load = 0
 				w.state = "idle"
 				w.t = 0.6
+
+
+# Primero los bichos, luego el árbol más cargado.
+func _next_chore() -> int:
+	if spray > 0:
+		for i in plots.size():
+			if plots[i].bugs > 0.0:
+				return i
+	return _best_target()
 
 
 func _first_ready() -> bool:
@@ -694,7 +738,7 @@ func plot_option(i: int) -> Dictionary:
 		return water
 	if p.ripe > 0:
 		if hands.lemons >= carry_max():
-			return {"action": "", "label": "Llevas %d limones: déjalos en el cajón" % hands.lemons, "time": 0.0}
+			return {"action": "", "label": "Ya llevas %d limones, no puedes llevar más" % hands.lemons, "time": 0.0}
 		return {"action": "harvest", "label": "Recoger", "time": 0.5}
 	if p.water < 0.5:
 		return water
@@ -710,7 +754,7 @@ func carry_max() -> int:
 func act(action: String, arg: Variant = null) -> String:
 	if not started and action != "start":
 		return "Primero empieza el negocio en la mesa"
-	if not hands.box.is_empty() and action in ["plant", "spray", "squash", "harvest", "water", "press", "serve", "drop_lemons", "shoo", "take_box"]:
+	if not hands.box.is_empty() and action in ["plant", "spray", "squash", "harvest", "water", "press", "serve", "drop_lemons", "shoo", "kick", "take_box"]:
 		return "Tienes las manos ocupadas con la caja"
 	match action:
 		"start":
@@ -741,6 +785,8 @@ func act(action: String, arg: Variant = null) -> String:
 			return _serve()
 		"shoo":
 			return _shoo()
+		"kick":
+			return _kick_customer(arg)
 		"checkout":
 			return _checkout(arg)
 		"take_box":
@@ -880,8 +926,9 @@ func _serve() -> String:
 	today.served += 1
 	today.sales += price
 	rep = minf(5.0, rep + 0.05)
-	c.cup = true
-	_react(c, ["¡Qué rica!", "¡Gracias!", "Mmm, fresquita", "¡Volveré!"][rng.randi() % 4], "happy")
+	c.state = "take"
+	c.t = TAKE_TIME
+	c.say = ["¡Qué rica!", "¡Gracias!", "Mmm, fresquita", "¡Volveré!"][rng.randi() % 4]
 	var clean := cellar.launder()
 	_earn(clean)
 	today.laundered += clean
@@ -918,7 +965,7 @@ func goal() -> String:
 	if not has_key: return "Pídele a papá la llave del trastero"
 	if not shed_open: return "Abre el trastero del abuelo"
 	if not hatch_open: return "¿Qué es eso del suelo del trastero?"
-	return cellar.goal()
+	return cellar.goal(self)
 
 
 static func euros(cents: int) -> String:
@@ -950,6 +997,8 @@ func _migrate(old: Dictionary) -> Dictionary:
 	d.version = SAVE_VERSION
 	if old.get("version") == 3:
 		d.cellar = Cellar.new().to_dict()
+	if old.get("version") == 5:
+		return d
 	if old.get("up") is Dictionary:
 		d.up = up.duplicate()
 		for k: String in up:
@@ -961,7 +1010,7 @@ func _migrate(old: Dictionary) -> Dictionary:
 
 ## Devuelve false, sin tocar nada, si los datos no son de una partida válida.
 func from_dict(d: Dictionary) -> bool:
-	if d.get("version") in [3, 4]:
+	if d.get("version") in [3, 4, 5]:
 		d = _migrate(d)
 	if d.get("version") != SAVE_VERSION or not cellar.valid(d.get("cellar")):
 		return false

@@ -166,7 +166,7 @@ func _run() -> void:
 	await look_at(s.boxes[0].pos + Vector3(0, 0.3, 0))
 	await tap(KEY_E, 0.4)
 	await stand_at(Sim.SHELF + Vector3(-1.5, 0, 0), Sim.SHELF + Vector3(0, 1.0, 0))
-	await tap(KEY_E, 0.9)
+	await tap(KEY_E, 1.6)
 	check(s.saplings == 2 and s.cups == 10 and main.garden._shelf.cups[0].visible and not main.garden._shelf.cups[1].visible, "a la estantería, y se ve")
 	# Huerto
 	for i in 2:
@@ -183,6 +183,13 @@ func _run() -> void:
 	await stand_at(p0 + Vector3(0, 0, -1.7), p0 + Vector3(0, 1.0, 0))
 	await tap(KEY_E, 0.7)
 	check(s.hands.lemons >= 2 and s.lemons == 0, "recoger a mano")
+	key(KEY_E, true)
+	s.plots[0].water = 0.0
+	await frames(12)
+	check(main.ui._work_box.visible and main.ui._work_bar.value > 0.05, "sale la barra mientras trabajas")
+	key(KEY_E, false)
+	await create_timer(1.2).timeout
+	check(not main.ui._work_box.visible, "y se quita al acabar")
 	await stand_at(Sim.CRATE + Vector3(0, 0, -1.4), Sim.CRATE + Vector3(0, 0.35, 0))
 	await tap(KEY_E, 0.6)
 	check(s.hands.lemons == 0 and s.lemons >= 2, "dejar en el cajón")
@@ -199,10 +206,12 @@ func _run() -> void:
 		if s._first_ready(): break
 	await stand_at(Vector3(2.4, 0, 6.3), Sim.STAND + Vector3(0, 0.95, 0.1))
 	var m := s.money
-	await tap(KEY_E, 0.5)
+	await tap(KEY_E, 0.55)
 	check(s.money == m + 50, "servir y cobrar")
-	var happy := s.customers.filter(func(c: Dictionary) -> bool: return c.state == "react")
-	check(happy.size() == 1 and main.garden._people[happy[0].id].gesture == "happy", "el cliente se alegra")
+	var him: Dictionary = s.customers.filter(func(c: Dictionary) -> bool: return c.state == "take")[0]
+	check(main.garden._people[him.id].gesture == "take" and not him.cup, "el cliente alarga la mano")
+	await create_timer(1.0).timeout
+	check(him.cup and main.garden._people[him.id]._cup != null and main.garden._people[him.id].gesture == "happy", "coge el vaso y se alegra")
 	# Inventario, pausa y controles
 	await tap(KEY_TAB)
 	check(main.ui._bag.visible and not main.ui.busy() and root.get_visible_rect().encloses(main.ui._bag.get_global_rect()), "Tab abre el inventario, entero en pantalla")
@@ -243,7 +252,7 @@ func _run() -> void:
 	await click(main.ui._pay)
 	check(not main.ui.busy() and s.hands.box == {"juicer": 1} and s.money == 4500, "sin transporte y con la caja en la mano")
 	await stand_at(Vector3(2.4, 0, 6.2), Sim.STAND + Vector3(0, 0.9, 0))
-	await tap(KEY_E, 1.1)
+	await tap(KEY_E, 1.8)
 	check(s.up.juicer == 1 and main.garden._juicer.visible, "cambiar la exprimidora")
 	main.player.position = Vector3(12, 0, 9); main.player.rotation.y = -PI / 2
 	await hold(KEY_W, 3.0)
@@ -274,7 +283,7 @@ func _run() -> void:
 	await stand_at(Vector3(3.6, 0, -3.1), Garden.PORCH + Vector3(0, 1.0, -0.3))
 	await tap(KEY_E)
 	await press_button("Terminar el día 1")
-	check(main.ui._report.visible and s.day == 2 and s.money == 5000, "resumen del día")
+	check(main.ui._report.visible and s.day == 2 and s.money == 1000, "resumen del día")
 	await press_button("Empezar el día 2")
 	check(not main.ui.busy(), "empieza el día 2")
 	s.day_t = Sim.DAY_TIME + 20.0
@@ -336,8 +345,16 @@ func _cellar(s: Sim) -> void:
 	await stand_at(V.AT + V.PACK + Vector3(0, 0, -1.1), V.AT + V.PACK + Vector3(0, 0.95, 0))
 	await tap(KEY_E, 0.8)
 	check(c.bags.size() >= 1, "embolsar")
+	check(main.cellar_view._racks.bags[c.bags.keys()[0]][0][0].visible, "la bolsa se ve en la estantería")
 	c.orders.assign([{"id": 700, "plant": "azul", "qty": 1, "place": 0, "pay": 900, "accepted": false, "t": 100.0, "pos": Cellar.PLACES[0].from, "look": 1}])
-	c.bags = {"azul": 1}; c.cash = 0
+	c.bags = {"azul": 2}; c.cash = 0
+	var spot_ := V.AT + V.slot(V.BAG_RACK, "azul")
+	await stand_at(spot_ + Vector3(1.3, 0, 0), spot_ + Vector3(0, 0.06, 0))
+	spot_.y = 0
+	main.player.position = spot_ + Vector3(1.3, 0, 0)
+	await look_at(V.AT + V.slot(V.BAG_RACK, "azul") + Vector3(0, 0.06, 0))
+	await tap(KEY_E, 0.5)
+	check(s.hands.bags == {"azul": 1} and c.bags == {"azul": 1}, "coger una bolsa de la estantería")
 	await stand_at(V.AT + V.DESK + Vector3(-1.1, 0, 0), V.AT + V.DESK + Vector3(0, 1.15, 0))
 	await tap(KEY_E)
 	await press_button("Aceptar")

@@ -12,7 +12,7 @@ static func build(root: Node3D) -> void:
 	_hills.clear()
 	_last_step = -1.0
 	_light(root)
-	Props.box(root, Vector3(130, 0.2, 46), Vector3(0, -0.1, -16), Props.mat("grass"))
+	_ground(root, Rect2(-65, -39, 130, 46), 0.0)
 	Props.box(root, Vector3(130, 0.2, 3.3), Vector3(0, -0.09, 8.65), Props.mat("paving"))
 	Props.box(root, Vector3(130, 0.24, 0.16), Vector3(0, -0.1, 10.38), Props.mat("T_concrete"))
 	Props.box(root, Vector3(130, 0.2, 8.0), Vector3(0, -0.22, 14.4), Props.mat("asphalt"))
@@ -80,6 +80,15 @@ static func build(root: Node3D) -> void:
 	_bounds(root)
 
 
+# Césped con un hueco donde está la escalera del sótano.
+static func _ground(root: Node3D, area: Rect2, top: float) -> void:
+	var h := 0.74
+	var c := Garden.HATCH
+	for part: Rect2 in [Rect2(area.position, Vector2(c.x - h - area.position.x, area.size.y)), Rect2(c.x + h, area.position.y, area.end.x - c.x - h, area.size.y),
+			Rect2(c.x - h, area.position.y, 2 * h, c.z - h - area.position.y), Rect2(c.x - h, c.z + h, 2 * h, area.end.y - c.z - h)]:
+		Props.box(root, Vector3(part.size.x, 0.2, part.size.y), Vector3(part.get_center().x, top - 0.1, part.get_center().y), Props.mat("grass"))
+
+
 # Por dónde se puede andar: el jardín, la acera y la calle hasta las tiendas.
 static func _bounds(root: Node3D) -> void:
 	Props.wall(root, Vector3(1, 6, 60), Vector3(-24.5, 3, 0))
@@ -137,7 +146,7 @@ static func _horizon(root: Node3D) -> void:
 		spots["pino" if i % 2 else "pino2"].append(Transform3D(Basis(Vector3.UP, i * 2.4).scaled(Vector3.ONE * r.randf_range(1.5, 2.4)), at))
 	for kind: String in spots:
 		_forest(root, kind, spots[kind])
-	Props.box(root, Vector3(700, 0.2, 700), Vector3(0, -0.35, 0), Props.mat("grass"))
+	_ground(root, Rect2(-350, -350, 700, 700), -0.25)
 	var noise := FastNoiseLite.new()
 	noise.frequency = 1.0
 	for row in 3:

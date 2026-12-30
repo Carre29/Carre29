@@ -41,7 +41,6 @@ var _door: Node3D
 var _door_wall: StaticBody3D
 var _hatch_root: Node3D
 var _lid: Node3D
-var _glow: OmniLight3D
 var _soil := {}
 
 
@@ -282,17 +281,29 @@ func _make_shed() -> void:
 	Props.make("props/trampilla_tapa", _lid)
 	Props.make("props/caja", self, HATCH + Vector3(1.1, 0, 1.15), 0.3)
 	Props.make("props/bidon", self, HATCH + Vector3(1.12, 0, -1.15), 0.4, 0.8)
-	_glow = OmniLight3D.new()
-	_glow.light_color = Color(0.62, 0.32, 1.0)
-	_glow.omni_range = 4
-	_glow.position = Vector3(0, 0.6, 0)
-	_hatch_root.add_child(_glow)
+	_make_stairs()
 	var lamp := OmniLight3D.new()
 	lamp.light_color = Color(1.0, 0.8, 0.55)
 	lamp.light_energy = 0.55
 	lamp.omni_range = 2.6
 	lamp.position = HATCH + Vector3(0, 1.8, 0)
 	add_child(lamp)
+
+
+# Escalera de verdad que baja a oscuras. Entras por -X, así que baja hacia +X.
+func _make_stairs() -> void:
+	var well := Node3D.new()
+	well.position = HATCH
+	add_child(well)
+	var brick := Props.color(Color(0.20, 0.13, 0.11))
+	for s in [-1, 1]:
+		Props.box(well, Vector3(1.7, 3.05, 0.12), Vector3(0, -1.46, 0.765 * s), brick)
+		Props.box(well, Vector3(0.12, 3.05, 1.7), Vector3(0.765 * s, -1.46, 0), brick)
+	Props.box(well, Vector3(1.7, 0.1, 1.7), Vector3(0, -2.95, 0), Props.color(Color(0.03, 0.025, 0.025)))
+	for i in 8:
+		# Cada peldaño, más oscuro que el anterior.
+		var k := 1.0 - i / 8.0
+		Props.box(well, Vector3(0.30, 0.09, 1.42), Vector3(-0.62 + i * 0.175, -0.28 - i * 0.30, 0), Props.color(Color(0.34, 0.24, 0.17) * (0.10 + 0.90 * k * k)))
 
 
 # ------------------------------------------------------------ Cada fotograma ---
@@ -303,8 +314,10 @@ func update(dt: float) -> void:
 	_business.visible = sim.started
 	for i in _plots.size():
 		_draw_plot(i, now)
+	# El vaso sigue en la mesa hasta que el cliente lo coge.
+	var held := sim.customers.filter(func(c: Dictionary) -> bool: return c.state == "take" and not c.cup).size()
 	for i in _glasses.size():
-		_glasses[i].visible = i < sim.glasses
+		_glasses[i].visible = i < sim.glasses + held
 	for i in _crate.size():
 		_crate[i].visible = i < sim.lemons
 	for i in _boards.size():
@@ -325,7 +338,6 @@ func update(dt: float) -> void:
 	(_door_wall.get_child(0) as CollisionShape3D).disabled = sim.shed_open
 	_hatch_root.visible = sim.shed_open
 	_lid.rotation.x = lerp_angle(_lid.rotation.x, -1.9 if sim.hatch_open else 0.0, minf(1.0, dt * 2))
-	_glow.light_energy = 0.9 * (1.0 + 0.3 * sin(now * 2)) if sim.hatch_open else 0.0
 	_draw_people(dt)
 	_draw_staff(dt)
 	_draw_secret(dt)
@@ -437,10 +449,12 @@ func _draw_people(dt: float) -> void:
 			c.mood = "angry"
 		if c.state == "react":
 			who.gesture = c.mood
+		elif c.state in ["take", "down"]:
+			who.gesture = "take" if c.state == "take" else "fall"
 		if c.cup:
 			who.hold_cup()
 		who.set_mood(c.mood)
-		who.move(c.pos, dt, PI if c.state in ["queue", "react"] else NAN)
+		who.move(c.pos, dt, PI if c.state in ["queue", "react", "take"] else NAN)
 	_drop_missing(_people, seen)
 	if sim.thief.is_empty():
 		if _thief:
@@ -496,23 +510,22 @@ func _draw_staff(dt: float) -> void:
 func _draw_secret(dt: float) -> void:
 	var seen := {}
 	for o in sim.cellar.orders:
-		if not o.accepted:
-			continue
-		seen[o.id] = true
-		if not _buyers.has(o.id):
-			var n := Person.create("raro1" if o.look % 2 else "raro2")
-			n.position = o.pos
-			# Se ve a través de las paredes para saber adónde ir.
-			n.say.no_depth_test = true
-			n.say.fixed_size = true
-			n.say.pixel_size = 0.0011
-			n.say.outline_modulate = Color(0.30, 0.10, 0.45)
-			n.say.outline_size = 14
-			add_child(n)
-			_buyers[o.id] = n
-		var who: Person = _buyers[o.id]
-		who.say.text = "%d × %s" % [o.qty, Cellar.PLANTS[o.plant].name]
-		who.move(o.pos, dt, 0.0 if o.place == 0 else -PI / 2 if o.place == 1 else PI)
+		if o.accepted:
+			seen[o.id] = true
+			var who := _buyer(o)
+			who.say.text = "%d × %s" % [o.qty, Cellar.PLANTS[o.plant].name]
+			who.move(o.pos, dt, _faces(o.place))
+	for l in sim.cellar.leaving:
+		seen[l.id] = true
+		var who := _buyer(l)
+		who.say.text = ""
+		who.gesture = "take" if l.t > 0.0 else ""
+		if l.happy and l.t < Cellar.TAKE_TIME * 0.5:
+			who.hold_cup("bolsita")
+			who.set_mood("happy")
+		elif not l.happy:
+			who.set_mood("angry")
+		who.move(l.pos, dt, _faces(l.place))
 	_drop_missing(_buyers, seen)
 	if sim.cellar.cop.is_empty():
 		if _cop:
@@ -524,3 +537,22 @@ func _draw_secret(dt: float) -> void:
 			_cop.position = sim.cellar.cop.pos
 			add_child(_cop)
 		_cop.move(sim.cellar.cop.pos, dt)
+
+
+static func _faces(place: int) -> float:
+	return 0.0 if place == 0 else -PI / 2 if place == 1 else PI
+
+
+func _buyer(o: Dictionary) -> Person:
+	if not _buyers.has(o.id):
+		var n := Person.create("raro1" if o.look % 2 else "raro2")
+		n.position = o.pos
+		# Se ve a través de las paredes para saber adónde ir.
+		n.say.no_depth_test = true
+		n.say.fixed_size = true
+		n.say.pixel_size = 0.0011
+		n.say.outline_modulate = Color(0.30, 0.10, 0.45)
+		n.say.outline_size = 14
+		add_child(n)
+		_buyers[o.id] = n
+	return _buyers[o.id]
