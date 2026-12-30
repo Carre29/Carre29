@@ -19,7 +19,7 @@ func snap(out: String, n: String) -> void:
 	RenderingServer.render_loop_enabled = true
 	for i in 6:
 		if not _freeze.is_empty():
-			main._job = {"thing": {"pos": main.player.position, "action": "", "arg": null}, "t": _freeze[1], "time": 1.0, "anim": _freeze[0]}
+			main._job = {"thing": {"pos": main.player.position, "action": "", "label": "", "arg": null}, "t": _freeze[1], "time": 1.0, "anim": _freeze[0]}
 		await frames(1)
 	_freeze = []
 	await RenderingServer.frame_post_draw
@@ -122,7 +122,7 @@ func _run() -> void:
 			"s_regar": view(CellarView.AT + Vector3(-1.2, 0, 1.0), CellarView.AT + CellarView.POTS[4] + Vector3(0, 0.6, 0)); job = "pot_water"
 		if job != "":
 			for i in 14:
-				main._job = {"thing": {"pos": main.player.position, "action": "", "arg": null}, "t": at, "time": 1.0, "anim": job}
+				main._job = {"thing": {"pos": main.player.position, "action": "", "label": "", "arg": null}, "t": at, "time": 1.0, "anim": job}
 				await frames(1)
 			_freeze = [job, at]
 		await snap(a[0], n)

@@ -205,6 +205,9 @@ func _run() -> void:
 		s.tick(0.1)
 		if s._first_ready(): break
 	await stand_at(Vector3(2.4, 0, 6.3), Sim.STAND + Vector3(0, 0.95, 0.1))
+	check(main.looked_at().get("action", "") == "serve", "mirar a la mesa ofrece servir")
+	await look_at(s.queue()[0].pos + Vector3(0, 1.35, 0))
+	check(main.looked_at().get("action", "") == "serve", "mirar al cliente también")
 	var m := s.money
 	await tap(KEY_E, 0.55)
 	check(s.money == m + 50, "servir y cobrar")
@@ -248,7 +251,12 @@ func _run() -> void:
 	await stand_at(shop + Vector3(0, 0, 0.6), shop + Vector3(0, 1.3, -1.0))
 	await tap(KEY_E)
 	check(main.ui._shop.visible and main.ui._rows.has("cups") and not main.ui._rows.has("sapling"), "la tienda vende lo suyo")
+	s.hands.lemons = 2
 	await click(main.ui._rows["juicer"].button)
+	await click(main.ui._pay)
+	var seen: Control = main.ui._toasts.get_child(-1)
+	check(main.ui.busy() and seen.is_visible_in_tree() and s.money == 9000, "los avisos se ven con la tienda abierta")
+	s.hands.lemons = 0
 	await click(main.ui._pay)
 	check(not main.ui.busy() and s.hands.box == {"juicer": 1} and s.money == 4500, "sin transporte y con la caja en la mano")
 	await stand_at(Vector3(2.4, 0, 6.2), Sim.STAND + Vector3(0, 0.9, 0))
@@ -283,6 +291,8 @@ func _run() -> void:
 	await stand_at(Vector3(3.6, 0, -3.1), Garden.PORCH + Vector3(0, 1.0, -0.3))
 	await tap(KEY_E)
 	await press_button("Terminar el día 1")
+	check(s.day == 1, "de día pide confirmar")
+	await press_button("Aún es de día. ¿Seguro? Pulsa otra vez")
 	check(main.ui._report.visible and s.day == 2 and s.money == 1000, "resumen del día")
 	await press_button("Empezar el día 2")
 	check(not main.ui.busy(), "empieza el día 2")

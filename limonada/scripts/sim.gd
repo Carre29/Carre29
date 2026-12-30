@@ -948,6 +948,7 @@ func goal() -> String:
 	if not hands.box.is_empty():
 		for t: Array in [["shelf", "Deja la caja en la estantería"], ["table", "Lleva la caja a la mesa"], ["garden", "Lleva la caja al huerto"]]:
 			if not box_for(t[0]).is_empty(): return t[1]
+	if is_night() and stats.served > 0: return "Es de noche. Entra en casa para terminar el día" if not hatch_open else "Es de noche: buen momento para el sótano. Entra en casa para dormir"
 	if stats.planted == 0 and saplings == 0:
 		if in_transit("sapling") == 0: return "Abre el portátil y compra un limonero y vasos"
 		return "Coge la caja de la acera" if not boxes.is_empty() else "Espera al camión de reparto"
@@ -960,10 +961,10 @@ func goal() -> String:
 	if stats.served == 0: return "Sirve a tu primer cliente en la mesa"
 	if stats.served < FAMILY_AFTER: return "Sirve %d limonadas (%d)" % [FAMILY_AFTER, stats.served]
 	if family == 0: return "Llama a la puerta de casa y devuelve los 15 €"
-	if up.juicer == 0: return "Ahorra para la exprimidora"
-	if family == 1: return "Habla con papá en la puerta de casa"
+	if up.juicer == 0: return "Compra la exprimidora en el portátil (%s)" % euros(SHOP.juicer.cost[0])
+	if family == 1: return "Paga a papá los 60 € de luz, agua y comida"
 	if not has_key: return "Pídele a papá la llave del trastero"
-	if not shed_open: return "Abre el trastero del abuelo"
+	if not shed_open: return "Abre el trastero, a la derecha de la casa"
 	if not hatch_open: return "¿Qué es eso del suelo del trastero?"
 	return cellar.goal(self)
 

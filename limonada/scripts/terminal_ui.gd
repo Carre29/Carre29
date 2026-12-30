@@ -107,7 +107,7 @@ func refresh() -> void:
 	_cash.text = "Sucio: %s   Limpio: %s  " % [Sim.euros(c.cash), Sim.euros(sim.money)]
 	for t: String in _tabs:
 		_tabs[t].text = "[ %s ]" % t if t == _tab else t
-	var ids := c.orders.map(func(o: Dictionary) -> Array: return [o.id, o.accepted])
+	var ids := c.orders.map(func(o: Dictionary) -> Array: return [o.id, o.accepted, o.pos == Cellar.PLACES[o.place].pos])
 	var now := str([_tab, ids, c.cash, sim.money, c.seeds, c.leaves, c.bags, c.bags_empty, c.known, c.up, c.delivered, _mix])
 	if now != _drawn and (_drawn == "" or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		_drawn = now
@@ -170,7 +170,7 @@ func _orders(c: Cellar) -> void:
 		_text(h, "%d × %s   %s" % [o.qty, Cellar.PLANTS[o.plant].name, Sim.euros(o.pay)], Cellar.PLACES[o.place].name)
 		_timers[o.id] = _label(h, clock(o.t), 20, DIM)
 		if o.accepted:
-			_label(h, "Te esperan", 19)
+			_label(h, "Te espera" if o.pos == Cellar.PLACES[o.place].pos else "De camino", 19)
 		else:
 			_button(h, "Aceptar", func() -> void: request.emit("accept", o.id))
 			_button(h, "No", func() -> void: request.emit("reject", o.id))

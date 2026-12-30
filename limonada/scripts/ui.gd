@@ -291,10 +291,13 @@ func _build_hud() -> void:
 	wv.add_child(_work_bar)
 	_work_box.hide()
 
+	# Avisos por encima de todo: también se ven con la tienda o papá abiertos.
+	var over := _full(_hud.theme)
+	over.z_index = 50
 	_toasts = VBoxContainer.new()
 	_toasts.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 20)
 	_toasts.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_hud.add_child(_toasts)
+	over.add_child(_toasts)
 
 	_bag = PanelContainer.new()
 	_bag.add_theme_stylebox_override("panel", _style(Color(0.09, 0.10, 0.12, 0.90), 16, 24, 18))
@@ -755,7 +758,14 @@ func refresh_dad() -> void:
 		for o: Dictionary in talk.options:
 			_button(_dad_list, o.label, func() -> void: request.emit(o.action, null))
 	if sim.stats.served > 0:
-		var b := _button(_dad_list, "Terminar el día %d" % sim.day, func() -> void: request.emit("sleep", null))
+		var text := "Terminar el día %d" % sim.day
+		var b := _button(_dad_list, text, func() -> void: pass)
+		b.pressed.connect(func() -> void:
+			# De día, un clic sin querer costaría la jornada.
+			if night or b.text != text:
+				request.emit("sleep", null)
+			else:
+				b.text = "Aún es de día. ¿Seguro? Pulsa otra vez")
 		_paint(b, Color("3b5b8c"), Color.WHITE)
 	_paint(_button(_dad_list, "Volver", func() -> void: closed.emit()), Color("4a4f58"), Color.WHITE)
 

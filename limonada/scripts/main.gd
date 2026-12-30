@@ -75,7 +75,7 @@ func _play_intro() -> void:
 		_intro = null
 		camera.make_current()
 		ui.show()
-		ui.toast("%s%s%s%s: moverte      %s: usar      %s: inventario" % [Keys.label("fwd"), Keys.label("left"), Keys.label("back"), Keys.label("right"), Keys.label("use"), Keys.label("bag")], GameUI.PAPER, 9.0)
+		ui.toast("%s%s%s%s: moverte      %s: usar      %s: inventario y objetivo" % [Keys.label("fwd"), Keys.label("left"), Keys.label("back"), Keys.label("right"), Keys.label("use"), Keys.label("bag")], GameUI.PAPER, 9.0)
 		_released = false)
 	add_child(_intro)
 
@@ -240,6 +240,11 @@ func _things() -> Array[Dictionary]:
 		stand.merge({"action": "", "label": "No te queda limonada"}, true)
 	if stand.label != "":
 		out.append(stand)
+		# También vale mirar directamente a quien está pidiendo.
+		if sim._first_ready():
+			var face := stand.duplicate()
+			face.merge({"key": "client", "pos": sim.queue()[0].pos + Vector3(0, 1.35, 0)}, true)
+			out.append(face)
 	out.append({"key": "laptop", "pos": Garden.LAPTOP + Vector3(0, 0.15, 0), "action": "ui_net", "arg": null, "label": "Usar el portátil", "time": 0.0})
 	for k: String in Sim.SHOPS:
 		out.append({"key": "shop_" + k, "pos": Sim.SHOPS[k].pos + Vector3(0, 1.3, -1.0), "action": "ui_shop", "arg": k, "label": "Comprar en %s" % Sim.SHOPS[k].name, "time": 0.0})
@@ -258,7 +263,10 @@ func _things() -> Array[Dictionary]:
 			if not ready:
 				text = "Quiere %d × %s. Llevas %d" % [o.qty, Cellar.PLANTS[o.plant].name, have]
 			elif sim.cellar.cop_near(o.pos):
-				text += "   ¡POLICÍA CERCA!"
+				text = "Policía cerca: espera, o perderás las bolsas"
+			if o.pos != Cellar.PLACES[o.place].pos:
+				ready = false
+				text = "Está llegando"
 			out.append({"key": "buyer%d" % o.id, "pos": o.pos + Vector3(0, 1.3, 0), "action": "deliver" if ready else "", "arg": o.id, "label": text, "time": 0.5})
 	return out
 
