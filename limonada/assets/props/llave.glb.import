@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://dhvw1nvvp6byx"
-path="res://.godot/imported/outdoor_table_set.glb-b6850d25c99cda188cc064348069a9d2.scn"
+uid="uid://7bvgo7aht0j0"
+path="res://.godot/imported/llave.glb-4e420b82d90f4f02f542e0da1e5e57e2.scn"
 
 [deps]
 
-source_file="res://assets/room/outdoor_table_set.glb"
-dest_files=["res://.godot/imported/outdoor_table_set.glb-b6850d25c99cda188cc064348069a9d2.scn"]
+source_file="res://assets/props/llave.glb"
+dest_files=["res://.godot/imported/llave.glb-4e420b82d90f4f02f542e0da1e5e57e2.scn"]
 
 [params]
 

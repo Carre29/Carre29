@@ -31,6 +31,11 @@ var _laptop: Control
 var _laptop_money: Label
 var _price: Label
 var _rows := {}
+var _pages := {}
+var _tabs := {}
+var _sell: Button
+var _dream: ProgressBar
+var _dream_text: Label
 var _pause: Control
 var _confirm: Button
 
@@ -200,78 +205,166 @@ func toast(text: String, color := PAPER) -> void:
 
 # ---------------------------------------------------------------- Portátil ---
 
+const HOME := "Mi negocio"
+const SHOP_BLUE := Color("1f5fbf")
+
+
+# Una web sencilla: barra del navegador, secciones y pocas tarjetas en cada una.
 func _build_laptop() -> void:
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_laptop.add_child(center)
 	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", _style(Color("17191d"), 14, 14, 14))
+	frame.add_theme_stylebox_override("panel", _style(Color("17191d"), 14, 10, 10))
 	center.add_child(frame)
-	var screen := PanelContainer.new()
-	frame.add_child(screen)
+	var page := PanelContainer.new()
+	page.custom_minimum_size = Vector2(980, 590)
+	page.add_theme_stylebox_override("panel", _style(Color.WHITE, 8, 0, 0))
+	frame.add_child(page)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	screen.add_child(v)
+	v.add_theme_constant_override("separation", 0)
+	page.add_child(v)
 
-	var head := HBoxContainer.new()
-	v.add_child(head)
-	_label(head, "Suministros Pérez", 28).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var browser := _strip(v, Color("e3e6ea"), 14, 8)
+	var url := PanelContainer.new()
+	url.add_theme_stylebox_override("panel", _style(Color.WHITE, 14, 16, 4))
+	url.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	browser.add_child(url)
+	_label(url, "www.donregadera.com", 16).add_theme_color_override("font_color", Color("5d6672"))
+	var close := _button(browser, "  X  ", func() -> void: closed.emit())
+	_paint(close, Color("d9534f"), Color.WHITE)
+
+	var head := _strip(v, SHOP_BLUE, 24, 12)
+	var logo := _label(head, "Don Regadera", 30)
+	logo.add_theme_color_override("font_color", Color.WHITE)
+	logo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_laptop_money = _label(head, "", 28)
-	_button(head, "Cerrar", func() -> void: closed.emit())
+	_laptop_money.add_theme_color_override("font_color", Color.WHITE)
 
-	var bar := HBoxContainer.new()
-	bar.add_theme_constant_override("separation", 10)
-	v.add_child(bar)
-	_label(bar, "Precio de tu limonada")
-	_button(bar, " − ", func() -> void: request.emit("price", sim.price - 10))
-	_price = _label(bar, "", 24)
-	_price.custom_minimum_size.x = 84
-	_price.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_button(bar, " + ", func() -> void: request.emit("price", sim.price + 10))
-	var gap := Control.new()
-	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bar.add_child(gap)
-	_button(bar, "Vender 5 limones sueltos (1,00 €)", func() -> void: request.emit("sell_lemons", null))
-
-	var dream := _label(v, "Tu sueño: una casa en la playa por 250.000 €", 16)
-	dream.add_theme_color_override("font_color", Color("5d6672"))
-
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 10)
-	v.add_child(grid)
+	var nav := _strip(v, Color("f1f3f5"), 18, 8)
+	nav.add_theme_constant_override("separation", 6)
+	var body := MarginContainer.new()
+	for side in ["left", "right", "top", "bottom"]:
+		body.add_theme_constant_override("margin_" + side, 26)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(body)
 	for item: String in Sim.SHOP:
-		var info: Dictionary = Sim.SHOP[item]
-		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", _style(Color.WHITE, 12, 14, 10))
-		card.custom_minimum_size = Vector2(530, 74)
-		grid.add_child(card)
-		var h := HBoxContainer.new()
-		card.add_child(h)
-		var t := VBoxContainer.new()
-		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		t.add_theme_constant_override("separation", 0)
-		h.add_child(t)
-		var title := _label(t, info.name, 20)
-		_label(t, info.desc, 15).add_theme_color_override("font_color", Color("5d6672"))
-		var b := _button(h, "", func() -> void: request.emit("buy", item))
-		b.custom_minimum_size.x = 112
-		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		_rows[item] = {"button": b, "title": title}
+		var tab: String = Sim.SHOP[item].tab
+		if not _pages.has(tab):
+			_add_page(nav, body, tab)
+			var cards := HBoxContainer.new()
+			cards.add_theme_constant_override("separation", 22)
+			_pages[tab].add_child(cards)
+		_card(_pages[tab].get_child(0), item)
+	_add_page(nav, body, HOME)
+	_build_home(_pages[HOME])
+	show_tab(_pages.keys()[0])
+
+
+func _strip(parent: Node, color: Color, mx: int, my: int) -> HBoxContainer:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _style(color, 0, mx, my))
+	parent.add_child(p)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	p.add_child(h)
+	return h
+
+
+func _paint(b: Button, back: Color, front: Color) -> void:
+	for s in [["normal", back], ["hover", back.lightened(0.15)], ["pressed", back.darkened(0.15)]]:
+		b.add_theme_stylebox_override(s[0], _style(s[1], 8, 16, 8))
+	for s in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		b.add_theme_color_override(s, front)
+
+
+func _add_page(nav: Node, body: Node, tab: String) -> void:
+	_tabs[tab] = _button(nav, tab, show_tab.bind(tab))
+	var p := VBoxContainer.new()
+	body.add_child(p)
+	_pages[tab] = p
+
+
+func show_tab(tab: String) -> void:
+	for t: String in _pages:
+		_pages[t].visible = t == tab
+		_paint(_tabs[t], SHOP_BLUE if t == tab else Color("f1f3f5"), Color.WHITE if t == tab else INK)
+
+
+func _card(parent: Node, item: String) -> void:
+	var info: Dictionary = Sim.SHOP[item]
+	var card := PanelContainer.new()
+	var st := _style(Color.WHITE, 10, 16, 14)
+	st.border_color = Color("dfe3e8")
+	st.set_border_width_all(2)
+	card.add_theme_stylebox_override("panel", st)
+	card.custom_minimum_size = Vector2(290, 0)
+	parent.add_child(card)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	card.add_child(v)
+	var pic := TextureRect.new()
+	pic.texture = load("res://assets/ui/%s.png" % item)
+	pic.custom_minimum_size = Vector2(0, 170)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	v.add_child(pic)
+	_label(v, info.name, 23)
+	var grey := Color("6b7480")
+	_label(v, info.desc, 17).add_theme_color_override("font_color", grey)
+	var have := _label(v, "", 17)
+	have.add_theme_color_override("font_color", grey)
+	var cost := _label(v, "", 27)
+	var b := _button(v, "Comprar", func() -> void: request.emit("buy", item))
+	_rows[item] = {"button": b, "cost": cost, "have": have}
+
+
+func _build_home(p: VBoxContainer) -> void:
+	p.add_theme_constant_override("separation", 26)
+	var a := _home_row(p, "Precio de la limonada")
+	_button(a, "  −  ", func() -> void: request.emit("price", sim.price - 10))
+	_price = _label(a, "", 28)
+	_price.custom_minimum_size.x = 110
+	_price.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_button(a, "  +  ", func() -> void: request.emit("price", sim.price + 10))
+	var b := _home_row(p, "Vender 5 limones sueltos")
+	_sell = _button(b, "Vender por 1,00 €", func() -> void: request.emit("sell_lemons", null))
+	var c := _home_row(p, "Meta: tu primer piso")
+	_dream_text = _label(c, "", 20)
+	_dream = ProgressBar.new()
+	_dream.max_value = Sim.DREAM
+	_dream.show_percentage = false
+	_dream.custom_minimum_size.y = 18
+	_dream.add_theme_stylebox_override("background", _style(Color("e3e6ea"), 9, 0, 0))
+	_dream.add_theme_stylebox_override("fill", _style(Color("3fa65a"), 9, 0, 0))
+	p.add_child(_dream)
+
+
+func _home_row(p: Node, text: String) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 12)
+	p.add_child(h)
+	_label(h, text, 23).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return h
 
 
 func _refresh_laptop() -> void:
-	_laptop_money.text = Sim.euros(sim.money) + "  "
+	_laptop_money.text = Sim.euros(sim.money)
 	_price.text = Sim.euros(sim.price)
+	_sell.disabled = sim.lemons < 5
+	_dream.value = sim.money
+	_dream_text.text = "%s de 60.000 €" % Sim.euros(sim.money)
+	var stock := {"cups": sim.cups, "spray": sim.spray, "sapling": sim.saplings}
 	for item: String in _rows:
 		var c := sim.cost(item)
-		var b: Button = _rows[item].button
-		b.text = "Comprado" if c < 0 else Sim.euros(c)
-		b.disabled = c < 0 or sim.money < c
-		var info: Dictionary = Sim.SHOP[item]
-		if info.cost.size() > 1:
-			_rows[item].title.text = "%s (%d/%d)" % [info.name, sim.up[item], info.cost.size()]
+		var row: Dictionary = _rows[item]
+		row.cost.text = Sim.euros(c) if c >= 0 else " "
+		row.button.text = "Comprar" if c >= 0 else "Comprado"
+		row.button.disabled = c < 0 or sim.money < c
+		if stock.has(item):
+			row.have.text = "Tienes: %d" % stock[item]
+		else:
+			row.have.text = "Nivel %d de %d" % [sim.up[item], Sim.SHOP[item].cost.size()] if Sim.SHOP[item].cost.size() > 1 else " "
 
 
 # ------------------------------------------------------------------- Pausa ---

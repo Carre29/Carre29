@@ -45,7 +45,7 @@ func _run() -> void:
 			main._intro._line = 99
 			main._intro.finished.emit()
 			await frames(3)
-		if n in ["mesa", "huerto", "servir", "lejos", "portatil", "calle"]:
+		if n in ["mesa", "huerto", "servir", "lejos", "portatil", "puesto", "negocio", "calle"]:
 			_grown()
 			_crowd()
 			await frames(20)
@@ -67,6 +67,12 @@ func _run() -> void:
 				main.camera.top_level = true
 				main.camera.look_at_from_position(Vector3(9, 7, 15), Vector3(-1, 0, 2))
 			"portatil": main.ui.open_laptop()
+			"puesto":
+				main.ui.open_laptop()
+				main.ui.show_tab("Puesto")
+			"negocio":
+				main.ui.open_laptop()
+				main.ui.show_tab(GameUI.HOME)
 			"trampilla":
 				s.hatch_open = true
 				view(Garden.HATCH + Vector3(-0.8, 0, 2.3), Garden.HATCH + Vector3(0, 0.2, 0))

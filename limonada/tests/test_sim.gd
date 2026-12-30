@@ -17,6 +17,7 @@ func ready_sim(seed_value: int) -> Sim:
 	s.act("start")
 	s.cups = 10; s.spray = 3; s.saplings = 1
 	s.plots[0].merge({"planted": true, "growth": 0.8, "water": 0.25}, true)
+	s.stats.served = 40; s.stats.squeezed = 40
 	return s
 
 func _initialize() -> void:
@@ -86,6 +87,15 @@ func _initialize() -> void:
 	s = ready_sim(8); s.money = 0; s.cups = 0; s.spray = 0; s.lemons = 10
 	s.act("sell_lemons"); s.act("sell_lemons")
 	check(s.act("buy", "cups") == "", "se sale de la ruina")
+	# Comienzo tranquilo
+	s = Sim.new(20); s.act("start"); run(s, 300)
+	check(s.customers.is_empty(), "sin limonada no hay clientes")
+	s.stats.squeezed = 1; s.price = 50
+	var waited := 0.0
+	while s.queue().is_empty() and waited < 60: s.tick(0.1); waited += 0.1
+	check(waited > 8 and waited < 30, "primer cliente a los %d s" % waited)
+	run(s, 60)
+	check(s.queue().size() <= 1, "al principio solo espera uno")
 	for seed_value in [11, 12, 13]:
 		bot(seed_value)
 	print("FALLOS: ", fails)

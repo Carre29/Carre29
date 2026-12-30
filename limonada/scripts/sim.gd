@@ -16,13 +16,16 @@ const DRY_TIME := 70.0
 const BUG_EVERY := 80.0
 const BUG_GROW := 30.0
 const BUG_EAT := 6.0
-const BUG_GRACE := 60.0
+const BUG_GRACE := 150.0
 const SPRAY_PROTECT := 45.0
 const LEMONS_PER_GLASS := 2
 const JUICER_TIME := 3.0
 const CUSTOMER_EVERY := 9.0
+const FIRST_CUSTOMER := 4.0  # tras exprimir la primera limonada; más unos 13 s andando
+const EASY_SERVES := 12  # los primeros clientes llegan más espaciados
+const PATIENCE := 35.0
 const MAX_QUEUE := 5
-const THIEF_GRACE := 150.0
+const THIEF_AFTER := 20  # clientes servidos
 
 # --- Lugares (metros). La calle está hacia +z ---
 const PLOTS: Array[Vector3] = [
@@ -36,17 +39,19 @@ const START_MONEY := 1500
 const STREET_X := 22.0
 
 const SHOP := {
-	"cups": {"name": "10 vasos", "desc": "Sin vasos no hay limonada.", "cost": [150], "stock": true},
-	"spray": {"name": "Insecticida (5 usos)", "desc": "Mata los bichos al momento y protege la planta un rato.", "cost": [250], "stock": true},
-	"sapling": {"name": "Limonero joven", "desc": "Plántalo en un hueco libre del huerto.", "cost": [300], "stock": true},
-	"plot": {"name": "Ampliar el huerto", "desc": "Sitio para un limonero más. El árbol va aparte.", "cost": [800, 1400, 2200, 3200, 4500, 6000]},
-	"can": {"name": "Regadera grande", "desc": "Riegas más rápido y el agua dura el doble.", "cost": [2000]},
-	"sign": {"name": "Mejorar el puesto", "desc": "Primero pizarras, luego un toldo. Se para más gente.", "cost": [3500, 8000]},
-	"juicer": {"name": "Exprimidora eléctrica", "desc": "Exprime sola mientras haya limones y vasos.", "cost": [4500]},
-	"fence": {"name": "Valla", "desc": "Se acabaron los ladrones de limones.", "cost": [5500]},
-	"sprinkler": {"name": "Riego automático", "desc": "No vuelvas a tocar la regadera.", "cost": [11000]},
-	"key": {"name": "Llave oxidada", "desc": "Parece de la trampilla del jardín...", "cost": [20000]},
+	"sapling": {"tab": "Plantas", "name": "Limonero", "desc": "Listo para plantar", "cost": [300], "stock": true},
+	"spray": {"tab": "Plantas", "name": "Insecticida", "desc": "5 usos", "cost": [250], "stock": true},
+	"plot": {"tab": "Plantas", "name": "Ampliar huerto", "desc": "Sitio para otro árbol", "cost": [800, 1400, 2200, 3200, 4500, 6000]},
+	"can": {"tab": "Riego", "name": "Regadera grande", "desc": "El agua dura el doble", "cost": [2000]},
+	"sprinkler": {"tab": "Riego", "name": "Riego automático", "desc": "Riega solo", "cost": [11000]},
+	"cups": {"tab": "Puesto", "name": "Vasos", "desc": "10 unidades", "cost": [150], "stock": true},
+	"juicer": {"tab": "Puesto", "name": "Exprimidora", "desc": "Exprime sola", "cost": [4500]},
+	"sign": {"tab": "Puesto", "name": "Mejorar puesto", "desc": "Atrae más clientes", "cost": [3500, 8000]},
+	"fence": {"tab": "Jardín", "name": "Valla", "desc": "Adiós, ladrones", "cost": [5500]},
+	"key": {"tab": "Jardín", "name": "Llave oxidada", "desc": "¿Qué abrirá?", "cost": [20000]},
 }
+# Meta provisional: independizarse. Todavía no se puede comprar.
+const DREAM := 6000000
 
 var rng := RandomNumberGenerator.new()
 var time := 0.0
@@ -68,7 +73,7 @@ var hatch_open := false
 var customers: Array[Dictionary] = []
 var thief := {}
 var _next_id := 1
-var _next_customer := 6.0
+var _next_customer := FIRST_CUSTOMER
 var _next_thief := 40.0
 var _juicer_t := 0.0
 
@@ -146,11 +151,22 @@ func juicer_running() -> bool:
 	return up.juicer > 0 and lemons >= LEMONS_PER_GLASS and cups > 0
 
 
+## 0 al empezar, 1 cuando el jugador ya le ha cogido el truco.
+func practice() -> float:
+	return minf(1.0, float(stats.served) / EASY_SERVES)
+
+
+func max_queue() -> int:
+	return 1 + int(practice() * (MAX_QUEUE - 1))
+
+
 func _tick_customers(dt: float) -> void:
-	_next_customer -= dt
+	# Nadie viene hasta que haya limonada: antes hay que comprar y plantar con calma.
+	if stats.squeezed > 0:
+		_next_customer -= dt
 	if _next_customer <= 0.0:
 		var pace: float = (1.0 + 0.5 * up.sign) * (1.0 + 0.1 * rep)
-		_next_customer = CUSTOMER_EVERY / pace * rng.randf_range(0.6, 1.4)
+		_next_customer = CUSTOMER_EVERY / pace * rng.randf_range(0.6, 1.4) * lerpf(2.4, 1.0, practice())
 		var side := 1.0 if rng.randf() < 0.5 else -1.0
 		customers.append({"id": _next_id, "pos": Vector3(STREET_X * side, 0, WALK_Z), "dir": -side,
 			"state": "walk", "patience": 1.0, "say": "", "say_t": 0.0,
@@ -166,7 +182,7 @@ func _tick_customers(dt: float) -> void:
 		elif c.state == "queue":
 			c.pos = c.pos.move_toward(Vector3(STAND.x + slot * 1.1, 0, QUEUE_Z), WALK_SPEED * dt)
 			slot += 1
-			c.patience -= dt / 35.0
+			c.patience -= dt / (PATIENCE * lerpf(2.0, 1.0, practice()))
 			if c.patience <= 0.0:
 				_leave(c, "¡Paso de esperar!")
 				rep = maxf(0.0, rep - 0.2)
@@ -179,7 +195,9 @@ func _tick_customers(dt: float) -> void:
 
 
 func _customer_decides(c: Dictionary) -> void:
-	if price > c.max_price:
+	if practice() < 1.0 and queue().size() >= max_queue():
+		c.state = "leave"  # sigue su camino sin protestar
+	elif price > c.max_price:
 		_leave(c, "¿%s? ¡Qué caro!" % euros(price))
 	elif queue().size() >= MAX_QUEUE:
 		_leave(c, "Uf, cuánta cola")
@@ -199,7 +217,7 @@ func queue() -> Array[Dictionary]:
 
 func _tick_thief(dt: float) -> void:
 	if thief.is_empty():
-		if up.fence > 0 or time < THIEF_GRACE:
+		if up.fence > 0 or stats.served < THIEF_AFTER:
 			return
 		_next_thief -= dt
 		var target := _best_target()

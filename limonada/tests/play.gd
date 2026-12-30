@@ -66,13 +66,12 @@ func _run() -> void:
 	var yaw: float = main.player.rotation.y
 	await mouse(Vector2(100, 0))
 	check(main.player.rotation.y == yaw, "en la introducción no se mueve la cámara")
-	await hold(KEY_E, 0.05)
-	check(main._intro._line == 1, "E avanza el diálogo")
-	for i in Intro.SCRIPT.size():
-		if main._intro:
-			await frames(20)
-			await hold(KEY_E, 0.05)
-	check(main._intro == null and main.camera.current and main.ui.visible, "la introducción termina y devuelve el control")
+	var secs := 0
+	while main._intro and secs < 120:
+		await create_timer(1.0).timeout
+		secs += 1
+	print("      la introducción dura %d s" % secs)
+	check(secs < 90 and main._intro == null and main.camera.current and main.ui.visible, "la introducción termina y devuelve el control")
 	await mouse(Vector2(120, 60))
 	check(main.player.rotation.y < yaw - 0.05 and main.camera.rotation.x < -0.13, "el ratón gira la cámara")
 	check(not main.garden._business.visible, "la mesa empieza vacía")
@@ -91,6 +90,7 @@ func _run() -> void:
 	await hold(KEY_E, 0.1)
 	check(main.ui.busy(), "abrir el portátil")
 	for item in ["sapling", "sapling", "cups"]:
+		await click(main.ui._tabs[Sim.SHOP[item].tab])
 		await click(main.ui._rows[item].button)
 	check(s.saplings == 2 and s.cups == 10 and s.money == 1500 - 750, "comprar con el ratón")
 	await hold(KEY_ESCAPE, 0.05)
@@ -103,6 +103,7 @@ func _run() -> void:
 		await hold(KEY_E, 1.4)
 		check(s.plots[i].water > 0.9, "regar %d" % (i + 1))
 	for i in 500: s.tick(0.1)
+	check(s.customers.is_empty(), "nadie viene antes de tener limonada")
 	var p0 := Sim.PLOTS[0]
 	await stand_at(p0 + Vector3(0, 0, -1.7), p0 + Vector3(0, 1.0, 0))
 	await hold(KEY_E, 0.6)
@@ -112,6 +113,7 @@ func _run() -> void:
 	await hold(KEY_E, 3.5)
 	check(s.glasses >= 2, "exprimir a mano")
 	s.act("price", 50)
+	s.stats.served = 12
 	for i in 900:
 		s.tick(0.1)
 		if s.queue().size() >= 1 and s.queue()[0].pos.distance_to(Vector3(Sim.STAND.x, 0, Sim.QUEUE_Z)) < 0.2: break
@@ -129,7 +131,7 @@ func _run() -> void:
 	await click(main.ui._quality)
 	check(main.ui.high_quality, "calidad alta")
 	await hold(KEY_ESCAPE, 0.05)
-	s.time = 999; s._next_thief = 0.0; s.plots[0].ripe = 5
+	s.stats.served = 40; s._next_thief = 0.0; s.plots[0].ripe = 5
 	s.tick(0.1)
 	s.thief.pos = Vector3(-4, 0, 1.0)
 	await stand_at(Vector3(-2.6, 0, 0.0), s.thief.pos + Vector3(0, 1.2, 0))

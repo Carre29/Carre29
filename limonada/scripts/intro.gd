@@ -1,25 +1,26 @@
 class_name Intro
 extends Node3D
-## Historia del principio: planos con diálogo. Avanza con E o clic; Esc la salta.
+## Historia del principio: planos con diálogo. Pasa sola, como un vídeo; Esc la salta.
 
 signal finished
 
 const ROOM := Vector3(300, 0, 0)
-const BEACH := Vector3(600, 0, 0)
 
 # [quién, texto, plano]
 const SCRIPT := [
-	["", "Tienes 29 años. Y sigues viviendo en casa de tus padres.", "house"],
-	["Tú", "Papá, mamá... Me voy a ir a vivir por mi cuenta.", "both"],
-	["Mamá", "Ay, cariño. ¿Y adónde te vas a ir?", "mum"],
-	["Tú", "A la playa. Una casa mía, con terraza, a dos pasos del mar.", "beach"],
-	["Papá", "¿A la playa? Eso cuesta 250.000 €. Ayer me pediste dinero para un café.", "dad"],
-	["Tú", "Por eso voy a montar un negocio. De limonada.", "both"],
-	["Papá", "¿Limonada? Venga, hombre...", "dad"],
-	["Mamá", "Cariño, nadie se compra una casa vendiendo limonada.", "mum"],
-	["Tú", "Dejadme el jardín y la mesa vieja. No os pido nada más.", "both"],
-	["Papá", "El jardín, la mesa y 15 €. Y cuando te canses, lo recoges todo.", "dad"],
-	["Tú", "Bueno. Pues vamos a ver.", "house2"],
+	["", "Sábado, once de la mañana.", "house"],
+	["Papá", "Veintinueve años. Y aún te estamos manteniendo.", "dad"],
+	["Tú", "Buenos días a ti también, papá.", "both"],
+	["Mamá", "Cariño, ya es hora de que hagas algo con tu vida.", "mum"],
+	["Tú", "Estoy buscando algo que me motive.", "both"],
+	["Papá", "Llevas seis años buscando.", "dad"],
+	["Mamá", "No te estamos echando de casa, ¿eh?", "mum"],
+	["Papá", "De momento.", "dad"],
+	["Tú", "Vale. Pues dejadme el jardín y la mesa vieja. Voy a montar un negocio.", "both"],
+	["Mamá", "¿Un negocio de qué?", "mum"],
+	["Tú", "De limonada.", "both"],
+	["Papá", "Toma, 15 €. A ver cuánto te duran.", "dad"],
+	["Tú", "Vamos a ver.", "house2"],
 ]
 const SHOTS := {  # posición, objetivo, campo de visión
 	"house": [Vector3(5.6, 2.0, 11.5), Vector3(-0.3, 1.9, -6), 56.0],
@@ -27,7 +28,6 @@ const SHOTS := {  # posición, objetivo, campo de visión
 	"both": [ROOM + Vector3(0.1, 1.45, 2.3), ROOM + Vector3(0, 0.95, -1.3), 52.0],
 	"mum": [ROOM + Vector3(0.9, 1.25, 0.75), ROOM + Vector3(0.48, 1.05, -1.3), 34.0],
 	"dad": [ROOM + Vector3(-0.95, 1.25, 0.75), ROOM + Vector3(-0.48, 1.12, -1.3), 34.0],
-	"beach": [BEACH + Vector3(-13, 2.9, 10), BEACH + Vector3(1, 1.7, -3), 50.0],
 }
 
 var camera := Camera3D.new()
@@ -42,7 +42,6 @@ var _mum: Person
 
 func _ready() -> void:
 	_room()
-	_beach()
 	add_child(camera)
 	camera.make_current()
 	_captions()
@@ -106,28 +105,6 @@ func _picture(r: Node3D, frame: String, pos: Vector3, tex: String) -> void:
 	quad.position = Vector3(bb.get_center().x, bb.get_center().y, bb.end.z + 0.004)
 
 
-func _beach() -> void:
-	var b := Node3D.new()
-	b.position = BEACH
-	add_child(b)
-	Props.box(b, Vector3(120, 1, 50), Vector3(0, -0.5, 8), Props.mat("sand"))
-	var sea := MeshInstance3D.new()
-	var pl := PlaneMesh.new()
-	pl.size = Vector2(500, 400)
-	sea.mesh = pl
-	var sm := ShaderMaterial.new()
-	sm.shader = load("res://assets/sea.gdshader")
-	sea.material_override = sm
-	sea.position = Vector3(0, 0.02, -209)
-	b.add_child(sea)
-	var h := Props.make("props/casa4", b, Vector3(3.5, 0.0, -3), 0.12)
-	h.scale = Vector3.ONE * 0.9
-	Props.box(b, Vector3(7, 0.2, 4), Vector3(1.5, 0.1, 2.0), Props.mat("T_oak")).rotation.y = 0.12
-	Props.make("room/outdoor_table_set", b, Vector3(-0.4, 0.2, 1.9), 0.5)
-	for i in 5:
-		Props.make("props/seto", b, Vector3(6.5 + i * 2.0, 0, 1.5 - i * 0.25), 0.12, 0.8)
-
-
 func _captions() -> void:
 	_ui = CanvasLayer.new()
 	_ui.layer = 5
@@ -152,7 +129,7 @@ func _captions() -> void:
 	_who = Label.new()
 	_text = Label.new()
 	var hint := Label.new()
-	hint.text = "E o clic: seguir   ·   Esc: saltar"
+	hint.text = "Esc: saltar"
 	for l: Label in [_who, _text, hint]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		box.add_child(l)
@@ -187,7 +164,7 @@ func _process(dt: float) -> void:
 	var text: String = SCRIPT[_line][1]
 	_text.visible_ratio = clampf(_t * 38.0 / text.length(), 0.0, 1.0)
 	camera.translate_object_local(Vector3(0.03, 0.0, -0.05) * dt)
-	if _t > 2.6 + text.length() * 0.065:
+	if _t > 2.0 + text.length() * 0.06:
 		_next()
 
 
@@ -196,6 +173,3 @@ func _input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		_line = SCRIPT.size()
 		finished.emit()
-	elif e.is_action_pressed("use") and _t > 0.25:
-		get_viewport().set_input_as_handled()
-		_next()
