@@ -1,0 +1,114 @@
+extends SceneTree
+## godot --headless --path . --script tests/test_sim.gd
+var fails := 0
+
+func check(ok: bool, what: String) -> void:
+	if not ok:
+		fails += 1
+		printerr("FALLA: ", what)
+
+func run(s: Sim, seconds: float) -> void:
+	for i in int(seconds * 10):
+		s.tick(0.1)
+
+func _initialize() -> void:
+	var s := Sim.new(1)
+	check(s.act("harvest", 0) != "", "no se recoge sin limones")
+	check(s.act("harvest", 99) != "" and s.act("harvest", "x") != "", "parcela inválida")
+	check(s.act("plant", 5) != "", "no se planta en parcela ajena")
+	check(s.act("water", 0) == "", "regar")
+	run(s, 30)
+	check(s.plots[0].ripe >= 1, "da limones")
+	var n: int = s.plots[0].ripe
+	check(s.act("harvest", 0) == "" and s.lemons == n, "recoger")
+	s.lemons = 2
+	check(s.act("press") == "" and s.glasses == 1 and s.lemons == 0 and s.cups == 9, "exprimir")
+	check(s.act("press") != "", "exprimir sin limones")
+	s.lemons = 2; s.cups = 0
+	check(s.act("press") != "", "exprimir sin vasos")
+	# Sequía: sin agua no crece
+	s = Sim.new(2)
+	s.act("plant", 1)
+	run(s, 20)
+	check(s.plots[1].growth < 0.06, "sin agua no crece")
+	# Compras
+	s = Sim.new(3)
+	s.money = 799
+	check(s.act("buy", "plot") != "" and s.money == 799, "sin dinero no compra")
+	s.money = 1000000
+	for i in 6: check(s.act("buy", "plot") == "", "parcela %d" % i)
+	check(s.act("buy", "plot") != "", "no hay más parcelas")
+	check(s.plots.all(func(p: Dictionary) -> bool: return p.owned), "todas las parcelas")
+	check(s.act("buy", "nada") != "", "producto inexistente")
+	# Precio: caro no vende, barato sí
+	s = Sim.new(4); s.act("price", 500); run(s, 120)
+	check(s.queue().is_empty(), "a 5 € nadie hace cola")
+	s = Sim.new(4); s.act("price", 50); run(s, 40)
+	check(s.queue().size() > 0, "a 0,50 € hay cola")
+	s.glasses = 1
+	var before := s.money
+	check(s.act("serve") == "" and s.money == before + 50, "servir cobra")
+	check(s.act("serve") != "", "servir sin limonada")
+	# Ladrón
+	s = Sim.new(5)
+	s.time = 1000.0; s._next_thief = 0.0; s.plots[0].ripe = 5; s.plots[0].growth = 1.0
+	s.tick(0.1)
+	check(s.shoo_possible(), "aparece ladrón")
+	for i in 400:
+		s.tick(0.1)
+		if s.thief.get("loot", 0) > 0: break
+	check(s.thief.get("loot", 0) > 0, "roba")
+	check(s.act("shoo") == "" and s.lemons >= 4 and not s.shoo_possible(), "se recupera el botín")
+	s = Sim.new(5); s.up.fence = 1; s.time = 1000.0; s._next_thief = 0.0; s.plots[0].ripe = 5
+	run(s, 60)
+	check(s.thief.is_empty(), "la valla frena ladrones")
+	# Guardado
+	s = Sim.new(6); s.money = 1234; s.act("water", 0); s.act("plant", 1); run(s, 30)
+	var t := Sim.new(7)
+	check(t.from_dict(bytes_to_var(var_to_bytes(s.to_dict()))), "carga")
+	check(t.to_dict() == s.to_dict(), "carga idéntica")
+	check(not Sim.new().from_dict({}) and not Sim.new().from_dict({"version": 1}), "rechaza basura")
+	# Sin dinero ni vasos siempre hay salida
+	s = Sim.new(8); s.money = 0; s.cups = 0; s.spray = 0; s.lemons = 10
+	s.act("sell_lemons"); s.act("sell_lemons")
+	check(s.act("buy", "cups") == "", "se sale de la ruina")
+	for seed_value in [11, 12, 13]:
+		bot(seed_value)
+	print("FALLOS: ", fails)
+	quit(1 if fails else 0)
+
+## Jugador simulado: una acción cada vez, con tiempo de desplazamiento.
+func bot(seed_value: int) -> void:
+	var s := Sim.new(seed_value)
+	s.act("price", 180)
+	var busy := 0.0
+	var log := []
+	var order := ["plot", "sign", "plot", "juicer", "fence", "plot", "can", "plot", "sign", "sprinkler", "plot", "plot", "key"]
+	while s.time < 3 * 3600 and not s.hatch_open:
+		s.tick(0.1)
+		busy -= 0.1
+		if busy > 0: continue
+		var item := ""
+		if s.cups < 4: item = "cups"
+		elif s.spray < 1: item = "spray"
+		elif s.saplings < 1 and s.plots.any(func(p: Dictionary) -> bool: return p.owned and not p.planted): item = "sapling"
+		elif not order.is_empty(): item = order[0]
+		if item != "" and s.money >= s.cost(item) + (0 if s.SHOP[item].has("stock") else 300):
+			s.act("buy", item); busy = 6.0
+			if not s.SHOP[item].has("stock"):
+				log.append("%s %d:%02d" % [item, s.time / 60, int(s.time) % 60]); order.pop_front()
+			continue
+		if s.up.key > 0: s.act("hatch"); continue
+		if s.cups == 0 and s.money < 150 and s.act("sell_lemons") == "": busy = 6.0; continue
+		if s.shoo_possible(): s.act("shoo"); busy = 4.0; continue
+		if s.glasses > 0 and s.act("serve") == "": busy = 2.0; continue
+		var did := false
+		for i in s.plots.size():
+			var o := s.plot_option(i)
+			if o.action != "" and (o.action != "harvest" or s.plots[i].ripe >= 3):
+				s.act(o.action, i); busy = o.time + 1.5; did = true; break
+		if did: continue
+		if s.lemons >= 2 and s.cups > 0 and s.up.juicer == 0: s.act("press"); busy = 2.0
+	if not s.hatch_open: print(s.to_dict())
+	check(s.hatch_open, "el bot termina el prototipo")
+	print("bot %d: fin en %d min, servidos %d, perdidos %d, robados %d | %s" % [seed_value, s.time / 60, s.stats.served, s.stats.lost, s.stats.stolen, ", ".join(log)])
