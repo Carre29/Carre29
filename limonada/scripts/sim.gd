@@ -6,7 +6,7 @@ extends RefCounted
 
 signal event(kind: String, data: Dictionary)
 
-const SAVE_VERSION := 7
+const SAVE_VERSION := 8
 
 # --- Equilibrio ---
 const DAY_TIME := 900.0  # segundos con la calle abierta, de 9 a 21 h
@@ -35,28 +35,62 @@ const THIEF_GAP: Array[float] = [1.0, 3.5, 8.0]  # nivel 3 (alarma): no vienen
 const FEE := 300  # transporte de las compras por internet
 const FAMILY_AFTER: Array[int] = [10, 45]  # limonadas servidas para cada conversación con papá
 const FAMILY: Array[int] = [1500, 3500]
-const DREAM := 600000  # tu primer piso
+const LAND := 50000  # el terreno de la calle de al lado
+const DREAM := 200000  # la casita que hay en él
+const PICKER_SPEED := 2.6
+const PICKER_TIME := 1.2
+const PICKER_LOAD := 12  # limones que junta antes de volver al cajón
+# Para tu casa y para ti. place: "in" dentro, "out" en el terreno, "me" para ti (no hace falta casa).
+const HOME := {
+	"shoes": {"name": "Zapatillas buenas", "desc": "Andas y corres un 15 % más rápido.", "cost": 4000, "place": "me", "icon": "zapatillas"},
+	"scooter": {"name": "Patinete eléctrico", "desc": "Al correr por la calle vas mucho más rápido.", "cost": 25000, "place": "me", "icon": "patinete"},
+	"bed": {"name": "Cama de verdad", "desc": "Adiós al colchón. Si duermes en casa, tu fama sube 0,2 cada mañana.", "cost": 6000, "place": "in", "icon": "cama"},
+	"sofa": {"name": "Sofá y mesita", "desc": "Para ti y tus colegas.", "cost": 8000, "place": "in", "icon": "sofa"},
+	"tv": {"name": "Tele", "desc": "Con su mueble.", "cost": 12000, "place": "in", "icon": "mueble_tv"},
+	"rug": {"name": "Alfombra y lámpara", "desc": "Esta alfombra no esconde nada. De momento.", "cost": 4500, "place": "in", "icon": "lampara"},
+	"plants": {"name": "Plantas", "desc": "De las legales.", "cost": 2000, "place": "in", "icon": "planta"},
+	"pictures": {"name": "Cuadros", "desc": "Paredes menos tristes.", "cost": 1500, "place": "in", "icon": "cuadro1"},
+	"table": {"name": "Mesa y sillas", "desc": "Para comer sentado, como un adulto.", "cost": 5000, "place": "in", "icon": "mesa_comedor"},
+	"kitchen": {"name": "Cocina", "desc": "Con nevera. Mamá ya no tiene que traerte táperes.", "cost": 15000, "place": "in", "icon": "cocina"},
+	"books": {"name": "Librería", "desc": "Algún libro caerá.", "cost": 4000, "place": "in", "icon": "libreria"},
+	"fish": {"name": "Acuario", "desc": "Cuatro peces que no te piden nada.", "cost": 9000, "place": "in", "icon": "acuario"},
+	"arcade": {"name": "Máquina recreativa", "desc": "La que no te compraron de pequeño.", "cost": 20000, "place": "in", "icon": "recreativa"},
+	"gnome": {"name": "Gnomo", "desc": "Vigila el jardín. O eso dice.", "cost": 1000, "place": "out", "icon": "gnomo"},
+	"bbq": {"name": "Barbacoa", "desc": "Los domingos, en tu casa.", "cost": 7000, "place": "out", "icon": "barbacoa"},
+	"pool": {"name": "Piscina", "desc": "Con flotador incluido.", "cost": 30000, "place": "out", "icon": "piscina"},
+	"car": {"name": "Coche", "desc": "Para presumir en la puerta.", "cost": 60000, "place": "out", "icon": "coche1"},
+}
+const HOME_FAME := 0.2  # fama mínima que da cada cosa de la casa
 const SLEEP_FROM := 18.0  # hora a la que ya puedes terminar el día
 const CRATE_MAX := 150  # limones que caben junto a la mesa
 const BOX_LEMONS := 100
 const STORE_MAX := 12  # cajas en las estanterías del trastero
 const BOX_SALE := 2200
+const BOX_DROP := 200  # cada caja vendida el mismo día vale 2 € menos
+const BOX_LEAST := 800
 const LOW_PRICE := 120  # lo que paga el cliente más tacaño, y abajo el más generoso
 const HIGH_PRICE := 380
 # Cosas que pasan de vez en cuando: [duración, clientes].
 const HAPPENINGS := {"calor": [90.0, 1.8], "turistas": [40.0, 1.0], "vip": [30.0, 1.0], "lluvia": [80.0, 0.6]}
 const LEMON_BOX := "caja de limones"
 const STAFF := {
-	"picker": {"name": "Jardinero", "desc": "Recoge los limones y echa insecticida cuando hay bichos (gasta del tuyo). No riega.", "hire": 6000, "wage": 2000},
+	"picker": {"name": "Jardinero", "desc": "Recoge los limones, los guarda en cajas y echa insecticida (del tuyo). Si faltan limones en la mesa, trae una caja del trastero. No riega.", "hire": 6000, "wage": 2000},
 	"seller": {"name": "Vendedora", "desc": "Atiende la cola mientras haya limonada.", "hire": 8000, "wage": 3000},
 }
 
 # --- Lugares (metros). La calle está hacia +z ---
 const PLOTS: Array[Vector3] = [
 	Vector3(-1.6, 0, 4.9), Vector3(-3.7, 0, 4.9), Vector3(-1.6, 0, 2.8), Vector3(-3.7, 0, 2.8),
-	Vector3(-5.8, 0, 4.9), Vector3(-5.8, 0, 2.8), Vector3(-7.9, 0, 4.9), Vector3(-7.9, 0, 2.8)]
+	Vector3(-5.8, 0, 4.9), Vector3(-5.8, 0, 2.8), Vector3(-7.9, 0, 4.9), Vector3(-7.9, 0, 2.8),
+	# Las ocho de tu terreno
+	Vector3(40.2, 0, 4.9), Vector3(38.1, 0, 4.9), Vector3(40.2, 0, 2.8), Vector3(38.1, 0, 2.8),
+	Vector3(36.0, 0, 4.9), Vector3(36.0, 0, 2.8), Vector3(33.9, 0, 4.9), Vector3(33.9, 0, 2.8)]
+const ZONE := 8  # parcelas de cada huerto
 const STAND := Vector3(2.4, 0, 7.55)
 const CRATE := Vector3(4.15, 0, 7.45)
+const CRATE2 := Vector3(43.9, 0, 5.4)  # el cajón de tu terreno
+const CRATES: Array[Vector3] = [CRATE, CRATE2]
+const SHED_FRONT := Vector3(5.6, 0, -0.65)
 const SHELF := Vector3(5.72, 0, 5.3)
 const SELLER_AT := Vector3(2.4, 0, 6.75)
 const QUEUE_Z := 8.75
@@ -69,8 +103,8 @@ const TRUCK_FAR := 62.0
 const DROP := Vector3(5.6, 0, 7.75)
 const GATE: Array[Vector3] = [Vector3(0.35, 0, 8.9), Vector3(0.25, 0, 6.5)]
 const SHOPS := {
-	"jardin": {"name": "La Regadera", "pos": Vector3(35.0, 0, 3.4)},
-	"hogar": {"name": "Hogar y Vasos", "pos": Vector3(44.0, 0, 3.4)},
+	"jardin": {"name": "La Regadera", "pos": Vector3(16.6, 0, 3.4)},
+	"hogar": {"name": "Hogar y Vasos", "pos": Vector3(25.4, 0, 3.4)},
 }
 
 # dest: dónde se coloca al abrir la caja. shop: en qué tienda de la calle se vende.
@@ -78,6 +112,7 @@ const SHOP := {
 	"sapling": {"tab": "Plantas", "shop": "jardin", "dest": "shelf", "name": "Limonero", "desc": "Se planta en el huerto y da limones para siempre.", "cost": [300], "stock": 1},
 	"spray": {"tab": "Plantas", "shop": "jardin", "dest": "shelf", "name": "Insecticida", "desc": "Mata los bichos al instante y protege el árbol 45 segundos. Trae 5 usos.", "cost": [250], "stock": 5},
 	"plot": {"tab": "Plantas", "shop": "jardin", "dest": "garden", "name": "Ampliar huerto", "desc": "Sitio para un limonero más.", "cost": [800, 1400, 2200, 3200, 4500, 6000]},
+	"plot2": {"tab": "Plantas", "shop": "jardin", "dest": "garden", "needs": "land", "name": "Ampliar tu terreno", "desc": "Sitio para un limonero más, en tu terreno.", "cost": [3000, 4000, 5000, 6000, 7000, 8000]},
 	"basket": {"tab": "Plantas", "shop": "jardin", "dest": "shelf", "levels": ["Cesta", "Mochila"], "descs": ["Llevas 12 limones a la vez, en lugar de 5.", "Llevas 30 limones a la vez."], "cost": [800, 3500]},
 	"can": {"tab": "Riego", "shop": "jardin", "dest": "shelf", "name": "Regadera grande", "desc": "El agua dura el doble.", "cost": [2000]},
 	"sprinkler": {"tab": "Riego", "shop": "jardin", "dest": "garden", "name": "Riego automático", "desc": "No tienes que regar más el huerto.", "cost": [7000]},
@@ -107,15 +142,18 @@ var has_key := false
 var shed_open := false
 var rug_moved := false
 var store := 0  # cajas de 100 limones en el trastero
-var flat := false  # ya tienes tu piso
+var lemons2 := 0  # en el cajón de tu terreno
+var land := false  # el terreno es tuyo
+var flat := false  # y la casita
+var home := {}  # lo comprado de HOME: {clave: true}
 var shipped := 0  # envíos de hoy: el primero es gratis
 var hatch_open := false
-var up := {"plot": 0, "can": 0, "sign": 0, "juicer": 0, "fence": 0, "sprinkler": 0, "basket": 0, "flavor": 0}
+var up := {"plot": 0, "plot2": 0, "can": 0, "sign": 0, "juicer": 0, "fence": 0, "sprinkler": 0, "basket": 0, "flavor": 0}
 var stats := {"harvested": 0, "squeezed": 0, "served": 0, "lost": 0, "earned": 0, "watered": 0, "planted": 0, "stolen": 0, "kicked": 0}
 var plots: Array[Dictionary] = []
-var staff := {"picker": false, "seller": false}
+var staff := {"picker": 0, "seller": 0}  # cuántos hay de cada
 # Lo que lleva el jugador. Con más jugadores habrá uno por persona.
-var hands := {"lemons": 0, "box": {}, "bags": {}}
+var hands := {"lemons": 0, "box": {}, "bags": {}, "leaves": {}}
 var boxes: Array = []  # {id, pos, items} en el suelo
 var parcels: Array = []  # cajas pagadas que aún no han llegado
 var cellar: Cellar
@@ -126,7 +164,8 @@ var thief := {}
 var truck := {}
 var happening := {}
 var _next_happening := 200.0
-var workers := {"picker": {"pos": CRATE + Vector3(0.7, 0, -0.9), "state": "idle", "plot": -1, "t": 0.0, "load": 0}, "seller": {"pos": SELLER_AT, "state": "idle", "t": 0.0}}
+var seller := {"pos": SELLER_AT, "state": "idle", "t": 0.0}
+var pickers: Array[Dictionary] = []  # los dos primeros, en casa; los otros, en tu terreno
 var _next_id := 1
 var _next_customer := FIRST_CUSTOMER
 var _next_thief := 40.0
@@ -142,13 +181,15 @@ func _init(seed_value := -1) -> void:
 	cellar = Cellar.new(rng)
 	cellar.event.connect(func(kind: String, data: Dictionary) -> void: event.emit(kind, data))
 	today = _new_log()
+	for i in 4:
+		pickers.append({"pos": CRATES[i / 2] + Vector3(0.7 + 0.6 * (i % 2), 0, -0.9), "zone": i / 2, "state": "idle", "plot": -1, "t": 0.0, "load": 0, "path": []})
 	for i in PLOTS.size():
 		plots.append({"owned": i < 2, "planted": false, "growth": 0.0, "water": 0.0,
 			"ripe": 0, "fruit_t": 0.0, "bugs": 0.0, "eat_t": 0.0, "protect": 0.0})
 
 
 static func _new_log() -> Dictionary:
-	return {"served": 0, "sales": 0, "loose": 0, "laundered": 0, "spent": 0, "lost": 0, "stolen": 0, "dirty": 0}
+	return {"served": 0, "sales": 0, "loose": 0, "laundered": 0, "spent": 0, "lost": 0, "stolen": 0, "dirty": 0, "boxes": 0}
 
 
 # ---------------------------------------------------------------- Avance ---
@@ -323,7 +364,7 @@ func _tick_customers(dt: float) -> void:
 				c.patience -= dt / (PATIENCE * lerpf(2.0, 1.0, practice()))
 				if c.patience <= 0.0:
 					_react(c, "¡Me voy!", "angry")
-					rep = maxf(0.0, rep - 0.1)
+					rep = maxf(fame_floor(), rep - 0.1)
 					stats.lost += 1
 					today.lost += 1
 					event.emit("lost", {"id": c.id, "look": c.look})
@@ -432,12 +473,20 @@ static func _follow_path(who: Dictionary, step: float) -> bool:
 	return who.path.is_empty()
 
 
-func _best_target() -> int:
+func _best_target(zone := 0) -> int:
 	var best := -1
-	for i in plots.size():
-		if plots[i].ripe >= 2 and (best < 0 or plots[i].ripe > plots[best].ripe):
+	for i in range(zone * ZONE, (zone + 1) * ZONE):
+		if plots[i].ripe >= 2 and not _taken(i) and (best < 0 or plots[i].ripe > plots[best].ripe):
 			best = i
 	return best
+
+
+# Dos jardineros no van al mismo árbol.
+func _taken(i: int) -> bool:
+	for k: int in staff.picker:
+		if pickers[k].plot == i:
+			return true
+	return false
 
 
 ## Se le puede dar una patada esté donde esté: en el huerto, en la acera o huyendo.
@@ -459,7 +508,7 @@ func _kick_customer(id: Variant) -> String:
 			c.say = "¡Ay!"
 			c.say_t = 2.0
 			c.mood = "angry"
-			rep = maxf(0.0, rep - 0.5)
+			rep = maxf(fame_floor(), rep - 0.5)
 			event.emit("kicked", {"n": 0, "look": c.look, "innocent": true})
 			return ""
 	return "Ya no está"
@@ -548,9 +597,16 @@ func info(item: String) -> Dictionary:
 	return {"name": d.levels[l], "desc": d.descs[l]}
 
 
+## Hay cosas que solo se venden cuando ya tienes el terreno.
+func on_sale(item: String) -> bool:
+	return not SHOP[item].has("needs") or land
+
+
 ## Precio actual en céntimos, o -1 si ya no se puede comprar más.
 func cost(item: String) -> int:
 	var d: Dictionary = SHOP[item]
+	if not on_sale(item):
+		return -1
 	if d.has("stock"):
 		return d.cost[0]
 	var l := level(item)
@@ -565,7 +621,7 @@ func cart_total(cart: Dictionary, where := "net") -> int:
 		if not SHOP.has(item) or not cart[item] is int or cart[item] < 1 or cart[item] > 99:
 			return -1
 		var d: Dictionary = SHOP[item]
-		if where != "net" and d.shop != where:
+		if (where != "net" and d.shop != where) or not on_sale(item):
 			return -1
 		if d.has("stock"):
 			total += d.cost[0] * cart[item]
@@ -648,6 +704,8 @@ func _unpack(target: Variant) -> String:
 					up[item] += 1
 					if item == "plot":
 						plots[1 + up.plot].owned = true
+					elif item == "plot2":
+						plots[ZONE + 1 + up.plot2].owned = true
 		hands.box.erase(item)
 	event.emit("unpacked", {"text": ", ".join(names), "items": items})
 	return ""
@@ -661,10 +719,10 @@ static func _level_name(item: String, l: int) -> String:
 # -------------------------------------------------------------- Personal ---
 
 func _tick_staff(dt: float) -> void:
-	if staff.picker:
-		_tick_picker(workers.picker, dt)
+	for i: int in staff.picker:
+		_tick_picker(pickers[i], dt)
 	if staff.seller:
-		var w: Dictionary = workers.seller
+		var w := seller
 		if glasses > 0 and _first_ready():
 			w.state = "serve"
 			w.t += dt
@@ -676,21 +734,31 @@ func _tick_staff(dt: float) -> void:
 			w.t = 0.0
 
 
+# Recorre varios árboles, vuelve al cajón y, cuando se llena, guarda una caja en el trastero.
 func _tick_picker(w: Dictionary, dt: float) -> void:
 	match w.state:
 		"idle":
 			w.t -= dt
-			if w.t <= 0.0 and not is_night() and lemons < CRATE_MAX:
-				w.plot = _next_chore()
-				if w.plot >= 0:
-					w.path = [PLOTS[w.plot] + Vector3(0, 0, 1.0)]
-					w.state = "go"
-				else:
-					w.t = 0.5
+			if w.t > 0.0 or is_night():
+				return
+			_box_up(w.zone)
+			var have := lemons2 if w.zone == 1 else lemons
+			if w.zone == 0 and have < 10 and store > 0 and up.juicer > 0 and not pickers.any(func(o: Dictionary) -> bool: return o.state == "fetch"):
+				w.path = [Vector3(4.6, 0, 2.0), SHED_FRONT]
+				w.state = "fetch"
+			elif have >= CRATE_MAX or not _send_picker(w):
+				w.t = 0.5
+		"fetch":
+			if _follow_path(w, PICKER_SPEED * dt):
+				if store > 0:
+					store -= 1
+					w.load += BOX_LEMONS
+				w.path = [Vector3(4.6, 0, 2.0), CRATE + Vector3(0.55, 0, -0.85)]
+				w.state = "back"
 		"go":
-			if _follow_path(w, 1.9 * dt):
+			if _follow_path(w, PICKER_SPEED * dt):
 				w.state = "pick"
-				w.t = 1.8
+				w.t = PICKER_TIME
 		"pick":
 			w.t -= dt
 			if w.t <= 0.0:
@@ -699,29 +767,45 @@ func _tick_picker(w: Dictionary, dt: float) -> void:
 					spray -= 1
 					p.bugs = 0.0
 					p.protect = SPRAY_PROTECT
-				w.load = p.ripe
-				p.ripe = 0
-				stats.harvested += w.load
-				w.path = [CRATE + Vector3(0.55, 0, -0.85)]
-				w.state = "back"
+				var n := mini(p.ripe, PICKER_LOAD - w.load)
+				w.load += n
+				p.ripe -= n
+				stats.harvested += n
+				w.plot = -1
+				if w.load >= PICKER_LOAD or not _send_picker(w):
+					w.path = [CRATES[w.zone] + Vector3(0.55, 0, -0.85)]
+					w.state = "back"
 		"back":
-			if _follow_path(w, 1.9 * dt):
-				lemons += w.load
+			if _follow_path(w, PICKER_SPEED * dt):
+				_put(w.zone, w.load)
 				w.load = 0
 				w.state = "idle"
-				if lemons >= CRATE_MAX and shed_open and store < STORE_MAX:
-					lemons -= BOX_LEMONS
-					store += 1
-				w.t = 0.6
+				w.t = 0.4
+
+
+func _send_picker(w: Dictionary) -> bool:
+	w.plot = _next_chore(w.zone)
+	if w.plot < 0:
+		return false
+	w.path = [PLOTS[w.plot] + Vector3(0, 0, 1.0)]
+	w.state = "go"
+	return true
+
+
+func _box_up(zone: int) -> void:
+	var have := lemons2 if zone == 1 else lemons
+	if have >= (BOX_LEMONS if zone == 1 else CRATE_MAX) and shed_open and store < STORE_MAX:
+		_put(zone, -BOX_LEMONS)
+		store += 1
 
 
 # Primero los bichos, luego el árbol más cargado.
-func _next_chore() -> int:
+func _next_chore(zone: int) -> int:
 	if spray > 0:
-		for i in plots.size():
-			if plots[i].bugs > 0.0:
+		for i in range(zone * ZONE, (zone + 1) * ZONE):
+			if plots[i].bugs > 0.0 and not _taken(i):
 				return i
-	return _best_target()
+	return _best_target(zone)
 
 
 func _first_ready() -> bool:
@@ -736,20 +820,19 @@ func can_sleep() -> bool:
 
 
 # Pasa la noche: resumen, sueldos y las plantas siguen creciendo.
-func _sleep() -> String:
+func _sleep(arg: Variant = null) -> String:
 	if not can_sleep():
 		return "Es pronto: puedes terminar el día a partir de las 18 h"
 	var wages := 0
 	var quit: Array[String] = []
 	for k: String in staff:
-		if not staff[k]:
-			continue
-		if money >= STAFF[k].wage:
-			money -= STAFF[k].wage
-			wages += STAFF[k].wage
-		else:
-			staff[k] = false
-			quit.append(STAFF[k].name)
+		for i: int in staff[k]:
+			if money >= STAFF[k].wage:
+				money -= STAFF[k].wage
+				wages += STAFF[k].wage
+			else:
+				_dismiss(k)
+				quit.append(STAFF[k].name)
 	var report := today.duplicate()
 	report.merge({"day": day, "wages": wages, "quit": quit, "money": money, "rep": rep})
 	report.profit = report.sales + report.loose + report.laundered - report.spent - wages
@@ -770,6 +853,8 @@ func _sleep() -> String:
 			p.ripe = mini(MAX_RIPE, p.ripe + 3)
 		p.water = maxf(p.water, 0.4)
 		p.bugs = 0.0
+	if arg == "home" and home.has("bed"):
+		rep = minf(5.0, rep + 0.2)
 	cellar.overnight()
 	event.emit("day_end", report)
 	return ""
@@ -791,6 +876,10 @@ func dad_talk() -> Dictionary:
 		out.append({"label": "Pagar 35 € de luz, agua y comida", "action": "family"})
 	elif family == 1:
 		line = "El trastero era de tu abuelo. Se pasaba allí las horas... Nunca supimos qué hacía."
+	elif flat:
+		line = "La casa está muy tranquila sin ti. Tu madre pregunta cuándo vienes a comer."
+	elif land:
+		line = "¿Un terreno? ¿Tú? ...Espera, que aviso a tu madre."
 	elif family == 2:
 		line = "Le he hablado de tu limonada a todo el barrio. No te acostumbres."
 	return {"line": line, "options": out}
@@ -851,18 +940,20 @@ func act(action: String, arg: Variant = null) -> String:
 		"drop_lemons":
 			if hands.lemons < 1:
 				return "No llevas limones"
-			if lemons >= CRATE_MAX:
+			var there := lemons2 if arg is int and arg == 1 else lemons
+			if there >= CRATE_MAX:
 				return "El cajón está lleno: llena una caja y llévala al trastero" if has_key else "El cajón está lleno"
-			var n := mini(hands.lemons, CRATE_MAX - lemons)
-			lemons += n
+			var n := mini(hands.lemons, CRATE_MAX - there)
+			_put(1 if arg is int and arg == 1 else 0, n)
 			hands.lemons -= n
 			event.emit("drop_lemons", {"n": n})
 		"fill_box":
-			if lemons < BOX_LEMONS:
+			var from := 1 if arg is int and arg == 1 else 0
+			if (lemons2 if from == 1 else lemons) < BOX_LEMONS:
 				return "Hacen falta %d limones para llenar una caja" % BOX_LEMONS
 			if not hands.box.is_empty() or hands.lemons > 0:
 				return "Tienes las manos ocupadas"
-			lemons -= BOX_LEMONS
+			_put(from, -BOX_LEMONS)
 			hands.box = {LEMON_BOX: 1}
 			event.emit("take_box", {})
 		"store_box":
@@ -890,16 +981,29 @@ func act(action: String, arg: Variant = null) -> String:
 		"sell_box":
 			if store < 1:
 				return "No tienes cajas en el trastero"
+			var pay := box_price()
 			store -= 1
-			_earn(BOX_SALE)
-			today.loose += BOX_SALE
-			event.emit("sold", {"amount": BOX_SALE})
+			_earn(pay)
+			today.loose += pay
+			today.boxes = today.get("boxes", 0) + 1
+			event.emit("sold", {"amount": pay})
 		"rug":
 			if not shed_open or rug_moved:
 				return "Ahora no"
 			rug_moved = true
 			event.emit("rug", {})
+		"land":
+			if land or money < LAND:
+				return "Te faltan %s" % euros(LAND - money)
+			money -= LAND
+			today.spent += LAND
+			_own_land()
+			event.emit("land", {})
+		"furnish":
+			return _furnish(arg)
 		"flat":
+			if not land:
+				return "Primero necesitas el terreno"
 			if flat or money < DREAM:
 				return "Te faltan %s" % euros(DREAM - money)
 			money -= DREAM
@@ -939,21 +1043,18 @@ func act(action: String, arg: Variant = null) -> String:
 		"unpack":
 			return _unpack(arg)
 		"hire":
-			if not STAFF.has(arg) or staff[arg]:
-				return "Ya trabaja para ti"
+			if not STAFF.has(arg) or staff[arg] >= staff_max(arg):
+				return "No necesitas más gente"
 			if money < STAFF[arg].hire:
 				return "Te faltan %s" % euros(STAFF[arg].hire - money)
 			money -= STAFF[arg].hire
 			today.spent += STAFF[arg].hire
-			staff[arg] = true
+			staff[arg] += 1
 			event.emit("hired", {"name": STAFF[arg].name})
 		"fire":
 			if not STAFF.has(arg) or not staff[arg]:
 				return "No trabaja para ti"
-			staff[arg] = false
-			if arg == "picker":
-				lemons += workers.picker.load
-				workers.picker.merge({"load": 0, "state": "idle", "t": 0.0}, true)
+			_dismiss(arg)
 		"family":
 			if family >= FAMILY.size() or stats.served < FAMILY_AFTER[family]:
 				return "Ahora no"
@@ -979,7 +1080,7 @@ func act(action: String, arg: Variant = null) -> String:
 				hatch_open = true
 				event.emit("hatch", {})
 		"sleep":
-			return _sleep()
+			return _sleep(arg)
 		"sell_lemons":
 			if lemons < 5:
 				return "Necesitas 5 limones en el cajón"
@@ -1066,6 +1167,63 @@ func _serve() -> String:
 	return ""
 
 
+func _put(zone: int, n: int) -> void:
+	if zone == 1:
+		lemons2 += n
+	else:
+		lemons += n
+
+
+## Lo que pagan hoy por una caja: cuantas más vendes el mismo día, menos vale.
+func box_price() -> int:
+	return maxi(BOX_LEAST, BOX_SALE - BOX_DROP * int(today.get("boxes", 0)))
+
+
+func staff_max(k: String) -> int:
+	return (4 if land else 2) if k == "picker" else 1
+
+
+# Se va el último que entró y deja lo que llevaba.
+func _dismiss(k: String) -> void:
+	staff[k] -= 1
+	if k == "picker":
+		var w := pickers[staff[k]]
+		_put(w.zone, w.load)
+		w.merge({"load": 0, "state": "idle", "t": 0.0, "plot": -1}, true)
+
+
+func _own_land() -> void:
+	land = true
+	for i in 2:
+		plots[ZONE + i].owned = true
+
+
+func _furnish(item: Variant) -> String:
+	if not item is String or not HOME.has(item) or home.has(item):
+		return "Eso ya lo tienes"
+	var d: Dictionary = HOME[item]
+	if d.place != "me" and not flat:
+		return "Primero necesitas la casita"
+	if money < d.cost:
+		return "Te faltan %s" % euros(d.cost - money)
+	money -= d.cost
+	today.spent += d.cost
+	home[item] = true
+	rep = maxf(rep, fame_floor())
+	event.emit("furnish", {"name": d.name, "all": home_left() == 0})
+	return ""
+
+
+## Cosas de la casa que faltan (sin contar las que son para ti).
+func home_left() -> int:
+	return HOME.keys().filter(func(k: String) -> bool: return HOME[k].place != "me" and not home.has(k)).size()
+
+
+## Una casa bonita da buena fama: nunca baja de aquí.
+func fame_floor() -> float:
+	return minf(3.0, HOME_FAME * home.keys().filter(func(k: String) -> bool: return HOME[k].place != "me").size())
+
+
 func _earn(cents: int) -> void:
 	money += cents
 	stats.earned += cents
@@ -1097,7 +1255,11 @@ func goal() -> String:
 	if not hatch_open: return "Abre la trampilla"
 	if up.juicer == 0 and cellar.delivered > 0 and cellar.stats.laundered > 0: return "Compra la exprimidora en el portátil (%s)" % euros(SHOP.juicer.cost[0])
 	if family == 1 and stats.served >= FAMILY_AFTER[1]: return "Papá quiere hablar contigo en la puerta de casa"
-	if cellar.known.size() == Cellar.PLANTS.size() and not flat: return "Ahorra %s para tu primer piso" % euros(DREAM)
+	if cellar.delivered >= 2 and cellar.up.phone == 0: return "Compra un móvil en el mercado negro (%s)" % euros(Cellar.MARKET.phone.cost[0])
+	if family == 2 and not land: return "Ahorra %s para un terreno propio (portátil, Mi casa)" % euros(LAND)
+	if land and not flat: return "Ahorra %s para la casita de tu terreno (portátil, Mi casa)" % euros(DREAM)
+	if flat and not home.has("bed"): return "Entra en tu casa y compra una cama de verdad"
+	if cellar.known.size() == Cellar.PLANTS.size() and flat and home_left() > 0: return "Termina tu casa: faltan %d cosas" % home_left()
 	return cellar.goal(self)
 
 
@@ -1107,7 +1269,7 @@ static func euros(cents: int) -> String:
 
 # --------------------------------------------------------------- Guardado ---
 
-const SAVED: Array[String] = ["rug_moved", "store", "flat", "shipped", "started", "time", "day", "day_t", "today", "money", "price", "lemons", "cups", "glasses", "spray",
+const SAVED: Array[String] = ["land", "home", "lemons2", "rug_moved", "store", "flat", "shipped", "started", "time", "day", "day_t", "today", "money", "price", "lemons", "cups", "glasses", "spray",
 	"saplings", "rep", "family", "has_key", "shed_open", "hatch_open", "up", "stats", "plots", "staff", "hands", "boxes", "parcels"]
 
 
@@ -1130,7 +1292,16 @@ func _migrate(old: Dictionary) -> Dictionary:
 	d.version = SAVE_VERSION
 	if old.get("version") == 3:
 		d.cellar = Cellar.new().to_dict()
-	d.rug_moved = old.get("hatch_open", false)
+	d.rug_moved = old.get("rug_moved", old.get("hatch_open", false))
+	d.land = old.get("flat", false)
+	d.plots = old.get("plots", plots).duplicate(true)
+	for i in range(d.plots.size(), PLOTS.size()):
+		d.plots.append(plots[i].duplicate())
+	if d.land:
+		for i in 2:
+			d.plots[ZONE + i].owned = true
+	if old.get("version") == 7:
+		return d
 	if old.get("version") in [5, 6]:
 		d.up = up.duplicate()
 		d.up.merge(old.up, true)
@@ -1147,7 +1318,7 @@ func _migrate(old: Dictionary) -> Dictionary:
 
 ## Devuelve false, sin tocar nada, si los datos no son de una partida válida.
 func from_dict(d: Dictionary) -> bool:
-	if d.get("version") in [3, 4, 5, 6]:
+	if d.get("version") in [3, 4, 5, 6, 7]:
 		d = _migrate(d)
 	if d.get("version") != SAVE_VERSION or not cellar.valid(d.get("cellar")):
 		return false
@@ -1166,6 +1337,8 @@ func from_dict(d: Dictionary) -> bool:
 			get(k).merge(d[k].duplicate(true), true)
 		else:
 			set(k, d[k])
+	for k: String in staff:  # antes era sí o no
+		staff[k] = clampi(int(staff[k]), 0, staff_max(k))
 	for list: Array in [boxes, parcels]:
 		for b: Dictionary in list:
 			_next_id = maxi(_next_id, int(b.id) + 1)

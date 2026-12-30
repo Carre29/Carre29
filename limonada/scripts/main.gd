@@ -11,7 +11,7 @@ const REACH := 3.2
 # Lo que pone la barra mientras se hace cada cosa.
 const WORK := {"plant": "Plantando", "water": "Regando", "spray": "Echando insecticida", "squash": "Quitando bichos", "harvest": "Recogiendo", "drop_lemons": "Dejando limones",
 	"serve": "Sirviendo", "take_box": "Cogiendo la caja", "unpack": "Poniendo las cosas", "pot_plant": "Plantando", "pot_water": "Regando", "pot_pick": "Cosechando", "pack": "Embolsando",
-	"take_bag": "Cogiendo", "store_bags": "Dejando las bolsas", "deliver": "Entregando", "shed": "Abriendo", "hatch": "Abriendo", "rug": "Apartando la alfombra", "fill_box": "Llenando la caja", "store_box": "Guardando", "unstore_box": "Cogiendo la caja", "empty_box": "Vaciando", "down": "Bajando", "up": "Subiendo"}
+	"take_bag": "Cogiendo", "store_bags": "Guardando las bolsas", "store_leaves": "Guardando las hojas", "deliver": "Entregando", "shed": "Abriendo", "hatch": "Abriendo", "rug": "Apartando la alfombra", "fill_box": "Llenando la caja", "store_box": "Guardando", "unstore_box": "Cogiendo la caja", "empty_box": "Vaciando", "down": "Bajando", "up": "Subiendo"}
 
 # Partida aparte para probar el sótano sin tocar la normal. Sobrevive al recargar la escena.
 static var trial := false
@@ -19,6 +19,7 @@ static var trial := false
 var sim := Sim.new()
 var save_path := TRIAL_PATH if trial else SAVE_PATH
 var cellar_view := CellarView.new()
+var home_view := HomeView.new()
 var ui := GameUI.new()
 var garden := Garden.new()
 var sounds := Sounds.new()
@@ -27,8 +28,10 @@ var player := CharacterBody3D.new()
 var camera := Camera3D.new()
 var seed_pick := "azul"
 var pack_pick := ""
-var inside := false
-var _cellar_env := CellarView.environment()
+var where := ""  # "" en la calle, "cellar" en el sótano, "home" en tu casa
+var inside: bool:
+	get: return where != ""
+var _envs := {"": null, "cellar": CellarView.environment(), "home": HomeView.environment()}
 var _job := {}  # acción en marcha: {thing, t, time, anim}
 var _released := true  # hay que soltar la tecla antes de repetir
 var _press := 0  # pasos hechos al exprimir a mano
@@ -50,6 +53,8 @@ func _ready() -> void:
 	add_child(garden)
 	cellar_view.cellar = sim.cellar
 	add_child(cellar_view)
+	home_view.sim = sim
+	add_child(home_view)
 	ui.sim = sim
 	ui.trial_mode = trial
 	ui.sounds = sounds
@@ -116,6 +121,12 @@ func _input(e: InputEvent) -> void:
 	elif e.is_action_pressed("bag") and _intro == null and not ui.busy():
 		ui.toggle_bag()
 		get_viewport().set_input_as_handled()
+	elif e.is_action_pressed("phone") and _intro == null and sim.cellar.up.phone > 0:
+		if ui.phone_open():
+			_resume()
+		elif not ui.busy():
+			_open(ui.open_phone)
+		get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -131,21 +142,30 @@ func _unhandled_input(e: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
-func _travel(down: bool) -> void:
-	inside = down
-	ui.inside = down
+func _travel(to: String) -> void:
+	var from := where
+	where = to
+	ui.inside = inside
 	ui.fade()
 	sounds.play("puerta")
 	player.velocity = Vector3.ZERO
 	_vy = 0.0
-	player.position = CellarView.AT + CellarView.ENTRY if down else Garden.HATCH + Vector3(-0.2, 0.02, 1.35)
-	player.rotation.y = 0.9 if down else PI
+	match to:
+		"cellar":
+			player.position = CellarView.AT + CellarView.ENTRY
+			player.rotation.y = 0.9
+		"home":
+			player.position = HomeView.AT + HomeView.ENTRY
+			player.rotation.y = 0.55
+		_:
+			player.position = Garden.HATCH + Vector3(-0.2, 0.02, 1.35) if from == "cellar" else Vector3(Garden.OWN_DOOR.x, 0.02, -4.2)
+			player.rotation.y = PI
 	camera.rotation.x = -0.1
-	camera.environment = _cellar_env if down else null
+	camera.environment = _envs[to]
 	for sun: Node3D in get_tree().get_nodes_in_group("sol"):
-		sun.visible = not down
+		sun.visible = not inside
 	_released = false
-	if down and sim.cellar.stats.planted == 0:
+	if to == "cellar" and sim.cellar.stats.planted == 0:
 		ui.open_note()
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -169,6 +189,12 @@ func _physics_process(dt: float) -> void:
 	if free and on_floor and Input.is_action_just_pressed("jump"):
 		_vy = JUMP
 	var speed := RUN if Input.is_action_pressed("run") else WALK
+	if sim.home.has("shoes"):
+		speed *= 1.15
+	# El patinete, solo por la acera y la calle, y con las manos libres.
+	hands.riding = free and sim.home.has("scooter") and not inside and Input.is_action_pressed("run") and dir != Vector3.ZERO and player.position.z > 7.6 and sim.hands.box.is_empty()
+	if hands.riding:
+		speed *= 1.55
 	if not sim.hands.box.is_empty():
 		speed *= 0.82
 	var flat := Vector3(player.velocity.x, 0, player.velocity.z).lerp(dir * speed, minf(1.0, dt * (12.0 if on_floor else 4.0)))
@@ -193,8 +219,12 @@ func _physics_process(dt: float) -> void:
 func _process(dt: float) -> void:
 	garden.press_step = _press if _job.is_empty() or _job.anim != "press" else _press + 1
 	garden.update(dt)
-	if inside:
+	if where == "cellar":
 		cellar_view.update()
+	elif where == "home":
+		home_view.update(dt)
+	# Lo que marca el móvil: peligro en el sitio del comprador más cercano.
+	ui.signal_level = _phone_signal()
 	if _intro == null:
 		_interact(dt)
 		_kick(dt)
@@ -215,7 +245,7 @@ func _things() -> Array[Dictionary]:
 		out.append({"key": "start", "pos": Sim.STAND + Vector3(0, 0.8, 0), "action": "start", "arg": null, "label": "Empezar tu negocio", "time": 0.3})
 		return out
 	if inside:
-		return _cellar_things()
+		return _cellar_things() if where == "cellar" else _home_things()
 	if not sim.hands.box.is_empty():
 		return _box_things()
 	for b: Dictionary in sim.boxes:
@@ -230,6 +260,17 @@ func _things() -> Array[Dictionary]:
 	else:
 		var fill: bool = sim.has_key and sim.lemons >= Sim.BOX_LEMONS
 		out.append({"key": "crate", "pos": Sim.CRATE + Vector3(0, 0.35, 0), "action": "fill_box" if fill else "", "arg": null, "label": ("Llenar una caja (%d limones)" if fill else "Cajón: %d limones") % sim.lemons, "time": 1.4})
+	if sim.land:
+		var at := Sim.CRATE2 + Vector3(0, 0.35, 0)
+		if sim.hands.lemons > 0:
+			out.append({"key": "crate2", "pos": at, "action": "drop_lemons", "arg": 1, "label": "Dejar %d limones" % sim.hands.lemons, "time": 0.45})
+		else:
+			var fill: bool = sim.lemons2 >= Sim.BOX_LEMONS
+			out.append({"key": "crate2", "pos": at, "action": "fill_box" if fill else "", "arg": 1, "label": ("Llenar una caja (%d limones)" if fill else "Cajón: %d limones") % sim.lemons2, "time": 1.4})
+	else:
+		out.append({"key": "sale", "pos": Vector3(39.4, 1.5, 6.3), "action": "", "arg": null, "label": "Terreno con casita. Se compra en el portátil, en Mi casa (%s)" % Sim.euros(Sim.LAND), "time": 0.0})
+	if sim.land:
+		out.append({"key": "own", "pos": Garden.OWN_DOOR, "action": "enter" if sim.flat else "", "arg": null, "label": "Entrar en tu casa" if sim.flat else "La casita cuesta %s (portátil, Mi casa)" % Sim.euros(Sim.DREAM), "time": 0.2})
 	out.append({"key": "shelf", "pos": Sim.SHELF + Vector3(0, 1.0, 0), "action": "", "arg": null, "label": "Vasos: %d    Insecticida: %d    Limoneros: %d" % [sim.cups, sim.spray, sim.saplings], "time": 0.0})
 	if sim.up.juicer == 0:
 		var press := {"key": "press", "pos": Garden.PRESS + Vector3(0, 0.25, 0), "action": "press", "arg": null, "label": ["Cortar limones", "Exprimir", "Exprimir otra vez"][_press], "time": 0.42}
@@ -306,6 +347,14 @@ func _box_things() -> Array[Dictionary]:
 	return out
 
 
+func _home_things() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	out.append({"key": "bed", "pos": HomeView.AT + HomeView.BED, "action": "ui_bed" if sim.can_sleep() else "", "arg": null, "label": "Dormir y terminar el día" if sim.can_sleep() else "Puedes acostarte a partir de las 18:00", "time": 0.5})
+	out.append({"key": "catalog", "pos": HomeView.AT + HomeView.CATALOG, "action": "ui_catalog", "arg": null, "label": "Comprar muebles", "time": 0.0})
+	out.append({"key": "leave", "pos": HomeView.AT + HomeView.EXIT, "action": "leave", "arg": null, "label": "Salir", "time": 0.2})
+	return out
+
+
 func _cellar_things() -> Array[Dictionary]:
 	var c := sim.cellar
 	if c.seeds.get(seed_pick, 0) < 1 and not c.seeds.is_empty():
@@ -318,34 +367,36 @@ func _cellar_things() -> Array[Dictionary]:
 		if o.action == "pot_plant" and c.seeds.size() > 1:
 			text += "      [%s] otra semilla" % Keys.label("alt")
 		out.append({"key": "pot%d" % i, "pos": CellarView.AT + CellarView.POTS[i] + Vector3(0, 0.6, 0), "action": o.action, "arg": arg, "label": text, "time": o.time})
-	if c.leaves.get(pack_pick, 0) < 1:
-		pack_pick = c.pack_choice()
+	if c.leaf_total(pack_pick, sim) < 1:
+		pack_pick = c.pack_choice(sim.hands.leaves)
 	cellar_view.packing = pack_pick
 	var pack := {"key": "pack", "pos": CellarView.AT + CellarView.PACK + Vector3(0, 0.95, 0), "action": "pack", "arg": pack_pick, "label": "", "time": 0.7}
 	if pack_pick == "":
 		pack.merge({"action": "", "label": "Necesitas hojas para embolsar"}, true)
 	elif c.bags_empty < 1:
 		pack.merge({"action": "", "label": "No te quedan bolsitas vacías"}, true)
+	elif Cellar.carried(sim) >= Cellar.CARRY:
+		pack.merge({"action": "", "label": "Llevas %d bolsas: guárdalas en la estantería" % Cellar.CARRY}, true)
 	else:
 		pack.label = "Embolsar %s      Bolsitas: %d" % [Cellar.PLANTS[pack_pick].name, c.bags_empty]
-		if c.leaves.size() > 1:
+		if _packable().size() > 1:
 			pack.label += "      [%s] otra planta" % Keys.label("alt")
 	out.append(pack)
 	# Estantería de bolsas: coges solo lo que pide cada pedido.
 	for k: String in Cellar.PLANTS:
 		if c.bags.get(k, 0) > 0:
-			var asked := 0
-			for o in c.orders:
-				if o.accepted and o.plant == k:
-					asked += o.qty
+			# Si hay un pedido, coges de una vez las que faltan.
+			var need := c.bags_needed(k, sim)
 			var text := "Coger %s (hay %d)" % [Cellar.PLANTS[k].name, c.bags[k]]
-			if asked > 0:
-				text += "      Pedido: %d, llevas %d" % [asked, sim.hands.bags.get(k, 0)]
-			out.append({"key": "bag_" + k, "pos": CellarView.AT + CellarView.slot(CellarView.BAG_RACK, k) + Vector3(0, 0.06, 0), "action": "take_bag", "arg": k, "label": text, "time": 0.25})
+			if need > 0:
+				text = "Coger %d × %s para el pedido (hay %d)" % [mini(need, c.bags[k]), Cellar.PLANTS[k].name, c.bags[k]]
+			out.append({"key": "bag_" + k, "pos": CellarView.AT + CellarView.slot(CellarView.BAG_RACK, k) + Vector3(0, 0.06, 0), "action": "take_bag", "arg": [k, maxi(1, need)], "label": text, "time": 0.25})
 	if not sim.hands.bags.is_empty():
-		out.append({"key": "store", "pos": CellarView.AT + CellarView.BAG_RACK + Vector3(0, 0.25, 0), "action": "store_bags", "arg": null, "label": "Dejar las bolsas que llevas", "time": 0.4})
+		out.append({"key": "store", "pos": CellarView.AT + CellarView.BAG_RACK + Vector3(0, 0.40, 0), "action": "store_bags", "arg": null, "label": "Guardar las bolsas que llevas", "time": 0.4})
+	if not sim.hands.leaves.is_empty():
+		out.append({"key": "store_leaves", "pos": CellarView.AT + CellarView.LEAF_RACK + Vector3(0, 0.95, 0), "action": "store_leaves", "arg": null, "label": "Guardar las hojas que llevas", "time": 0.5})
 	for k: String in Cellar.PLANTS:
-		if c.leaves.get(k, 0) > 0:
+		if c.leaves.get(k, 0) > 0 and sim.hands.leaves.is_empty():
 			out.append({"key": "leaf_" + k, "pos": CellarView.AT + CellarView.slot(CellarView.LEAF_RACK, k) + Vector3(0, 0.06, 0), "action": "", "arg": null, "label": "Hojas de %s: %d" % [Cellar.PLANTS[k].name, c.leaves[k]], "time": 0.0})
 	out.append({"key": "cross", "pos": CellarView.AT + CellarView.CROSS + Vector3(0, 1.05, 0), "action": "ui_terminal", "arg": "Cruces", "label": "Cruzar plantas", "time": 0.0})
 	out.append({"key": "desk", "pos": CellarView.AT + CellarView.DESK + Vector3(0, 1.15, 0), "action": "ui_terminal", "arg": "Pedidos", "label": "Usar el ordenador viejo", "time": 0.0})
@@ -435,8 +486,14 @@ func _finish(t: Dictionary) -> void:
 			garden.talking = not sim.is_night()
 			sounds.play("puerta")
 			_open(ui.open_dad)
-		"down", "up":
-			_travel(t.action == "down")
+		"ui_catalog":
+			_open(func() -> void:
+				ui.open_shop("net")
+				ui.show_tab(GameUI.HOUSE_TAB))
+		"ui_bed": _act("sleep", "home")
+		"down": _travel("cellar")
+		"enter": _travel("home")
+		"up", "leave": _travel("")
 		_:
 			_act(t.action, t.arg)
 
@@ -447,12 +504,34 @@ func _open(screen: Callable) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
+# Plantas con hojas para embolsar, en la estantería o encima.
+func _packable() -> Array:
+	return Cellar.PLANTS.keys().filter(func(k: String) -> bool: return sim.cellar.leaf_total(k, sim) > 0)
+
+
+## Peligro (0 a 1) en el sitio del comprador más cercano, o -1 si no hay nada que vigilar.
+func _phone_signal() -> float:
+	var c := sim.cellar
+	if c.up.phone == 0 or not sim.hatch_open:
+		return -1.0
+	var best := -1.0
+	var near := INF
+	for o in c.orders:
+		var spot: Vector3 = Cellar.PLACES[o.place].pos
+		if o.accepted and spot.distance_to(player.position) < near:
+			near = spot.distance_to(player.position)
+			best = c.danger(spot)
+	return best
+
+
 func _alt(t: Dictionary) -> void:
-	if not sim.hands.box.is_empty():
+	if not sim.hands.box.is_empty() and inside:
+		ui.toast("Suelta la caja fuera")
+	elif not sim.hands.box.is_empty():
 		var at := player.position - player.basis.z * 0.9
 		_act("drop_box", Vector3(at.x, 0, at.z))
 	elif t.get("action", "") == "pack":
-		var plants: Array = sim.cellar.leaves.keys()
+		var plants := _packable()
 		pack_pick = plants[(plants.find(pack_pick) + 1) % plants.size()]
 	elif t.get("action", "") == "pot_plant":
 		var all: Array = sim.cellar.seeds.keys()
@@ -521,6 +600,14 @@ func _on_event(kind: String, data: Dictionary) -> void:
 		"happening":
 			sounds.play("mensaje")
 			ui.toast({"calor": "¡Ola de calor! Viene mucha más gente", "turistas": "¡Un autobús de turistas! Se acercan 6 clientes y pagan lo que sea", "vip": "Viene alguien muerto de sed: paga cuatro veces más", "lluvia": "Empieza a llover: menos clientes, pero el huerto se riega solo"}[data.kind], Color("ffe9a8"), 6.0)
+		"land":
+			ui.toast("¡El terreno es tuyo! Está pasadas las tiendas, a la derecha", good, 7.0)
+			_save()
+		"furnish":
+			ui.toast("Ya lo tienes: %s" % data.name, good)
+			if data.all:
+				ui.open_finished()
+			_save()
 		"flat":
 			ui.open_flat(data.day)
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -566,7 +653,10 @@ func _on_event(kind: String, data: Dictionary) -> void:
 		"discovered":
 			ui.toast("¡Planta nueva! %s: %s" % [data.name, data.fx], Color("fff0a8"))
 			_save()
-		"market": _save()
+		"market":
+			if data.get("phone", false):
+				ui.toast("Ya tienes móvil. Ábrelo con la tecla %s" % Keys.label("phone"), good, 8.0)
+			_save()
 
 
 # --------------------------------------------------------------- Guardado ---

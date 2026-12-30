@@ -117,6 +117,7 @@ func cellar(s: Sim, c: Cellar, m: Dictionary) -> Dictionary:
 			if o.action != "":
 				var before := c.known.size()
 				s.act(o.action, i)
+				s.act("store_leaves")
 				if c.known.size() > before: m.news.append(s.time)
 				return act("macetas", 2.6)
 			continue
@@ -133,7 +134,7 @@ func cellar(s: Sim, c: Cellar, m: Dictionary) -> Dictionary:
 		if Cellar.PLANTS[k].has("from") and not c.known.has(k) and not c.seeds.has(k) and s.act("cross", Cellar.PLANTS[k].from) == "": return act("cruzar", 6.0)
 	if c.bags_empty < 2 and s.act("market", "bags") == "": return act("mercado negro", 5.0)
 	for k: String in c.leaves:
-		if c.bags.get(k, 0) < 3 and c.bags_empty > 0: s.act("pack", k); return act("embolsar", 1.8)
+		if c.bags.get(k, 0) < 3 and c.bags_empty > 0: s.act("pack", k); s.act("store_bags"); return act("embolsar", 2.2)
 	if c.up.pot < 6 and c.cash > c.cost("pot") + 1000 and s.act("market", "pot") == "": m.news.append(s.time); return act("mercado negro", 5.0)
 	return act("", 0.0)
 

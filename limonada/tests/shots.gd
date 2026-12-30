@@ -53,7 +53,7 @@ func _run() -> void:
 		if n.begins_with("s_"):
 			_cellar_ready()
 			if not main.inside:
-				main._travel(true)
+				main._travel("cellar")
 		elif n != "inicio":
 			_grown()
 			_crowd()
@@ -107,7 +107,7 @@ func _run() -> void:
 			"todo":
 				for item: String in Sim.SHOP:
 					if not Sim.SHOP[item].has("stock"): s.up[item] = Sim.SHOP[item].cost.size()
-				s.staff.picker = true; s.staff.seller = true; s.lemons = 36; s.cups = 90; s.spray = 25; s.saplings = 3
+				s.staff.picker = 2; s.staff.seller = 1; s.lemons = 36; s.cups = 90; s.spray = 25; s.saplings = 3
 				for i in 8: s.plots[i].merge({"owned": true, "planted": true, "growth": 1.0, "ripe": 1 + i % 5, "protect": 99.0, "bugs": 0.0}, true)
 				view(Vector3(7.0, 0, 10.0), Vector3(-0.5, 1.3, 5)); await frames(40)
 			"s_sala": view(CellarView.AT + Vector3(3.3, 0, 1.6), CellarView.AT + Vector3(-1.6, 0.9, -1.4))
@@ -127,6 +127,31 @@ func _run() -> void:
 				s.cellar.leaving.assign([{"id": 800, "pos": Cellar.PLACES[0].pos, "to": Cellar.PLACES[0].from, "place": 0, "look": 1, "plant": n.trim_prefix("e_"), "t": 9.99, "happy": true}])
 				view(Cellar.PLACES[0].pos + Vector3(1.6, 0, 2.6), Cellar.PLACES[0].pos + Vector3(0, 1.3 if n in ["e_siesta", "e_azul"] else 2.9, 0))
 				await frames(290)
+			"calle2": view(Vector3(9.0, 0, 9.6), Vector3(18, 1.7, 4.5)); await frames(10)
+			"hogar": view(Sim.SHOPS.hogar.pos + Vector3(-0.8, 0, 2.6), Sim.SHOPS.hogar.pos + Vector3(0.4, 1.2, -1.8)); await frames(10)
+			"fachadas": view(Vector3(21, 0, 13.0), Vector3(21, 1.9, 5)); await frames(10)
+			"venta": s.day_t = 200; view(Vector3(36.5, 0, 11.5), Vector3(40, 1.7, 0)); await frames(10)
+			"terreno":
+				s.land = true; s.flat = true; s.up.sprinkler = 1; s.lemons2 = 30; s.staff.picker = 4
+				for k: String in Sim.HOME: s.home[k] = true
+				for i in range(8, 16): s.plots[i].merge({"owned": i < 14, "planted": i < 13, "growth": 1.0, "ripe": i % 5, "water": 1.0, "protect": 99.0}, true)
+				view(Vector3(44.6, 0, 9.6), Vector3(38, 1.0, -1.0)); await frames(40)
+			"vacia", "casa":
+				s.land = true; s.flat = true; s.home.clear()
+				if n == "casa":
+					for k: String in Sim.HOME: s.home[k] = true
+				main._travel("home"); main.ui._fade.color.a = 0.0
+				view(HomeView.AT + Vector3(3.9, 0, 2.7), HomeView.AT + Vector3(-1.5, 0.8, -1.2)); await frames(30)
+			"movil", "movil2":
+				if not s.hatch_open: main._trial_start()
+				s.cellar.up.phone = 1; s.cellar.bags = {"azul": 3, "globo": 2}; s.cellar.leaves = {"azul": 4}; s.hands.bags = {"azul": 2}
+				s.cellar.orders.assign([{"id": 1, "plant": "azul", "qty": 2, "place": 1, "pay": 1850, "accepted": true, "t": 170.0, "pos": Cellar.PLACES[1].pos, "look": 1}, {"id": 2, "plant": "globo", "qty": 1, "place": 5, "pay": 4150, "accepted": false, "t": 90.0, "pos": Cellar.PLACES[5].from, "look": 2}])
+				s.cellar.cop = {"pos": Vector3(18, 0, 10), "dir": -1.0}
+				view(Vector3(7.0, 0, 8.0), Vector3(9.2, 1.3, -9.0)); main.ui._phone_tab = "Pedidos" if n == "movil" else GameUI.STOCK_TAB; main.ui.open_phone(); await frames(20)
+			"tabcasa": s.money = 90000; s.land = true; s.flat = true; s.home = {"bed": true}; main.ui.open_shop("net"); main.ui.show_tab(GameUI.HOUSE_TAB)
+			"tabterreno": main.ui.open_shop("net"); main.ui.show_tab(GameUI.HOUSE_TAB)
+			"s_comprar": main.ui.open_terminal("Comprar"); main.ui.terminal._cart = {"seed:azul": 2, "bags": 1, "phone": 1}; await frames(3)
+			"s_llevo": s.hands.leaves = {"azul": 3, "globo": 3}; view(CellarView.AT + Vector3(-1.9, 0, 1.4), CellarView.AT + Vector3(-4.2, 1.2, 1.5)); await frames(4)
 			"s_regar": view(CellarView.AT + Vector3(-1.2, 0, 1.0), CellarView.AT + CellarView.POTS[4] + Vector3(0, 0.6, 0)); job = "pot_water"
 		if job != "":
 			for i in 14:
@@ -157,7 +182,7 @@ func _crowd() -> void:
 		return
 	for i in 5:
 		s.customers.append({"id": 900 + i, "pos": Vector3(Sim.STAND.x + i * 1.1, 0, Sim.QUEUE_Z) if i < 3 else Vector3(-4.0 - i * 1.6, 0, Sim.WALK_Z), "dir": 1.0, "mood": "", "cup": false, "t": 0.0,
-			"state": "queue" if i < 3 else "walk", "patience": 0.9, "say": "", "say_t": 0.0, "max_price": 500, "look": i * 2})
+			"state": "queue" if i < 3 else "walk", "patience": 0.9, "say": "", "say_t": 0.0, "max_price": 500, "look": i * 2, "price": 150, "vip": false})
 
 func _grown() -> void:
 	if s.started:

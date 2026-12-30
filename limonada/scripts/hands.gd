@@ -12,6 +12,10 @@ var _drops := {}
 var _box: Node3D
 var _lemon_box: Node3D
 var _leg: Node3D
+var _bar: Node3D  # manillar del patinete
+var _held: Array[Node3D] = []  # hojas o bolsas que llevas
+var _held_what := ""
+var riding := false
 var _kick_t := 9.0
 
 
@@ -39,6 +43,8 @@ func _ready() -> void:
 	_leg = Props.make("props/pierna", self, Vector3(0.12, -1.2, -0.2))
 	_leg.hide()
 	_arm.hide()
+	_bar = Props.make("props/patinete", self, Vector3(0, -1.42, -0.62))
+	_bar.hide()
 
 
 func kick() -> void:
@@ -59,6 +65,8 @@ func update(dt: float, action: String, t: float, sim: Sim) -> void:
 		_leg.position = Vector3(0.10, -1.15, -0.05).lerp(Vector3(0.03, -0.42, -1.05), out)
 		_leg.rotation.x = lerpf(-0.7, 0.35, out)
 	_lemon_box.visible = sim.hands.box.has(Sim.LEMON_BOX)
+	_bar.visible = riding
+	_carry(sim)
 	_box.visible = not sim.hands.box.is_empty() and not _lemon_box.visible
 	for d: CPUParticles3D in _drops.values():
 		d.emitting = false
@@ -109,3 +117,20 @@ func update(dt: float, action: String, t: float, sim: Sim) -> void:
 	_arm.position = REST.lerp(pos, in_)
 	_arm.rotation = rot * in_ * 0.2
 	_grip.rotation = rot * in_ * 0.8
+
+
+# Las hojas y las bolsas que llevas se ven abajo a la izquierda.
+func _carry(sim: Sim) -> void:
+	var what := str(sim.hands.leaves, sim.hands.bags)
+	if what == _held_what:
+		return
+	_held_what = what
+	for n in _held:
+		n.queue_free()
+	_held.clear()
+	for part: Array in [["h_", sim.hands.leaves, 0.7], ["b_", sim.hands.bags, 1.0]]:
+		for k: String in part[1]:
+			for i in mini(part[1][k], 5):
+				var n := _held.size()
+				if n < 8:
+					_held.append(Props.make("props/" + part[0] + k, self, Vector3(-0.42 + (n % 4) * 0.075, -0.40 + (n / 4) * 0.05, -0.62 + (n % 2) * 0.05), n * 0.7, part[2]))

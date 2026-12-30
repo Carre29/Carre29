@@ -26,7 +26,6 @@ static func build(root: Node3D) -> void:
 	Props.wall(root, Vector3(12.4, 6, 7), Vector3(0, 3, -9))
 	Props.wall(root, Vector3(2.4, 2, 2.2), Vector3(3.6, 1, -4.7))
 	Props.make("props/casa4", root, Vector3(-21, 0, -10))
-	Props.make("props/casa2", root, Vector3(21, 0, -10))
 	var across := ["casa2", "casa3", "casa4", "casa3", "casa2"]
 	for i in 5:
 		Props.make("props/" + across[i], root, Vector3(-36 + i * 18, 0, 28), PI)
@@ -37,9 +36,9 @@ static func build(root: Node3D) -> void:
 		_shop(root, k)
 	for x in [-58, 58]:
 		Props.make("props/casa2", root, Vector3(x, 0, 14), -PI / 2 if x > 0 else PI / 2)
-	for at: Vector3 in [Vector3(-13.6, 0, -2), Vector3(13.8, 0, -4), Vector3(9, 0, -18), Vector3(-27, 0, 22.6), Vector3(9, 0, 22.6), Vector3(31, 0, -3), Vector3(-31, 0, -2)]:
+	for at: Vector3 in [Vector3(-13.6, 0, -2), Vector3(13.8, 0, -4), Vector3(9, 0, -18), Vector3(-27, 0, 22.6), Vector3(9, 0, 22.6), Vector3(30.8, 0, -5), Vector3(-31, 0, -2)]:
 		Props.make("props/arbol", root, at, at.x, 1.05)
-	for at: Vector3 in [Vector3(-9.5, 0, -16.5), Vector3(0.5, 0, -18), Vector3(-9, 0, 23), Vector3(27, 0, 23), Vector3(-16, 0, -14), Vector3(28.5, 0, -14), Vector3(-45, 0, 23), Vector3(45, 0, 23), Vector3(15, 0, -20), Vector3(-29.5, 0, -14)]:
+	for at: Vector3 in [Vector3(-9.5, 0, -16.5), Vector3(0.5, 0, -18), Vector3(-9, 0, 23), Vector3(27, 0, 23), Vector3(-16, 0, -14), Vector3(28.5, 0, -14), Vector3(-45, 0, 23), Vector3(45, 0, 23), Vector3(15, 0, -20), Vector3(-29.5, 0, -14), Vector3(15.5, 0, -11), Vector3(26, 0, -10), Vector3(20, 0, -15)]:
 		Props.make("props/pino", root, at, at.x, 1.15)
 	_horizon(root)
 	for at: Vector3 in [Vector3(-7.2, 0, 7.35), Vector3(16, 0, 19.3)]:
@@ -55,7 +54,7 @@ static func build(root: Node3D) -> void:
 		for x in [-5.0, -1.1]:
 			if side > 0:
 				Props.make("props/seto", root, Vector3(x, 0, -5.0), 0.0, 0.62)
-	for x in [-14.0, 8.0, 30.0, 49.0]:
+	for x in [-14.0, 8.0, 31.6, 49.0]:
 		Props.make("props/farola", root, Vector3(x, 0, 10.05), PI)
 		var o := OmniLight3D.new()
 		o.position = Vector3(x, 4.6, 11.2)
@@ -68,7 +67,6 @@ static func build(root: Node3D) -> void:
 	Props.make("props/buzon", root, Vector3(9.4, 0, 7.05))
 	Props.make("props/coche1", root, Vector3(-9.5, -0.12, 11.9), PI / 2)
 	Props.make("props/coche2", root, Vector3(13.5, -0.12, 17.1), -PI / 2)
-	Props.make("props/coche2", root, Vector3(25.5, 0, -4.2), 0.0)
 	Props.make("props/banco", root, Vector3(-3.6, 0, 7.45), 0.0)
 
 	# Camino de losas de la puerta a la acera
@@ -76,6 +74,11 @@ static func build(root: Node3D) -> void:
 		var s := Props.box(root, Vector3(0.95, 0.06, 0.62), Vector3(3.6 + smoothstep(0, 7, i) * 0.7, 0.0, -3.0 + i * 1.32), Props.mat("T_concrete"))
 		s.rotation.y = sin(i * 2.3) * 0.12
 	_lawn(root)
+	for gx in 2:
+		for gz in 2:
+			grass_patch(root, Vector3(36.2 + gx * 7.0, 0, -2.6 + gz * 6.4), Vector2(6.6, 4.4 if gz == 0 else 5.0), 420, func(p: Vector3) -> bool: return not (p.x > 32.7 and p.x < 41.4 and p.z > 1.6) and absf(p.x - 42.5) > 0.7 and p.z < 6.6 and (p.x > 40.0 or p.z > 0.3 or p.z < -3.3 or p.x < 33.9))
+	for i in 9:
+		Props.box(root, Vector3(0.95, 0.06, 0.62), Vector3(42.3 + 0.12 * sin(i * 2.0), 0.0, -4.0 + i * 1.32), Props.mat("T_concrete")).rotation.y = sin(i * 2.3) * 0.12
 
 	_bounds(root)
 
@@ -95,14 +98,13 @@ static func _bounds(root: Node3D) -> void:
 	Props.wall(root, Vector3(1, 6, 60), Vector3(52.5, 3, 0))
 	Props.wall(root, Vector3(90, 6, 1), Vector3(14, 3, 21.4))
 	Props.wall(root, Vector3(90, 6, 1), Vector3(14, 3, -16.6))
-	for x in [-21, 21]:
-		Props.wall(root, Vector3(13.4, 6, 7.4), Vector3(x, 3, -10))
+	Props.wall(root, Vector3(13.4, 6, 7.4), Vector3(-21, 3, -10))
+	Props.wall(root, Vector3(2.4, 2, 1.9), Vector3(42.3, 1, -5.75))
 	Props.wall(root, Vector3(11.4, 6, 7.4), Vector3(39, 3, -10))
 	for side in [-1, 1]:
 		Props.wall(root, Vector3(0.7, 3, 10), Vector3(11.0 * side, 1.5, -7.6))
 	Props.wall(root, Vector3(4.4, 3, 1.9), Vector3(-9.5, 1.5, 11.9))
 	Props.wall(root, Vector3(4.4, 3, 1.9), Vector3(13.5, 1.5, 17.1))
-	Props.wall(root, Vector3(1.9, 3, 4.4), Vector3(25.5, 1.5, -4.2))
 
 
 static func _shop(root: Node3D, k: String) -> void:
@@ -122,15 +124,70 @@ static func _shop(root: Node3D, k: String) -> void:
 		root.add_child(o)
 	Props.label(root, Sim.SHOPS[k].name.to_upper(), at + Vector3(0, 3.2, 3.25), 150, Color(0.98, 0.96, 0.9), false).shaded = false
 	# Género a la vista en las estanterías
-	var goods: Array = [["plantel", 1.1], ["insecticida", 1.2], ["regadera", 0.8], ["cesta", 0.9], ["aspersor", 1.1], ["maceta", 0.7]] if k == "jardin" else [["pila_vasos", 1.2], ["jarra", 1.0], ["exprimidor", 0.75], ["exprimidora", 0.6], ["pila_vasos", 1.2], ["camara", 0.9]]
-	for i in 18:
+	var garden := k == "jardin"
+	var goods: Array = [["plantel", 1.1], ["insecticida", 1.2], ["regadera", 0.8], ["cesta", 0.9], ["aspersor", 1.1], ["maceta", 0.7]] if garden else [["pila_vasos", 1.2], ["jarra", 1.0], ["exprimidor", 0.75], ["exprimidora", 0.6], ["sirope1", 1.1], ["camara", 0.9], ["sirope2", 1.1]]
+	for i in 30:
 		var side := -1.0 if i % 2 else 1.0
 		var g: Array = goods[(i * 5 + i / 6) % goods.size()]
 		var y: float = [0.53, 1.18, 1.83][i / 2 % 3]
-		Props.make("props/" + g[0], root, at + Vector3(3.62 * side, y + (0.32 if g[0] == "camara" else 0.0), -1.6 + (i / 6) * 1.1), -PI / 2 * side, g[1] * 0.85)
-	for i in 7:
-		var g: Array = goods[i % goods.size()]
-		Props.make("props/" + g[0], root, at + Vector3(-2.1 + i * 0.7, 1.23 + (0.32 if g[0] == "camara" else 0.0), -2.72), 0.0, g[1] * 0.8)
+		Props.make("props/" + g[0], root, at + Vector3(3.62 * side, y + (0.32 if g[0] == "camara" else 0.0), -1.75 + (i / 6) * 0.72), -PI / 2 * side, g[1] * 0.85)
+	for i in 14:
+		var g: Array = goods[(i * 3) % goods.size()]
+		Props.make("props/" + g[0], root, at + Vector3(-2.1 + (i % 7) * 0.7, [1.23, 1.93][i / 7] + (0.32 if g[0] == "camara" else 0.0), -2.72), 0.0, g[1] * 0.75)
+	var tint := Color(0.16, 0.42, 0.26) if garden else Color(0.68, 0.20, 0.15)
+	var cream := Color(0.97, 0.94, 0.84)
+	# Dentro: alfombra, mesa de novedades, ofertas y mostrador con cosas
+	Props.box(root, Vector3(2.4, 0.015, 2.6), at + Vector3(0, 0.04, 1.3), Props.color(tint))
+	Props.box(root, Vector3(2.1, 0.017, 2.3), at + Vector3(0, 0.041, 1.3), Props.color(cream * 0.9))
+	for s in [-1, 1]:
+		var stand := Props.make("props/expositor", root, at + Vector3(2.35 * s, 0.03, 1.45), -PI / 2 * s, 0.75)
+		Props.wall(root, Vector3(0.9, 2, 1.4), at + Vector3(2.35 * s, 1, 1.45))
+		for i in 9:
+			var g: Array = ([["plantel", 0.6], ["maceta", 0.55], ["regadera", 0.75]] if garden else [["pila_vasos", 1.2], ["jarra", 0.9], ["sirope3", 1.1]])[(i / 3 + (1 if s > 0 else 0)) % 3]
+			Props.make("props/" + g[0], stand, Vector3(-0.55 + (i % 3) * 0.55, [0.31, 0.59, 0.87][i / 3], [-0.27, 0.0, 0.18][i / 3] * -1.0), i * 0.8, g[1])
+		_poster(root, at + Vector3(2.3 * s, 2.62, -2.86), 0.0, ["TODO CRECE", "NOVEDADES", "RIEGA MÁS", "RECIÉN LLEGADO"][(0 if s < 0 else 2) if garden else (1 if s < 0 else 3)], tint, cream, 34)
+	Props.make("props/cesta" if garden else "props/jarra", root, at + Vector3(-1.1, 1.06, -0.85), 0.4, 0.8)
+	Props.make("props/maceta" if garden else "props/pila_vasos", root, at + Vector3(-0.55, 1.06, -0.95), 0.0, 0.5 if garden else 1.2)
+	# Fachada: cartel colgante, género en la acera, pizarra y bombillas
+	var sign := _poster(root, at + Vector3(-3.55, 2.55, 3.75), PI / 2, "ABIERTO", tint, cream, 30)
+	_poster(sign, Vector3(0, 0, -0.022), PI, "ABIERTO", tint, cream, 30)
+	for s in [-1, 1]:
+		_poster(root, at + Vector3(3.35 * s, 1.75, 3.12), 0.0, ("LIMONEROS\n3 €" if s < 0 else "ABONO\nY RIEGO") if garden else ("VASOS\n1,50 €" if s < 0 else "TODO PARA\nTU PUESTO"), cream, tint, 40)
+		# Las paredes de los lados también anuncian la tienda.
+		_poster(root, at + Vector3(4.1 * s, 1.9, 0.0), PI / 2 * s, ("LA REGADERA\nplantas y riego" if garden else "HOGAR Y VASOS\ncasi de todo"), tint, cream, 90)
+	if garden:
+		for i in 2:
+			Props.make("props/limonero", root, at + Vector3(-3.5 + i * 7.0, 0.30, 3.75), i * 2.0, 0.72)
+			Props.make("props/maceta", root, at + Vector3(-3.5 + i * 7.0, 0, 3.75), 0.0, 1.35)
+		for i in 5:
+			Props.make("props/saco", root, at + Vector3(2.35 + (i % 3) * 0.36, 0.0, 3.55 - (i / 3) * 0.02 + (0.42 if i > 2 else 0.0)), 0.1 * i, 0.85)
+		for i in 4:
+			Props.make("props/plantel", root, at + Vector3(-2.75 + (i % 2) * 0.42, 0, 3.55 + (i / 2) * 0.42), i * 1.3, 0.8)
+	else:
+		var stand := Props.make("props/expositor", root, at + Vector3(-2.7, 0, 3.75), 0.0, 0.85)
+		for i in 9:
+			Props.make("props/" + ["pila_vasos", "jarra", "sirope1"][i / 3], stand, Vector3(-0.55 + (i % 3) * 0.55, [0.31, 0.59, 0.87][i / 3], [0.27, 0.0, -0.18][i / 3]), i * 0.8, 1.2)
+		Props.make("props/banco", root, at + Vector3(2.9, 0, 3.75))
+		Props.make("props/planta", root, at + Vector3(3.95, 0, 3.6), 0.0, 1.1)
+	var board := Props.make("props/pizarra", root, at + Vector3(-1.65, 0, 4.35), 0.25)
+	Props.label(board, "HOY\n\nsin\nenvío", Vector3(0, 0.55, 0.205), 34, cream, false).rotation.x = deg_to_rad(-14)
+	for i in 17:
+		var m := Props.color([Color(1.0, 0.80, 0.35), Color(1.0, 0.45, 0.30), Color(0.45, 0.85, 0.50)][i % 3], 0.31)
+		m.emission_enabled = true
+		m.emission = m.albedo_color
+		m.emission_energy_multiplier = 1.4
+		Props.box(root, Vector3(0.07, 0.10, 0.07), at + Vector3(-3.8 + i * 0.475, 2.62 - 0.12 * absf(sin(i * PI / 4.0)), 3.42), m)
+
+
+static func _poster(root: Node3D, pos: Vector3, turn: float, text: String, back: Color, front: Color, size: int) -> MeshInstance3D:
+	var rows := text.split("\n")
+	var wide := 0
+	for l in rows:
+		wide = maxi(wide, l.length())
+	var b := Props.box(root, Vector3(wide * size * 0.0027 + 0.18, rows.size() * size * 0.0056 + 0.14, 0.03), pos, Props.color(back))
+	b.rotation.y = turn
+	Props.label(b, text, Vector3(0, 0, 0.018), size, front, false).shaded = false
+	return b
 
 
 # Bosque de pinos y tres filas de montañas, cada vez más claras por la neblina.
@@ -265,7 +322,7 @@ static func _lawn(root: Node3D) -> void:
 
 
 static func _blocked(p: Vector3) -> bool:
-	if p.z > 6.95 or p.z < -15.5 or (absf(p.x) < 6.6 and p.z < -5.4 and p.z > -12.7):
+	if (p.x > 12.3 and p.z > 0.2) or p.z > 6.95 or p.z < -15.5 or (absf(p.x) < 6.6 and p.z < -5.4 and p.z > -12.7):
 		return true
 	if absf(p.x - 3.95) < 1.0 and p.z > -5.4:
 		return true

@@ -10,6 +10,7 @@ const SHED_DOOR := SHED + Vector3(-1.8, 0, 0.75)
 # Dos estanterías para cajas de limones: pared del fondo y pared derecha.
 const STORE_RACKS: Array[Vector3] = [SHED + Vector3(1.48, 0, 1.0), SHED + Vector3(0.35, 0, 1.88)]
 const STORE_AT := SHED + Vector3(1.1, 1.0, 1.5)
+const OWN_DOOR := Vector3(42.3, 1.16, -6.05)  # puerta de tu casita
 const PORCH := Vector3(3.6, 0.16, -4.75)
 const FRUIT_AT: Array[Vector3] = [Vector3(0.12, 1.08, 0.64), Vector3(-0.52, 1.30, 0.42), Vector3(0.62, 1.34, 0.26), Vector3(0.24, 1.60, 0.52), Vector3(-0.64, 1.02, 0.10)]
 
@@ -51,6 +52,10 @@ var _store: Array[Node3D] = []
 var _syrups: Array[Node3D] = []
 var _rain: CPUParticles3D
 var _soil := {}
+var _sale: Node3D
+var _estate: Node3D
+var _crate2: Array[Node3D] = []
+var _outside := {}
 
 
 func _ready() -> void:
@@ -61,6 +66,7 @@ func _ready() -> void:
 	_make_shelf()
 	_make_shed()
 	_make_rain()
+	_make_estate()
 	_truck = Props.make("props/camion", self, Vector3(0, -0.12, 12.2), -PI / 2)
 	_truck.hide()
 	for k: String in Sim.SHOPS:
@@ -318,6 +324,50 @@ func _make_shed() -> void:
 	add_child(lamp)
 
 
+# Tu terreno: al principio solo hay un cartel de "se vende".
+func _make_estate() -> void:
+	_sale = Node3D.new()
+	add_child(_sale)
+	for at: Array in [[Vector3(39.4, 0, 6.3), "SE VENDE\nterreno con casita"]]:
+		var s := Props.make("props/cartel_venta", _sale, at[0], 0.0, 1.35)
+		Props.label(s, at[1], Vector3(0, 1.22, 0.095), 30, Color(0.65, 0.08, 0.06), false).shaded = false
+	_estate = Node3D.new()
+	add_child(_estate)
+	for i in 4:
+		Props.make("props/valla", _estate, Vector3(33.9 + i * 2, 0, 6.72))
+	for i in 6:
+		Props.make("props/valla", _estate, Vector3(32.75, 0, 5.7 - i * 2), -PI / 2)
+		Props.make("props/valla", _estate, Vector3(46.9, 0, 5.7 - i * 2), PI / 2)
+	var crate := Props.make("props/caja", _estate, Sim.CRATE2, 0.12, 1.15)
+	for i in 36:
+		var l := Props.make("props/limon", crate, Vector3(-0.165 + (i % 4) * 0.11, 0.065 + (i / 12) * 0.075, -0.10 + (i / 4 % 3) * 0.10), 0.0, 0.95)
+		l.rotation = Vector3(1.45, 1.57 + sin(i * 1.9) * 0.4, 0.2)
+		_crate2.append(l)
+	Props.make("props/buzon", _estate, Vector3(41.5, 0, 7.05))
+
+
+# Lo que se compra para fuera de la casa: [modelo, sitio, giro, tamaño, hueco].
+const YARD := {
+	"gnome": ["gnomo", Vector3(41.45, 0, 1.0), 0.3, 1.0, Vector3.ZERO],
+	"bbq": ["barbacoa", Vector3(45.3, 0, -3.3), -0.6, 1.0, Vector3(0.9, 1.2, 0.9)],
+	"pool": ["piscina", Vector3(36.6, 0, -1.5), 0.0, 1.0, Vector3(5.2, 0.9, 3.2)],
+	"car": ["coche1", Vector3(45.3, 0, 0.9), 0.0, 1.0, Vector3(1.9, 2.0, 4.3)],
+}
+
+
+func _draw_estate() -> void:
+	_sale.visible = not sim.land
+	_estate.visible = sim.land
+	for i in _crate2.size():
+		_crate2[i].visible = i < sim.lemons2
+	for k: String in YARD:
+		if sim.home.has(k) and not _outside.has(k):
+			var d: Array = YARD[k]
+			_outside[k] = Props.make("props/" + d[0], self, d[1], d[2], d[3])
+			if d[4] != Vector3.ZERO:
+				Props.wall(self, d[4], d[1] + Vector3(0, d[4].y / 2, 0))
+
+
 func _make_rain() -> void:
 	_rain = drops(self, Vector3(0, 9, 3), false, Color(0.80, 0.88, 1.0, 0.55))
 	(_rain.mesh as SphereMesh).height = 0.55
@@ -374,6 +424,7 @@ func update(dt: float) -> void:
 	_lever.rotation.x = lerpf(_lever.rotation.x, 0.75 if press_step >= 2 else 0.0, minf(1.0, dt * 14))
 	_juicer.visible = sim.up.juicer > 0
 	_juicer.rotation.z = sin(now * 50) * 0.008 if sim.juicer_running() else 0.0
+	_draw_estate()
 	_draw_shelf()
 	_draw_security(now)
 	_draw_delivery(dt)
@@ -536,17 +587,22 @@ func _drop_missing(list: Dictionary, seen: Dictionary) -> void:
 
 func _draw_staff(dt: float) -> void:
 	var seen := {}
-	for k: String in sim.staff:
-		if not sim.staff[k] or sim.is_night():
-			continue
-		seen[k] = true
-		var w: Dictionary = sim.workers[k]
-		if not _staff.has(k):
-			var n := Person.create("luis" if k == "picker" else "lucia")
+	var crew := []
+	for i: int in sim.staff.picker:
+		crew.append(["picker%d" % i, sim.pickers[i], ["luis", "omar", "paco", "kenji"][i]])
+	if sim.staff.seller:
+		crew.append(["seller", sim.seller, "lucia"])
+	for c: Array in crew:
+		if sim.is_night():
+			break
+		seen[c[0]] = true
+		var w: Dictionary = c[1]
+		if not _staff.has(c[0]):
+			var n := Person.create(c[2])
 			n.position = w.pos
 			add_child(n)
-			_staff[k] = n
-		var who: Person = _staff[k]
+			_staff[c[0]] = n
+		var who: Person = _staff[c[0]]
 		who.gesture = "pick" if w.state == "pick" else "serve" if w.state == "serve" else ""
 		who.move(w.pos, dt, PI if w.state == "pick" else 0.0)
 	_drop_missing(_staff, seen)
@@ -600,7 +656,7 @@ func _draw_secret(dt: float) -> void:
 
 
 static func _faces(place: int) -> float:
-	return 0.0 if place == 0 else -PI / 2 if place == 1 else PI
+	return Cellar.PLACES[place].face
 
 
 func _buyer(o: Dictionary) -> Person:

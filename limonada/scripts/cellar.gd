@@ -24,15 +24,20 @@ const MARKET := {
 	"pot": {"name": "Otra maceta", "cost": [1500, 2500, 4000, 6000, 9000, 13000]},
 	"lamp": {"name": "Focos potentes", "cost": [12000]},
 	"drip": {"name": "Riego por goteo", "cost": [15000]},
+	"phone": {"name": "Móvil de segunda mano", "cost": [5000]},
 }
 # pay: multiplicador. Cuanto más a la vista, mejor pagan.
 const PLACES := [
-	{"name": "Detrás de la casa", "pos": Vector3(-2.0, 0, -14.2), "from": Vector3(-20, 0, -14.2), "pay": 1.0},
-	{"name": "Junto al seto", "pos": Vector3(9.2, 0, -9.0), "from": Vector3(9.2, 0, -21), "pay": 1.15},
-	{"name": "Al lado del coche naranja", "pos": Vector3(-8.6, 0, 9.95), "from": Vector3(-22, 0, 9.95), "pay": 1.5},
+	{"name": "Detrás de la casa", "pos": Vector3(-2.0, 0, -14.2), "from": Vector3(-20, 0, -14.2), "pay": 1.0, "face": 0.0},
+	{"name": "Junto al seto", "pos": Vector3(9.2, 0, -9.0), "from": Vector3(9.2, 0, -21), "pay": 1.15, "face": -PI / 2},
+	{"name": "Detrás de las tiendas", "pos": Vector3(21.0, 0, -2.2), "from": Vector3(21.0, 0, -21), "pay": 1.2, "face": 0.0},
+	{"name": "Al lado del coche naranja", "pos": Vector3(-8.6, 0, 9.95), "from": Vector3(-22, 0, 9.95), "pay": 1.5, "face": PI},
+	{"name": "Al otro lado de la calle", "pos": Vector3(1.0, 0, 19.7), "from": Vector3(-23, 0, 19.7), "pay": 1.4, "face": PI},
+	{"name": "En la farola de las tiendas", "pos": Vector3(30.6, 0, 9.3), "from": Vector3(51, 0, 9.3), "pay": 1.6, "face": PI},
 ]
 const YIELD := 3
-const CARRY := 6  # bolsas que te puedes llevar encima
+const LEAF_CARRY := 12  # hojas que te caben encima
+const CARRY := 10  # bolsas que te puedes llevar encima
 const TAKE_TIME := 1.0
 const SHOW_TIME := 9.0  # lo prueba allí mismo, y se nota
 const DRY_TIME := 45.0
@@ -52,7 +57,7 @@ var leaves := {}
 var bags := {}
 var known: Array = ["azul"]
 var delivered := 0
-var up := {"pot": 0, "lamp": 0, "drip": 0}
+var up := {"pot": 0, "lamp": 0, "drip": 0, "phone": 0}
 var stats := {"planted": 0, "picked": 0, "packed": 0, "failed": 0, "caught": 0, "laundered": 0}
 var pots: Array = []
 
@@ -123,13 +128,21 @@ func _new_order() -> void:
 	# Solo piden plantas que ya sabes cultivar.
 	var plant: String = known[rng.randi() % known.size()]
 	var qty := rng.randi_range(1, clampi(1 + delivered / 3, 1, 4))
-	# Las primeras entregas son en el sitio más tranquilo.
-	var place := 0 if delivered < 2 else rng.randi() % PLACES.size()
+	# Cada comprador, en un sitio distinto. Las primeras entregas, en los más tranquilos.
+	var free := range(3 if delivered < 2 else PLACES.size()).filter(func(i: int) -> bool: return not _busy(i))
+	if free.is_empty():
+		return
+	var place: int = free[0] if delivered < 2 else free[rng.randi() % free.size()]
 	var pay := int(PLANTS[plant].price * qty * PLACES[place].pay * rng.randf_range(0.95, 1.25) / 50.0) * 50
 	orders.append({"id": _next_id, "plant": plant, "qty": qty, "place": place, "pay": pay,
 		"accepted": false, "t": OFFER_TIME, "pos": PLACES[place].from, "look": rng.randi()})
 	_next_id += 1
 	event.emit("order", {"text": "%d × %s" % [qty, PLANTS[plant].name]})
+
+
+func _busy(place: int) -> bool:
+	var here := func(o: Dictionary) -> bool: return o.place == place
+	return orders.any(here) or leaving.any(here)
 
 
 func _tick_cop(dt: float) -> void:
@@ -150,6 +163,11 @@ func _tick_cop(dt: float) -> void:
 
 func cop_near(pos: Vector3) -> bool:
 	return not cop.is_empty() and cop.pos.distance_to(pos) < COP_SIGHT
+
+
+## Lo que marca el móvil para un sitio: 0 sin peligro, 1 no se puede vender.
+func danger(pos: Vector3) -> float:
+	return 0.0 if cop.is_empty() else clampf(1.0 - (cop.pos.distance_to(pos) - COP_SIGHT) / 18.0, 0.0, 1.0)
 
 
 # Al dormir se olvidan los pedidos y las plantas regadas crecen.
@@ -201,28 +219,35 @@ func act(action: String, arg: Variant, sim: Sim) -> String:
 			if not _pot_ok(arg) or pots[arg].plant == "" or pots[arg].growth < 1.0:
 				return "Todavía no está lista"
 			var plant: String = pots[arg].plant
-			_add(leaves, plant, YIELD)
+			if _count(sim.hands.leaves) + YIELD > LEAF_CARRY:
+				return "No te caben más hojas: guárdalas en la estantería"
+			_add(sim.hands.leaves, plant, YIELD)
 			pots[arg].merge({"plant": "", "growth": 0.0, "water": 0.0}, true)
 			stats.picked += 1
 			_learn(plant)
 			event.emit("harvest", {})
 		"pack":
-			if not arg is String or leaves.get(arg, 0) < 1:
+			if not arg is String or leaf_total(arg, sim) < 1:
 				return "No tienes nada que embolsar"
 			if bags_empty < 1:
 				return "No te quedan bolsitas"
-			_add(leaves, arg, -1)
+			if carried(sim) >= CARRY:
+				return "Llevas %d bolsas: guárdalas en la estantería" % CARRY
+			_add(sim.hands.leaves if sim.hands.leaves.has(arg) else leaves, arg, -1)
 			bags_empty -= 1
-			_add(bags, arg, 1)
+			_add(sim.hands.bags, arg, 1)
 			stats.packed += 1
 			event.emit("packed", {})
 		"take_bag":
-			if not arg is String or bags.get(arg, 0) < 1:
+			# arg: planta, o [planta, cuántas]
+			var want: Array = arg if arg is Array and arg.size() == 2 and arg[1] is int and arg[1] > 0 else [arg, 1]
+			if not want[0] is String or bags.get(want[0], 0) < 1:
 				return "No quedan bolsas de esa planta"
 			if carried(sim) >= CARRY:
 				return "No puedes llevar más de %d bolsas" % CARRY
-			_add(bags, arg, -1)
-			_add(sim.hands.bags, arg, 1)
+			var n := mini(want[1], mini(bags[want[0]], CARRY - carried(sim)))
+			_add(bags, want[0], -n)
+			_add(sim.hands.bags, want[0], n)
 			event.emit("take_bag", {})
 		"store_bags":
 			if sim.hands.bags.is_empty():
@@ -231,8 +256,17 @@ func act(action: String, arg: Variant, sim: Sim) -> String:
 				_add(bags, k, sim.hands.bags[k])
 			sim.hands.bags = {}
 			event.emit("take_bag", {})
+		"store_leaves":
+			if sim.hands.leaves.is_empty():
+				return "No llevas hojas"
+			for k: String in sim.hands.leaves:
+				_add(leaves, k, sim.hands.leaves[k])
+			sim.hands.leaves = {}
+			event.emit("take_bag", {})
 		"cross":
 			return _cross(arg)
+		"market_cart":
+			return _market_cart(arg, sim)
 		"market":
 			return _market(arg, sim)
 		"accept":
@@ -255,10 +289,28 @@ func act(action: String, arg: Variant, sim: Sim) -> String:
 
 
 static func carried(sim: Sim) -> int:
+	return _count(sim.hands.bags)
+
+
+static func _count(d: Dictionary) -> int:
 	var n := 0
-	for k: String in sim.hands.bags:
-		n += sim.hands.bags[k]
+	for k: String in d:
+		n += d[k]
 	return n
+
+
+## Hojas de una planta entre las que llevas y las de la estantería.
+func leaf_total(plant: String, sim: Sim) -> int:
+	return leaves.get(plant, 0) + sim.hands.leaves.get(plant, 0)
+
+
+## Cuántas bolsas de esa planta faltan por coger para los pedidos aceptados.
+func bags_needed(plant: String, sim: Sim) -> int:
+	var n := 0
+	for o in orders:
+		if o.accepted and o.plant == plant:
+			n += o.qty
+	return maxi(0, n - sim.hands.bags.get(plant, 0))
 
 
 func _pot_ok(i: Variant) -> bool:
@@ -300,7 +352,7 @@ func _cross(arg: Variant) -> String:
 		return "Esas dos no combinan"
 	for k: String in arg:
 		if leaves.get(k, 0) < CROSS_LEAVES:
-			return "Necesitas %d hojas de cada planta" % CROSS_LEAVES
+			return "Necesitas %d hojas de cada planta en la estantería" % CROSS_LEAVES
 	for k: String in arg:
 		_add(leaves, k, -CROSS_LEAVES)
 	_add(seeds, result, 2)
@@ -325,7 +377,7 @@ func cost(item: String) -> int:
 
 
 # Se paga primero con el dinero sucio y, si no llega, con el limpio.
-func _market(item: Variant, sim: Sim) -> String:
+func _market(item: Variant, sim: Sim, quiet := false) -> String:
 	if not item is String:
 		return "Ese producto no existe"
 	var c := cost(item)
@@ -343,7 +395,40 @@ func _market(item: Variant, sim: Sim) -> String:
 		bags_empty += 10
 	else:
 		up[item] += 1
-	event.emit("market", {})
+	if not quiet:
+		event.emit("market", {"phone": item == "phone"})
+	return ""
+
+
+## Total de un carrito {artículo: cantidad}, o -1 si pide algo imposible.
+func cart_total(cart: Dictionary) -> int:
+	var total := 0
+	for item: Variant in cart:
+		if not item is String or not cart[item] is int or cart[item] < 1 or cart[item] > 99 or cost(item) < 0:
+			return -1
+		if item.begins_with("seed:") or MARKET[item].has("stock"):
+			total += cost(item) * cart[item]
+			continue
+		if up[item] + cart[item] > MARKET[item].cost.size():
+			return -1
+		for k in cart[item]:
+			total += MARKET[item].cost[up[item] + k]
+	return total
+
+
+# Todo o nada: si no llega el dinero, no se compra nada.
+func _market_cart(cart: Variant, sim: Sim) -> String:
+	if not cart is Dictionary or cart.is_empty():
+		return "No has elegido nada"
+	var total := cart_total(cart)
+	if total < 0:
+		return "Hay algo que no se puede comprar"
+	if total > cash + sim.money:
+		return "Te faltan %s" % Sim.euros(total - cash - sim.money)
+	for item: String in cart:
+		for k in cart[item]:
+			_market(item, sim, true)
+	event.emit("market", {"phone": cart.has("phone")})
 	return ""
 
 
@@ -380,13 +465,16 @@ func launder(limit := LAUNDER) -> int:
 
 
 ## Qué conviene embolsar: primero lo que falta para los pedidos aceptados.
-func pack_choice() -> String:
+func pack_choice(held := {}) -> String:
+	var all := leaves.duplicate()
+	for k: String in held:
+		_add(all, k, held[k])
 	for o in orders:
-		if o.accepted and bags.get(o.plant, 0) < o.qty and leaves.get(o.plant, 0) > 0:
+		if o.accepted and bags.get(o.plant, 0) < o.qty and all.get(o.plant, 0) > 0:
 			return o.plant
 	var best := ""
-	for k: String in leaves:
-		if best == "" or leaves[k] > leaves[best]:
+	for k: String in all:
+		if best == "" or all[k] > all[best]:
 			best = k
 	return best
 
@@ -394,6 +482,7 @@ func pack_choice() -> String:
 func goal(sim: Sim) -> String:
 	if stats.planted == 0: return "Planta una semilla del abuelo en una maceta"
 	if stats.picked == 0: return "Riega la planta y espera a que crezca"
+	if stats.packed == 0 and not sim.hands.leaves.is_empty(): return "Guarda las hojas en su estantería"
 	if stats.packed == 0: return "Mete las hojas en bolsitas en la mesa"
 	if delivered == 0:
 		if orders.is_empty(): return "Espera un pedido en el ordenador viejo"

@@ -18,6 +18,8 @@ var _cash: Label
 var _drawn := ""
 var _timers := {}
 var _mix: Array[String] = []
+var _cart := {}
+var _foot: VBoxContainer  # carrito, fijo abajo
 
 
 func _ready() -> void:
@@ -61,6 +63,8 @@ func _ready() -> void:
 	_body.size_flags_horizontal = SIZE_EXPAND_FILL
 	_body.add_theme_constant_override("separation", 10)
 	scroll.add_child(_body)
+	_foot = VBoxContainer.new()
+	v.add_child(_foot)
 
 
 func _style(back: Color, line: Color, mx: int, my: int) -> StyleBoxFlat:
@@ -95,6 +99,7 @@ func _button(parent: Node, text: String, do: Callable) -> Button:
 
 func open(tab: String) -> void:
 	_tab = tab
+	_cart.clear()
 	_drawn = ""
 	show()
 	refresh()
@@ -108,13 +113,14 @@ func refresh() -> void:
 	for t: String in _tabs:
 		_tabs[t].text = "[ %s ]" % t if t == _tab else t
 	var ids := c.orders.map(func(o: Dictionary) -> Array: return [o.id, o.accepted, o.pos == Cellar.PLACES[o.place].pos])
-	var now := str([_tab, ids, c.cash, sim.money, c.seeds, c.leaves, c.bags, c.bags_empty, c.known, c.up, c.delivered, _mix])
+	var now := str([_tab, ids, c.cash, sim.money, c.seeds, c.leaves, c.bags, c.bags_empty, c.known, c.up, c.delivered, _mix, _cart])
 	if now != _drawn and (_drawn == "" or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		_drawn = now
 		_timers.clear()
-		for n in _body.get_children():
-			_body.remove_child(n)
-			n.queue_free()
+		for box: Node in [_body, _foot]:
+			for n in box.get_children():
+				box.remove_child(n)
+				n.queue_free()
 		match _tab:
 			"Pedidos": _orders(c)
 			"Comprar": _shop(c)
@@ -141,8 +147,12 @@ func _card(parent: Node) -> HBoxContainer:
 
 
 func _icon(parent: Node, plant: String, size := 72.0, dark := false) -> void:
+	_picture(parent, "p_" + plant, size, dark)
+
+
+func _picture(parent: Node, file: String, size := 72.0, dark := false) -> void:
 	var t := TextureRect.new()
-	t.texture = load("res://assets/ui/p_%s.png" % plant)
+	t.texture = load("res://assets/ui/%s.png" % file)
 	t.custom_minimum_size = Vector2(size, size)
 	t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	t.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -195,17 +205,65 @@ func _shop(c: Cellar) -> void:
 			_text(h, "Semilla: ???", "Haz %d entregas" % Cellar.PLANTS[k].cred)
 	for k: String in Cellar.MARKET:
 		var h := _card(grid)
+		_picture(h, {"bags": "bolsa", "pot": "maceta", "lamp": "foco", "drip": "can", "phone": "movil"}[k], 60)
 		var levels: int = Cellar.MARKET[k].cost.size()
 		_text(h, Cellar.MARKET[k].name, "Tienes: %d" % c.bags_empty if k == "bags" else "%d de %d" % [c.up[k], levels] if levels > 1 else "")
 		_buy(h, c, k)
 
 
+	_summary(c)
+
+
+# Se elige con + y −; no se paga nada hasta pulsar Comprar.
 func _buy(h: Node, c: Cellar, item: String) -> void:
 	var cost := c.cost(item)
-	var b := _button(h, Sim.euros(cost) if cost >= 0 else "Comprado", func() -> void: request.emit("market", item))
-	b.disabled = cost < 0 or c.cash + sim.money < cost
-	b.custom_minimum_size.x = 110
-	b.size_flags_vertical = SIZE_SHRINK_CENTER
+	if cost < 0:
+		_label(h, "Comprado", 17, DIM)
+		return
+	var n: int = _cart.get(item, 0)
+	_label(h, Sim.euros(cost), 18)
+	var less := _button(h, "−", _change.bind(item, -1))
+	less.disabled = n == 0
+	_label(h, str(n), 21).custom_minimum_size.x = 18
+	var more := _button(h, "+", _change.bind(item, 1))
+	more.disabled = _with(item, 1).is_empty()
+	for b in [less, more]:
+		b.size_flags_vertical = SIZE_SHRINK_CENTER
+
+
+# Carrito con un cambio, o vacío si no se puede.
+func _with(item: String, n: int) -> Dictionary:
+	var cart := _cart.duplicate()
+	cart[item] = cart.get(item, 0) + n
+	return cart if sim.cellar.cart_total(cart) >= 0 else {}
+
+
+func _change(item: String, n: int) -> void:
+	if _cart.get(item, 0) + n <= 0:
+		_cart.erase(item)
+	elif not _with(item, n).is_empty():
+		_cart = _with(item, n)
+	refresh()
+
+
+func _summary(c: Cellar) -> void:
+	var total := maxi(0, c.cart_total(_cart))
+	var left := c.cash + sim.money - total
+	var h := _card(_foot)
+	_text(h, "Total: %s" % Sim.euros(total), "Se paga primero con el dinero sucio")
+	var after := _label(h, "Te quedarán %s" % Sim.euros(left) if left >= 0 else "Te faltan %s" % Sim.euros(-left), 23, GREEN if left >= 0 else Color("ff7b6b"))
+	after.size_flags_vertical = SIZE_SHRINK_CENTER
+	var empty := _button(h, "Vaciar", func() -> void:
+		_cart.clear()
+		refresh())
+	empty.disabled = _cart.is_empty()
+	var pay := _button(h, "Comprar", func() -> void:
+		request.emit("market_cart", _cart.duplicate())
+		_cart.clear()
+		refresh())
+	pay.disabled = _cart.is_empty() or left < 0
+	for b in [empty, pay]:
+		b.size_flags_vertical = SIZE_SHRINK_CENTER
 
 
 func _cross(c: Cellar) -> void:

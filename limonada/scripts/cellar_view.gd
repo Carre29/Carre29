@@ -101,14 +101,40 @@ func _make_racks() -> void:
 			tag.rotation.y = PI / 2
 			tag.shaded = false
 			add_child(tag)
-			_racks[part[0]][k] = [list, tag]
-	Props.label(self, "BOLSAS", BAG_RACK + Vector3(0.25, 1.88, 0), 60, Color(0.95, 0.9, 0.8), false).rotation.y = PI / 2
-	Props.label(self, "HOJAS", LEAF_RACK + Vector3(0.25, 1.88, 0), 60, Color(0.95, 0.9, 0.8), false).rotation.y = PI / 2
+			var count := Props.label(self, "", at + Vector3(0.24, -0.055, -0.115), 26, Color.WHITE, false)
+			count.rotation.y = PI / 2
+			count.shaded = false
+			count.outline_size = 8
+			count.outline_modulate = Color(0.05, 0.05, 0.08)
+			_racks[part[0]][k] = [list, tag, count]
+	# Carteles en el orden del trabajo, para no perderse.
+	# Pintado en el suelo: en la pared lo taparían los focos.
+	var floor_text := Props.label(self, "1  CULTIVO", Vector3(-1.25, 0.012, 0.32), 80, Color(0.98, 0.78, 0.18), false)
+	floor_text.rotation.x = -PI / 2
+	floor_text.shaded = false
+	_sign("2  HOJAS", LEAF_RACK + Vector3(-0.22, 2.12, 0), PI / 2, Color(0.16, 0.42, 0.22))
+	_sign("3  EMBOLSAR", PACK + Vector3(0, 2.12, 0.52), PI, Color(0.72, 0.42, 0.10))
+	_sign("4  BOLSAS", BAG_RACK + Vector3(-0.22, 2.12, 0), PI / 2, Color(0.14, 0.32, 0.60))
+	_sign("CRUCES", CROSS + Vector3(0.35, 2.12, 0.52), PI, Color(0.60, 0.16, 0.30))
+	_sign("PEDIDOS Y COMPRAS", Vector3(4.47, 2.12, DESK.z), -PI / 2, Color(0.20, 0.22, 0.26))
+	# Alfombrilla de goma: aquí se cultiva y por fuera se anda.
+	Props.box(self, Vector3(5.3, 0.012, 3.1), Vector3(-1.25, 0.008, -1.5), Props.color(Color(0.13, 0.11, 0.17)))
+	for z in [-3.02, 0.06]:
+		Props.box(self, Vector3(5.3, 0.014, 0.05), Vector3(-1.25, 0.009, z), Props.color(Color(0.95, 0.75, 0.15)))
+	for x in [-3.88, 1.38]:
+		Props.box(self, Vector3(0.05, 0.014, 3.1), Vector3(x, 0.009, -1.5), Props.color(Color(0.95, 0.75, 0.15)))
 	# En la mesa: bolsitas vacías y las hojas que tocan ahora.
 	for i in 6:
 		_empty.append(Props.make("props/bolsitas_vacias", self, PACK + Vector3(-0.12 - (i % 3) * 0.13, 0.866, -0.16 + (i / 3) * 0.12), i * 0.2, 1.1))
 	for k: String in Cellar.PLANTS:
 		_loose[k] = Props.make("props/h_" + k, self, PACK + Vector3(0.45, 0.935, 0.0), 0.6, 1.3)
+
+
+func _sign(text: String, pos: Vector3, turn: float, back: Color) -> void:
+	var b := Props.box(self, Vector3(0.24 + text.length() * 0.085, 0.27, 0.03), pos, Props.color(back))
+	b.rotation.y = turn
+	var l := Props.label(b, text, Vector3(0, 0, 0.018), 44, Color(0.98, 0.96, 0.90), false)
+	l.shaded = false
 
 
 func _draw_racks() -> void:
@@ -119,6 +145,7 @@ func _draw_racks() -> void:
 			for i in r[0].size():
 				r[0][i].visible = i < n
 			r[1].visible = cellar.known.has(k)
+			r[2].text = "×%d" % n if n > 0 else ""
 	for i in _empty.size():
 		_empty[i].visible = i < ceili(cellar.bags_empty / 9.0)
 	for k: String in _loose:

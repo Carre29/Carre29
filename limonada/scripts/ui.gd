@@ -18,6 +18,8 @@ const GLASS := Color(0.09, 0.10, 0.12, 0.72)
 const ALL := "Todo"
 const STAFF_TAB := "Personal"
 const HOME := "Mi negocio"
+const HOUSE_TAB := "Mi casa"
+const STOCK_TAB := "Lo que tengo"
 const SHOP_COLORS := {"net": Color("3f8a5b"), "jardin": Color("2f7d4f"), "hogar": Color("b9483b")}
 
 var sensitivity := 0.5
@@ -75,6 +77,15 @@ var _quality: Button
 var _keys := {}
 var _waiting := ""
 var _fade: ColorRect
+var signal_level := -1.0  # peligro que marca el móvil; -1 si no hay nada que vigilar
+var _signal_box: PanelContainer
+var _signal_text: Label
+var _signal_bars: Array[Panel] = []
+var _phone: Control
+var _phone_body: VBoxContainer
+var _phone_tab := "Pedidos"
+var _phone_shown := ""
+var _phone_timers := {}
 
 
 func _ready() -> void:
@@ -105,6 +116,8 @@ func _ready() -> void:
 	terminal.request.connect(func(a: String, arg: Variant) -> void: request.emit(a, arg))
 	terminal.closed.connect(func() -> void: closed.emit())
 	add_child(terminal)
+	_phone = _full(theme)
+	_build_phone()
 	_pause = _full(theme)
 	_build_pause()
 	_fade = ColorRect.new()
@@ -112,7 +125,7 @@ func _ready() -> void:
 	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_fade)
-	for c: Control in [_shop, _dad, _note, _report, terminal, _pause]:
+	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pause]:
 		c.hide()
 
 
@@ -241,6 +254,15 @@ func _build_hud() -> void:
 	_orders = _label(_orders_box, "", 15, Color("e6d6ff"))
 	_orders.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 
+	# Señal del móvil: barras de peligro y si se puede vender.
+	_signal_box = PanelContainer.new()
+	_signal_box.add_theme_stylebox_override("panel", _style(GLASS, 10, 12, 6))
+	_signal_box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 18)
+	_signal_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_signal_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_hud.add_child(_signal_box)
+	_make_signal(_signal_box)
+
 	_goal_box = PanelContainer.new()
 	_goal_box.add_theme_stylebox_override("panel", _style(GLASS, 10, 18, 8))
 	_goal_box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 18)
@@ -300,13 +322,13 @@ func _build_hud() -> void:
 	over.add_child(_toasts)
 
 	_bag = PanelContainer.new()
-	_bag.add_theme_stylebox_override("panel", _style(Color(0.09, 0.10, 0.12, 0.90), 16, 24, 18))
-	var middle := CenterContainer.new()
-	middle.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_hud.add_child(middle)
-	middle.add_child(_bag)
+	_bag.add_theme_stylebox_override("panel", _style(Color(0.09, 0.10, 0.12, 0.86), 14, 16, 10))
+	_bag.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 24)
+	_bag.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_bag.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_hud.add_child(_bag)
 	_bag_body = VBoxContainer.new()
-	_bag_body.add_theme_constant_override("separation", 12)
+	_bag_body.add_theme_constant_override("separation", 6)
 	_bag.add_child(_bag_body)
 	_bag.hide()
 	_ignore_mouse(_hud)
@@ -325,6 +347,12 @@ func refresh(dt := 0.0) -> void:
 	_goal_box.modulate.a = clampf(_goal_t, 0.0, 1.0)
 	_goal_box.visible = _goal_t > 0.0 and not _bag.visible
 	_draw_orders()
+	_signal_box.visible = signal_level >= 0.0 and not _phone.visible
+	if _phone.visible:
+		_orders_box.hide()
+	_draw_signal()
+	if _phone.visible:
+		_draw_phone()
 	if _bag.visible:
 		_draw_bag()
 	if terminal.visible:
@@ -399,47 +427,211 @@ func toggle_bag() -> void:
 	_bag_shown = ""
 
 
+# Solo lo que llevas encima. El total está en el móvil y en el portátil.
 func _draw_bag() -> void:
-	var c := sim.cellar
-	var now := str([sim.lemons, sim.hands, sim.cups, sim.glasses, sim.spray, sim.saplings, sim.rep, sim.goal(), sim.store, c.cash, c.seeds, c.leaves, c.bags, c.bags_empty, c.orders.size()])
+	var now := str([sim.hands, sim.goal(), sim.up.basket])
 	if now == _bag_shown:
 		return
 	_bag_shown = now
 	_empty(_bag_body)
-	_label(_bag_body, sim.goal(), 20, LEMON)
+	_label(_bag_body, sim.goal(), 17, LEMON).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var carrying := [["i_limon", "Limones", "%d/%d" % [sim.hands.lemons, sim.carry_max()]]]
+	for k: String in sim.hands.box:
+		carrying.append(["limones" if k == Sim.LEMON_BOX else _icon_of(k), "Caja", "%d" % (Sim.BOX_LEMONS if k == Sim.LEMON_BOX else sim.hands.box[k])])
+	for k: String in sim.hands.leaves:
+		carrying.append(["p_" + k, "Hojas de %s" % Cellar.PLANTS[k].name, sim.hands.leaves[k]])
 	for k: String in sim.hands.bags:
-		carrying.append(["p_" + k, Cellar.PLANTS[k].name, sim.hands.bags[k]])
-	_items("Llevas encima", carrying)
-	_items("En casa", [["i_limon", "Cajón", sim.lemons], ["cups", "Vasos", sim.cups], ["limonada", "Limonadas", sim.glasses], ["spray", "Insecticida", sim.spray], ["sapling", "Limoneros", sim.saplings]] + ([["limones", "Cajas de 100", sim.store]] if sim.shed_open else []))
-	if sim.hatch_open:
-		for part: Array in [["Semillas", c.seeds], ["Hojas", c.leaves], ["Bolsas en la estantería", c.bags]]:
-			if not part[1].is_empty():
-				_items(part[0], part[1].keys().map(func(k: String) -> Array: return ["p_" + k, Cellar.PLANTS[k].name, part[1][k]]))
-		_label(_bag_body, "Dinero sucio: %s        Bolsitas vacías: %d" % [Sim.euros(c.cash), c.bags_empty], 17, Color("c9a2ff"))
-	var stars := HBoxContainer.new()
-	stars.add_theme_constant_override("separation", 12)
-	_bag_body.add_child(stars)
-	_label(stars, ("Fama  %.1f / 5" % sim.rep).replace(".", ","), 19, Color.WHITE)
-	_label(stars, "Sube al servir y baja si se van enfadados. Con más fama viene más gente y paga más.", 15, Color("aab1bb"))
+		carrying.append(["p_" + k, "Bolsas de %s" % Cellar.PLANTS[k].name, sim.hands.bags[k]])
+	_items(_bag_body, "", carrying, Color(1, 1, 1, 0.08), Color.WHITE, Vector2(74, 44))
 	_ignore_mouse(_bag)
+	_bag.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 24)
 
 
-func _items(title: String, list: Array) -> void:
-	_label(_bag_body, title, 16, Color("aab1bb"))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	_bag_body.add_child(row)
+## Todo lo que tienes guardado, por sitios: [título, [[icono, nombre, cuánto]...]].
+func _stock() -> Array:
+	var c := sim.cellar
+	var out := [["En el puesto", [["i_limon", "Limones", sim.lemons], ["limonada", "Limonadas", sim.glasses], ["cups", "Vasos", sim.cups], ["spray", "Insecticida", sim.spray], ["sapling", "Limoneros", sim.saplings]]]]
+	if sim.shed_open:
+		out[0][1].append(["limones", "Cajas de 100", sim.store])
+	if sim.land:
+		out[0][1].append(["i_limon", "En tu terreno", sim.lemons2])
+	if sim.hatch_open:
+		for part: Array in [["Semillas", c.seeds], ["Hojas en la estantería", c.leaves], ["Bolsas en la estantería", c.bags]]:
+			if not part[1].is_empty():
+				out.append([part[0], part[1].keys().map(func(k: String) -> Array: return ["p_" + k, Cellar.PLANTS[k].name, part[1][k]])])
+	return out
+
+
+func _items(parent: Node, title: String, list: Array, back: Color, front: Color, size: Vector2, columns := 9) -> void:
+	if title != "":
+		_label(parent, title, 16, GREY if front == INK else Color("aab1bb"))
+	var row := GridContainer.new()
+	row.columns = mini(columns, maxi(1, list.size()))
+	row.add_theme_constant_override("h_separation", 8)
+	row.add_theme_constant_override("v_separation", 8)
+	row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER if parent == _bag_body else Control.SIZE_SHRINK_BEGIN
+	parent.add_child(row)
 	for it: Array in list:
 		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", _style(Color(1, 1, 1, 0.08), 10, 10, 6))
+		card.add_theme_stylebox_override("panel", _style(back, 9, 8, 4))
 		row.add_child(card)
 		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 0)
+		v.add_theme_constant_override("separation", -2)
 		card.add_child(v)
-		_picture(v, it[0], Vector2(104, 62))
-		_label(v, str(it[2]), 21, Color.WHITE).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_label(v, it[1], 14, Color("aab1bb")).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_picture(v, it[0], size)
+		_label(v, str(it[2]), 18, front).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_label(v, it[1], 12, GREY if front == INK else Color("aab1bb")).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+
+# ------------------------------------------------------------------- Móvil ---
+
+func _make_signal(parent: Node) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	parent.add_child(h)
+	var bars := HBoxContainer.new()
+	bars.add_theme_constant_override("separation", 3)
+	h.add_child(bars)
+	for i in 5:
+		var b := Panel.new()
+		b.custom_minimum_size = Vector2(7, 8 + i * 4)
+		b.size_flags_vertical = Control.SIZE_SHRINK_END
+		bars.add_child(b)
+		_signal_bars.append(b)
+	_signal_text = _label(h, "", 17, Color.WHITE)
+
+
+## Qué dice el móvil según el peligro: [texto, color].
+static func signal_says(level: float) -> Array:
+	if level >= 1.0:
+		return ["¡No vendas! Hay policía", Color("ff6b5e")]
+	if level > 0.0:
+		return ["Se acerca un policía", Color("ffc04d")]
+	return ["Puedes vender", Color("7fe08a")]
+
+
+func _draw_signal() -> void:
+	if signal_level < 0.0:
+		return
+	var says := signal_says(signal_level)
+	if _signal_text.text != says[0]:
+		_signal_text.text = says[0]
+		_signal_box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 18)
+	_signal_text.add_theme_color_override("font_color", says[1])
+	var lit := 1 + ceili(signal_level * 4.0)
+	for i in _signal_bars.size():
+		_signal_bars[i].add_theme_stylebox_override("panel", _bar_style(says[1] if i < lit else Color(1, 1, 1, 0.18)))
+
+
+var _bar_styles := {}
+func _bar_style(c: Color) -> StyleBoxFlat:
+	if not _bar_styles.has(c):
+		_bar_styles[c] = _style(c, 2, 0, 0)
+	return _bar_styles[c]
+
+
+func _build_phone() -> void:
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _style(Color("15171c"), 34, 12, 18))
+	p.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE, 40)
+	p.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	p.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_phone.add_child(p)
+	var screen := PanelContainer.new()
+	screen.add_theme_stylebox_override("panel", _style(Color("eef0f4"), 20, 14, 12))
+	screen.custom_minimum_size = Vector2(390, 620)
+	p.add_child(screen)
+	_phone_body = VBoxContainer.new()
+	_phone_body.add_theme_constant_override("separation", 9)
+	screen.add_child(_phone_body)
+
+
+func open_phone() -> void:
+	_bag.hide()
+	_phone_shown = ""
+	_phone.show()
+	_draw_phone()
+
+
+func phone_open() -> bool:
+	return _phone.visible
+
+
+func _draw_phone() -> void:
+	var c := sim.cellar
+	var ids := c.orders.map(func(o: Dictionary) -> Array: return [o.id, o.accepted, o.pos == Cellar.PLACES[o.place].pos, c.danger(Cellar.PLACES[o.place].pos) >= 1.0])
+	var now := str([_phone_tab, ids, c.cash, sim.money, c.bags, c.leaves, c.seeds, c.bags_empty, sim.hands, sim.lemons, sim.lemons2, sim.glasses, sim.cups, sim.spray, sim.saplings, sim.store, int(sim.hour() * 6)])
+	if now != _phone_shown and (_phone_shown == "" or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
+		_phone_shown = now
+		_phone_timers.clear()
+		_empty(_phone_body)
+		var top := HBoxContainer.new()
+		_phone_body.add_child(top)
+		_label(top, _clock.text, 15, GREY).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_paint(_button(top, "X", func() -> void: closed.emit()), Color("d9534f"), Color.WHITE)
+		var tabs := HBoxContainer.new()
+		tabs.add_theme_constant_override("separation", 6)
+		_phone_body.add_child(tabs)
+		for t in ["Pedidos", STOCK_TAB]:
+			var b := _button(tabs, t, func() -> void:
+				_phone_tab = t
+				_phone_shown = "")
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_paint(b, Color("5b3fa0") if t == _phone_tab else Color("d5d8e0"), Color.WHITE if t == _phone_tab else INK)
+		var scroll := ScrollContainer.new()
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		_phone_body.add_child(scroll)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 9)
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		scroll.add_child(v)
+		if _phone_tab == "Pedidos":
+			_phone_orders(v)
+		else:
+			_label(v, "Dinero sucio: %s     Bolsitas vacías: %d" % [Sim.euros(c.cash), c.bags_empty], 15, Color("5b3fa0"))
+			for part: Array in _stock():
+				_items(v, part[0], part[1], Color.WHITE, INK, Vector2(66, 40), 4)
+	for o in c.orders:
+		if _phone_timers.has(o.id):
+			_phone_timers[o.id].text = TerminalUI.clock(o.t)
+
+
+func _phone_orders(v: Node) -> void:
+	var c := sim.cellar
+	if c.orders.is_empty():
+		_wrapped(v, "No hay mensajes. Cuando alguien quiera algo, te escribirá.", 17, GREY, 340)
+	for o in c.orders:
+		var spot: Dictionary = Cellar.PLACES[o.place]
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", _style(Color.WHITE, 12, 10, 8))
+		v.add_child(card)
+		var body := VBoxContainer.new()
+		body.add_theme_constant_override("separation", 3)
+		card.add_child(body)
+		var h := HBoxContainer.new()
+		body.add_child(h)
+		_picture(h, "p_" + o.plant, Vector2(54, 54))
+		var text := VBoxContainer.new()
+		text.add_theme_constant_override("separation", -2)
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(text)
+		_label(text, "%d × %s" % [o.qty, Cellar.PLANTS[o.plant].name], 18)
+		_label(text, spot.name, 14, GREY)
+		_label(text, "Bolsas: llevas %d, guardadas %d" % [sim.hands.bags.get(o.plant, 0), c.bags.get(o.plant, 0)], 14, GREY)
+		var right := VBoxContainer.new()
+		h.add_child(right)
+		_label(right, Sim.euros(o.pay), 18, Color("2f8a4a"))
+		_phone_timers[o.id] = _label(right, "", 15, GREY)
+		if o.accepted:
+			var risky := c.danger(spot.pos) >= 1.0
+			_label(body, "Policía cerca: espera" if risky else "Te espera" if o.pos == spot.pos else "Está de camino", 16, Color("c0392b") if risky else Color("5b3fa0"))
+		else:
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 8)
+			body.add_child(row)
+			_button(row, "Aceptar", func() -> void: request.emit("accept", o.id)).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_paint(_button(row, "No", func() -> void: request.emit("reject", o.id)), Color("d5d8e0"), INK)
 
 
 # ------------------------------------------------------------------ Tiendas ---
@@ -464,12 +656,12 @@ func show_tab(tab: String) -> void:
 
 
 func _sold_here(item: String) -> bool:
-	return _where == "net" or Sim.SHOP[item].shop == _where
+	return (_where == "net" or Sim.SHOP[item].shop == _where) and sim.on_sale(item)
 
 
 # Se rehace solo cuando cambia algo, para no quitar un botón a mitad de un clic.
 func _draw_shop() -> void:
-	var now := str([_where, _tab, _selected, _cart, sim.money, sim.price, sim.lemons >= 5, sim.up, sim.staff, sim.boxes.size(), sim.parcels.size(), sim.hands.box, sim.store, sim.shipped, sim.flat])
+	var now := str([_where, _tab, _selected, _cart, sim.money, sim.price, sim.lemons >= 5, sim.up, sim.staff, sim.boxes.size(), sim.parcels.size(), sim.hands.box, sim.store, sim.shipped, sim.flat, sim.land, sim.home, sim.today.get("boxes", 0), _stock() if _tab == STOCK_TAB else null])
 	if now == _shop_shown or (_shop_shown != "" and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		return
 	_shop_shown = now
@@ -495,7 +687,7 @@ func _draw_shop() -> void:
 		if _sold_here(item) and not tabs.has(Sim.SHOP[item].tab):
 			tabs.append(Sim.SHOP[item].tab)
 	if _where == "net":
-		tabs.append_array([STAFF_TAB, HOME])
+		tabs.append_array([STAFF_TAB, HOME, HOUSE_TAB, STOCK_TAB])
 	for t in tabs:
 		_tabs[t] = _button(nav, t, show_tab.bind(t))
 		_paint(_tabs[t], Color.WHITE if t == _tab else color, INK if t == _tab else Color.WHITE)
@@ -503,6 +695,13 @@ func _draw_shop() -> void:
 		_draw_staff(_padded(v))
 	elif _tab == HOME:
 		_draw_home(_padded(v))
+	elif _tab == HOUSE_TAB:
+		_draw_house(v)
+	elif _tab == STOCK_TAB:
+		var p := _padded(v)
+		p.add_theme_constant_override("separation", 10)
+		for part: Array in _stock():
+			_items(p, part[0], part[1], Color("f0f1ed"), INK, Vector2(90, 54), 10)
 	else:
 		_draw_goods(v)
 
@@ -588,6 +787,7 @@ func _card(parent: Node, item: String) -> void:
 func _icon_of(item: String) -> String:
 	var l := mini(sim.level(item), 9)
 	match item:
+		"plot2": return "plot"
 		"basket": return "mochila" if l > 0 else "cesta"
 		"fence": return ["fence", "camara", "alarma"][mini(l, 2)]
 		"sign": return ["pizarra", "sign", "luces"][mini(l, 2)]
@@ -678,16 +878,89 @@ func _draw_staff(p: Node) -> void:
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(v)
 		_label(v, d.name, 24)
-		_label(v, d.desc, 17, GREY)
-		_label(v, "Sueldo: %s al día" % Sim.euros(d.wage), 17, GREY)
-		var b: Button
-		if sim.staff[k]:
-			b = _button(h, "Despedir", func() -> void: request.emit("fire", k))
-			_paint(b, Color("d8dbd4"), INK)
-		else:
-			b = _button(h, "Contratar por %s" % Sim.euros(d.hire), func() -> void: request.emit("hire", k))
-			b.disabled = sim.money < d.hire
+		_wrapped(v, d.desc, 17, GREY, 620)
+		_label(v, "Sueldo: %s al día cada uno" % Sim.euros(d.wage), 17, GREY)
+		if k == "picker":
+			_label(v, "Dos en casa de tus padres y dos en tu terreno." if sim.land else "Puedes tener dos. Con un terreno propio, dos más.", 17, GREY)
+		var n := _label(h, "%d de %d" % [sim.staff[k], sim.staff_max(k)], 22)
+		n.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var side := VBoxContainer.new()
+		side.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(side)
+		var b := _button(side, "Contratar por %s" % Sim.euros(d.hire), func() -> void: request.emit("hire", k))
+		b.disabled = sim.money < d.hire or sim.staff[k] >= sim.staff_max(k)
+		if sim.staff[k] > 0:
+			_paint(_button(side, "Despedir a uno", func() -> void: request.emit("fire", k)), Color("d8dbd4"), INK)
+
+
+# Terreno, casita y lo que se compra para ella.
+func _draw_house(parent: Node) -> void:
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parent.add_child(scroll)
+	var pad := MarginContainer.new()
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for side in ["left", "right", "top", "bottom"]:
+		pad.add_theme_constant_override("margin_" + side, 16)
+	scroll.add_child(pad)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	pad.add_child(v)
+	if not sim.flat:
+		var step := ["Terreno propio", "Pasadas las tiendas. Sitio para otros 8 limoneros, con su cajón, y dos jardineros más. Trae dos parcelas listas.", Sim.LAND, "land"] if not sim.land else ["La casita", "La que hay en tu terreno. Podrás dormir allí y amueblarla a tu gusto. Trae un colchón en el suelo.", Sim.DREAM, "flat"]
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", _style(Color("fff6d6"), 10, 20, 14))
+		v.add_child(card)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 20)
+		card.add_child(h)
+		_picture(h, "casita", Vector2(150, 110))
+		var text := VBoxContainer.new()
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(text)
+		_label(text, step[0], 25)
+		_wrapped(text, step[1], 17, GREY, 560)
+		var bar := ProgressBar.new()
+		bar.max_value = step[2]
+		bar.value = sim.money
+		bar.show_percentage = false
+		bar.custom_minimum_size.y = 14
+		bar.add_theme_stylebox_override("background", _style(Color("e3dcc0"), 7, 0, 0))
+		bar.add_theme_stylebox_override("fill", _style(Color("3fa65a"), 7, 0, 0))
+		text.add_child(bar)
+		var b := _button(h, "Comprar\n%s" % Sim.euros(step[2]), func() -> void: request.emit(step[3], null))
+		b.disabled = sim.money < step[2]
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	else:
+		_label(v, "Una casa bonita da buena fama. Con lo que tienes, no bajará de " + ("%.1f" % sim.fame_floor()).replace(".", ","), 17, GREY)
+	for group: Array in [["Para ti", ["me"]], ["Para la casa y el jardín", ["in", "out"]]]:
+		_label(v, group[0] if sim.flat or group[1][0] == "me" else group[0] + " (cuando tengas la casita)", 21)
+		var grid := GridContainer.new()
+		grid.columns = 5
+		grid.add_theme_constant_override("h_separation", 9)
+		grid.add_theme_constant_override("v_separation", 9)
+		v.add_child(grid)
+		for k: String in Sim.HOME:
+			if Sim.HOME[k].place in group[1]:
+				_house_card(grid, k)
+
+
+func _house_card(grid: Node, k: String) -> void:
+	var d: Dictionary = Sim.HOME[k]
+	var got: bool = sim.home.has(k)
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _style(Color("e3f1e2") if got else Color("f0f1ed"), 8, 10, 8))
+	grid.add_child(card)
+	var c := VBoxContainer.new()
+	c.add_theme_constant_override("separation", 2)
+	card.add_child(c)
+	_picture(c, d.icon, Vector2(188, 84))
+	_label(c, d.name, 17)
+	_wrapped(c, d.desc, 13, GREY, 188).size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var b := _button(c, "Ya es tuyo" if got else "Comprar  %s" % Sim.euros(d.cost), func() -> void: request.emit("furnish", k))
+	b.add_theme_font_size_override("font_size", 15)
+	b.disabled = got or sim.money < d.cost or (d.place != "me" and not sim.flat)
 
 
 func _draw_home(p: Node) -> void:
@@ -701,27 +974,13 @@ func _draw_home(p: Node) -> void:
 	_label(p, "A este precio se para: %s" % ("nadie" if d <= 0.0 else "muy poca gente" if d < 0.25 else "alguna gente" if d < 0.6 else "bastante gente" if d < 0.9 else "casi todo el mundo"), 17, Color("c0392b") if d < 0.25 else GREY)
 	if sim.shed_open:
 		var w := _home_row(p, "Vender una caja de %d limones (tienes %d)" % [Sim.BOX_LEMONS, sim.store])
-		_button(w, "Vender por %s" % Sim.euros(Sim.BOX_SALE), func() -> void: request.emit("sell_box", null)).disabled = sim.store < 1
+		_button(w, "Vender por %s" % Sim.euros(sim.box_price()), func() -> void: request.emit("sell_box", null)).disabled = sim.store < 1
+		_label(p, "Cada caja que vendes el mismo día vale 2 € menos que la anterior.", 16, GREY)
 	var b := _home_row(p, "Vender 5 limones sueltos")
 	_button(b, "Vender por 1,00 €", func() -> void: request.emit("sell_lemons", null)).disabled = sim.lemons < 5
 	var f := _home_row(p, "Fama")
 	_label(f, ("%.1f / 5" % sim.rep).replace(".", ","), 24)
 	_wrapped(p, "Sube cada vez que sirves y baja si un cliente se va enfadado. Con fama 5 viene un 50 % más de gente y paga hasta un 25 % más.", 16, GREY, 900)
-	var c := _home_row(p, "Tu primer piso" if sim.flat else "Ahorrar para tu primer piso")
-	if sim.flat:
-		_label(c, "¡Es tuyo!", 22, Color("2f8a4a"))
-		return
-	_label(c, "%s de %s" % [Sim.euros(mini(sim.money, Sim.DREAM)), Sim.euros(Sim.DREAM)], 20)
-	if sim.money >= Sim.DREAM:
-		_button(c, "¡Comprar!", func() -> void: request.emit("flat", null))
-	var bar := ProgressBar.new()
-	bar.max_value = Sim.DREAM
-	bar.value = sim.money
-	bar.show_percentage = false
-	bar.custom_minimum_size.y = 18
-	bar.add_theme_stylebox_override("background", _style(Color("e3e6ea"), 9, 0, 0))
-	bar.add_theme_stylebox_override("fill", _style(Color("3fa65a"), 9, 0, 0))
-	p.add_child(bar)
 
 
 func _home_row(p: Node, text: String) -> HBoxContainer:
@@ -811,14 +1070,23 @@ func open_report(d: Dictionary) -> void:
 	_report.show()
 
 
-## Final de esta versión: te vas de casa.
+## Te vas de casa de tus padres.
 func open_flat(day: int) -> void:
+	_story("¡Tienes tu propia casa!", "Día %d. Has servido %d limonadas para llegar hasta aquí.\n\nMamá: «¿Y ahora quién me trae limones?»\nPapá: «Ya era hora... Te vamos a echar de menos. No se lo digas a nadie.»\n\nEstá vacía, pero es tuya. Entra por la puerta y ve amueblándola." % [day, sim.stats.served], "Ir a verla")
+
+
+## La casa, terminada.
+func open_finished() -> void:
+	_story("Casa terminada", "No falta de nada. Tus padres han venido a verla y no encuentran nada de lo que quejarse.\n\nPapá: «Con limonada. Todo esto, con limonada.»\nMamá: «Déjalo, que me gusta la piscina.»\n\nPuedes seguir jugando todo lo que quieras.", "Seguir jugando")
+
+
+func _story(title: String, text: String, button: String) -> void:
 	close_all()
 	_hud.hide()
 	_empty(_report_body)
-	_label(_report_body, "¡Tienes tu propio piso!", 34).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_wrapped(_report_body, "Has tardado %d días y %d limonadas.\n\nMamá: «¿Y ahora quién me trae limones?»\nPapá: «...Oye. ¿No necesitarás a alguien para el puesto?»\n\nPuedes seguir jugando: el negocio es tuyo." % [day, sim.stats.served], 21, INK, 560)
-	_button(_report_body, "Seguir jugando", func() -> void: closed.emit())
+	_label(_report_body, title, 34).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_wrapped(_report_body, text, 21, INK, 560)
+	_button(_report_body, button, func() -> void: closed.emit())
 	_report.show()
 
 
@@ -961,14 +1229,14 @@ func open_pause() -> void:
 
 
 func close_all() -> void:
-	for c: Control in [_shop, _dad, _note, _report, terminal, _pause]:
+	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pause]:
 		c.hide()
 	_waiting = ""
 	_hud.show()
 
 
 func busy() -> bool:
-	return _shop.visible or _dad.visible or _note.visible or _report.visible or terminal.visible or _pause.visible
+	return _shop.visible or _dad.visible or _note.visible or _report.visible or terminal.visible or _phone.visible or _pause.visible
 
 
 func paused() -> bool:

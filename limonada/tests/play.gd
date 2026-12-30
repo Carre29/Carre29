@@ -303,7 +303,7 @@ func _run() -> void:
 	check(s.hatch_open, "abrir la trampilla")
 	await _cellar(s)
 	# Terminar el día
-	s.staff.seller = true; s.money = 9000; s.day_t = Sim.DAY_TIME * 0.5
+	s.staff.seller = 1; s.money = 9000; s.day_t = Sim.DAY_TIME * 0.5
 	await stand_at(Vector3(3.6, 0, -3.1), Garden.PORCH + Vector3(0, 1.0, -0.3))
 	await tap(KEY_E)
 	check(find_button("Terminar el día 1") == null, "a mediodía no se puede terminar el día")
@@ -323,8 +323,45 @@ func _run() -> void:
 	for item: String in Sim.SHOP:
 		if not Sim.SHOP[item].has("stock"): s.up[item] = Sim.SHOP[item].cost.size()
 	for p in s.plots: p.owned = true
+	s.land = true; s.flat = true
 	await frames(5)
 	check(main.garden._fence != null and main.garden._alarm != null and main.garden._bulbs.visible, "todas las mejoras se ven")
+	# Tu casa
+	s.day_t = Sim.DAY_TIME * 0.5; s.money = 900000; s.land = false; s.flat = false
+	await stand_at(Garden.LAPTOP + Vector3(0, -0.76, -1.2), Garden.LAPTOP + Vector3(0, 0.15, 0))
+	await tap(KEY_E)
+	await press_button("Mi casa")
+	await press_button("Comprar\n" + Sim.euros(Sim.LAND))
+	check(s.land and main.garden._estate.visible, "comprar el terreno")
+	await press_button("Comprar\n" + Sim.euros(Sim.DREAM))
+	check(s.flat and main.ui._report.visible, "comprar la casita")
+	await press_button("Ir a verla")
+	await stand_at(Garden.OWN_DOOR + Vector3(0, -1.14, 2.2), Garden.OWN_DOOR)
+	await tap(KEY_E, 0.5)
+	check(main.where == "home" and main.home_view._mattress.visible, "entrar en tu casa")
+	await stand_at(HomeView.AT + HomeView.CATALOG + Vector3(0, -1.33, -1.4), HomeView.AT + HomeView.CATALOG)
+	await tap(KEY_E)
+	check(main.ui._shop.visible and main.ui._tab == GameUI.HOUSE_TAB, "el catálogo de muebles")
+	await press_button("Comprar  " + Sim.euros(Sim.HOME.shoes.cost))
+	check(s.home.size() == 1, "comprar algo del catálogo")
+	for k: String in Sim.HOME: s.act("furnish", k)
+	await frames(3)
+	check(main.ui._report.visible, "casa terminada")
+	await press_button("Seguir jugando")
+	await frames(5)
+	check(not main.home_view._mattress.visible and main.home_view._guests.size() == 2 and main.garden._outside.size() == 4, "todo aparece en su sitio")
+	await stand_at(HomeView.AT + HomeView.ENTRY, HomeView.AT + HomeView.EXIT)
+	await tap(KEY_E, 0.5)
+	check(main.where == "" and main.player.position.distance_to(Garden.OWN_DOOR) < 3.5, "salir a la calle")
+	await stand_at(Vector3(30, 0, 9.5), Vector3(10, 1.6, 9.5))
+	key(KEY_SHIFT, true); key(KEY_W, true)
+	await create_timer(0.6).timeout
+	check(main.hands.riding and main.player.velocity.length() > 11.0, "ir en patinete (%.1f m/s)" % main.player.velocity.length())
+	key(KEY_SHIFT, false); key(KEY_W, false)
+	await frames(5)
+	s.act("hire", "picker"); s.act("hire", "picker"); s.act("hire", "picker")
+	await frames(5)
+	check(s.staff.picker == 3 and main.garden._staff.has("picker2"), "se ven los tres jardineros")
 	main._save()
 	var saved := s.to_dict()
 	var again: Node = load("res://main.tscn").instantiate()
@@ -361,7 +398,10 @@ func _cellar(s: Sim) -> void:
 		var at := V.AT + V.POTS[i]
 		await stand_at(at + Vector3(0, 0, 1.2), at + Vector3(0, 0.6, 0))
 		await tap(KEY_E, 1.0)
-	check(c.leaves.size() == 2 and c.known.size() == 2, "cosechar y descubrir")
+	check(s.hands.leaves.size() == 2 and c.leaves.is_empty() and c.known.size() == 2 and main.hands._held.size() == 6, "cosechar y descubrir: las hojas van en la mano")
+	await stand_at(V.AT + V.LEAF_RACK + Vector3(1.4, 0, 0), V.AT + V.LEAF_RACK + Vector3(0, 0.95, 0))
+	await tap(KEY_E, 0.8)
+	check(s.hands.leaves.is_empty() and c.leaves.size() == 2 and main.hands._held.is_empty(), "guardar las hojas en la estantería")
 	await stand_at(V.AT + V.CROSS + Vector3(0, 0, -1.1), V.AT + V.CROSS + Vector3(0, 1.05, 0))
 	await tap(KEY_E)
 	check(main.ui.terminal.visible, "abrir la mesa de cruces")
@@ -375,7 +415,10 @@ func _cellar(s: Sim) -> void:
 	await tap(KEY_ESCAPE)
 	await stand_at(V.AT + V.PACK + Vector3(0, 0, -1.1), V.AT + V.PACK + Vector3(0, 0.95, 0))
 	await tap(KEY_E, 0.8)
-	check(c.bags.size() >= 1, "embolsar")
+	check(s.hands.bags.size() == 1, "embolsar")
+	await stand_at(V.AT + V.BAG_RACK + Vector3(1.4, 0, 0), V.AT + V.BAG_RACK + Vector3(0, 0.40, 0))
+	await tap(KEY_E, 0.7)
+	check(s.hands.bags.is_empty() and c.bags.size() == 1, "guardar la bolsa")
 	check(main.cellar_view._racks.bags[c.bags.keys()[0]][0][0].visible, "la bolsa se ve en la estantería")
 	c.orders.assign([{"id": 700, "plant": "azul", "qty": 1, "place": 0, "pay": 900, "accepted": false, "t": 100.0, "pos": Cellar.PLACES[0].from, "look": 1}])
 	c.bags = {"azul": 2}; c.cash = 0
@@ -390,6 +433,17 @@ func _cellar(s: Sim) -> void:
 	await tap(KEY_E)
 	await press_button("Aceptar")
 	check(c.orders[0].accepted, "aceptar el pedido")
+	# Mercado negro con carrito
+	c.cash = 6000; var had := s.money; var seeds_: int = c.seeds.get("azul", 0)
+	main.ui.terminal.open("Comprar")
+	await frames(3)
+	var term: TerminalUI = main.ui.terminal
+	term._change("seed:azul", 1); term._change("seed:azul", 1); term._change("phone", 1); term._change("phone", 1)
+	await frames(3)
+	check(term._cart == {"seed:azul": 2, "phone": 1} and c.cash == 6000, "el carrito no cobra, y el móvil solo una vez")
+	await press_button("Comprar")
+	check(c.up.phone == 1 and c.seeds.get("azul", 0) == seeds_ + 2 and c.cash == 6000 - 5400 and s.money == had and term._cart.is_empty(), "comprar todo de una vez")
+	c.cash = 0
 	await tap(KEY_ESCAPE)
 	await stand_at(V.AT + V.ENTRY, V.AT + V.LADDER + Vector3(0, 1.4, -0.4))
 	await tap(KEY_E, 0.5)
@@ -398,6 +452,23 @@ func _cellar(s: Sim) -> void:
 	await stand_at(Garden.SHED_DOOR + Vector3(0.8, 0, 0), Garden.SHED_DOOR + Vector3(-3, 1.2, 0))
 	await hold(KEY_W, 0.6)
 	check(main.player.position.x < Garden.SHED_DOOR.x - 0.5, "salir por la puerta")
+	# Móvil
+	await tap(KEY_M)
+	check(main.ui.phone_open() and root.get_visible_rect().encloses(main.ui._phone.get_child(0).get_global_rect()), "M abre el móvil")
+	c.orders.append({"id": 701, "plant": "azul", "qty": 1, "place": 1, "pay": 900, "accepted": false, "t": 100.0, "pos": Cellar.PLACES[1].from, "look": 1})
+	await frames(4)
+	await press_button("Aceptar")
+	check(c.orders[1].accepted, "aceptar desde el móvil")
+	await press_button("Lo que tengo")
+	await tap(KEY_M)
+	check(not main.ui.busy(), "y M lo cierra")
+	c.orders.remove_at(1)
+	c.cop = {"pos": Cellar.PLACES[0].pos + Vector3(3, 0, 0), "dir": 1.0}
+	await frames(4)
+	check(main.ui._signal_box.visible and main.ui._signal_text.text.begins_with("¡No vendas"), "avisa del policía")
+	c.cop = {}
+	await frames(4)
+	check(main.ui._signal_text.text == "Puedes vender", "y de que ya se puede")
 	skip(s, 20)
 	c.cop = {}
 	var spot: Vector3 = Cellar.PLACES[0].pos
