@@ -392,6 +392,9 @@ func _run() -> void:
 	for i in 24: s.cellar.pots[i] = {"plant": "", "growth": 0.0, "water": 0.0, "want": "azul"}
 	main._travel("cellar")
 	await create_timer(6.0).timeout
+	s.cellar.up.merge({"packer": 1, "cutter": 1}, true); s.cellar.pots[23].merge({"plant": "azul", "growth": 1.0}, true); s.cellar.pots[22].want = ""
+	await create_timer(2.0).timeout
+	check(main.cellar_view._drone.visible and main.cellar_view._packer.visible, "la embolsadora y el dron")
 	check(main.cellar_view._crew.size() == 3 and main.cellar_view._grandpa != null and main.cellar_view._pots[23].root.visible, "24 macetas, tres ayudantes y el abuelo")
 	check(s.cellar.pots.filter(func(p: Dictionary) -> bool: return p.plant != "").size() >= 5, "los ayudantes plantan")
 	await stand_at(CellarView.AT + Vector3(1.8, 0, -2.6), CellarView.AT + Vector3(1.8, 1.5, -12))
@@ -411,6 +414,63 @@ func _run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(main.save_path))
 	print("FALLOS: ", fails)
 	quit(1 if fails else 0)
+
+func _mouse_at(at: Vector3, press := 0) -> void:
+	var g: PackGame = main.pack_game
+	var p := g.camera.unproject_position(g.to_global(at))
+	var e: InputEventMouse
+	if press == 0:
+		e = InputEventMouseMotion.new()
+	else:
+		e = InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT; e.pressed = press > 0
+	e.position = p; e.global_position = p
+	Input.parse_input_event(e)
+	await frames(2)
+
+func _drag(a: Vector3, b: Vector3, steps := 8) -> void:
+	await _mouse_at(a); await _mouse_at(a, 1)
+	for i in steps: await _mouse_at(a.lerp(b, (i + 1.0) / steps))
+	await _mouse_at(b, -1)
+
+## Minijuego de la mesa, con el ratón de verdad.
+func _pack(s: Sim) -> void:
+	var c := s.cellar
+	var g: PackGame = main.pack_game
+	c.leaves = {"azul": 4, "roja": 9}; c.bags_empty = 10; c.bags = {}
+	await tap(KEY_E)
+	check(g.active() and main.ui.busy() and g.camera.current, "la cámara baja a la mesa")
+	await create_timer(1.1).timeout
+	check(g.phase == "choose" and g._piles.size() == 2 and g._ui.visible, "salen tus flores en la mesa")
+	await _mouse_at(g._piles.roja.at, 1); await _mouse_at(g._piles.roja.at, -1)
+	check(g.plant == "roja" and g.amount == 9, "tocar la Luna Roja la elige entera")
+	for i in 2: await press_in(g, "−")
+	check(g.amount == 7, "cambiar la cantidad")
+	await press_in(g, "Empaquetar")
+	await create_timer(0.6).timeout
+	check(g.phase == "fill" and g._flowers.size() == 5 and g._bags.map(func(b: Dictionary) -> int: return b.n) == [2, 2, 1, 1, 1], "siete flores en cinco bolsas")
+	await _drag(g._flowers[0].home, Vector3(0.0, 0, 0.06))
+	check(g._misses == 1 and g._flowers[0].bag < 0, "fuera de la bolsa no vale")
+	await create_timer(0.5).timeout
+	for i in 5: await _drag(g._flowers[i].node.position, g._bags[4 - i].at)
+	check(g.phase == "seal", "con todas llenas toca cerrarlas")
+	await _mouse_at(g._sealer.position); await _mouse_at(g._sealer.position, 1)
+	await _mouse_at(Vector3(0.70, 0, -0.225))
+	await create_timer(0.9).timeout
+	await _mouse_at(Vector3(0.70, 0, -0.225), -1)
+	check(g.phase == "out" and g._bags.all(func(b: Dictionary) -> bool: return b.shut), "la selladora cierra todas")
+	await create_timer(1.4).timeout
+	check(s.hands.bags == {"roja": 7} and c.leaves == {"azul": 4, "roja": 2} and c.bags_empty == 3 and g.phase == "choose", "siete bolsas hechas, y se puede seguir")
+	await tap(KEY_ESCAPE)
+	await create_timer(1.1).timeout
+	check(not g.active() and not main.ui.busy() and main.camera.current and main.hands.visible, "Esc devuelve la cámara")
+
+func press_in(g: PackGame, text: String) -> void:
+	for b: Button in g._ui.find_children("*", "Button", true, false):
+		if b.text == text and not b.disabled:
+			await click(b)
+			return
+	check(false, "falta el botón " + text)
 
 func _cellar(s: Sim) -> void:
 	var c := s.cellar
@@ -456,11 +516,10 @@ func _cellar(s: Sim) -> void:
 		await frames(3)
 	await tap(KEY_ESCAPE)
 	await stand_at(V.AT + V.PACK + Vector3(0, 0, -1.1), V.AT + V.PACK + Vector3(0, 0.95, 0))
-	await tap(KEY_E, 0.8)
-	check(s.hands.bags.size() == 1, "embolsar")
+	await _pack(s)
 	await stand_at(V.AT + V.BAG_RACK + Vector3(1.4, 0, 0), V.AT + V.BAG_RACK + Vector3(0, 0.40, 0))
 	await tap(KEY_E, 0.7)
-	check(s.hands.bags.is_empty() and c.bags.size() == 1, "guardar la bolsa")
+	check(s.hands.bags.is_empty() and c.bags == {"roja": 7}, "guardar las bolsas")
 	check(main.cellar_view._racks.bags[c.bags.keys()[0]][0][0].visible, "la bolsa se ve en la estantería")
 	c.orders.assign([{"id": 700, "plant": "azul", "qty": 1, "place": 0, "pay": 900, "accepted": false, "t": 100.0, "pos": Cellar.PLACES[0].from, "look": 1}])
 	c.bags = {"azul": 2}; c.cash = 0

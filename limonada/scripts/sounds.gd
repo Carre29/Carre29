@@ -4,7 +4,7 @@ extends Node
 
 # suceso del juego -> archivo. Lo que no está aquí no suena.
 const FILES := {"plant": "soltar", "squash": "patada", "harvest": "recoger", "drop_lemons": "soltar",
-	"sold": "dinero", "delivered": "dinero", "family": "dinero", "bought": "dinero", "market": "dinero", "hired": "logro", "story": "logro", "special": "servir", "busted": "silbato", "flat": "logro", "furnish": "dinero",
+	"sold": "dinero", "delivered": "dinero", "family": "dinero", "bought": "dinero", "market": "dinero", "hired": "logro", "story": "logro", "packed_many": "logro", "special": "servir", "busted": "silbato", "flat": "logro", "furnish": "dinero",
 	"start": "dinero", "error": "no", "order": "mensaje", "accepted": "mensaje", "order_failed": "no", "caught": "silbato", "cop": "silbato",
 	"discovered": "logro", "crossed": "servir", "key": "logro", "door": "puerta", "hatch": "puerta", "box_down": "caja", "take_box": "caja",
 	"kicked": "patada", "rescue": "logro", "day_end": "logro", "arrived": "mensaje"}

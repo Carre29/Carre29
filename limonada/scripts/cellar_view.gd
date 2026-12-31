@@ -12,6 +12,8 @@ const POTS: Array[Vector3] = [Vector3(-1.9, 0, -2.3), Vector3(-0.6, 0, -2.3), Ve
 	Vector3(-3.2, 0, -9.7), Vector3(-1.9, 0, -9.7), Vector3(-0.6, 0, -9.7), Vector3(0.7, 0, -9.7),
 	Vector3(-3.2, 0, -11.7), Vector3(-1.9, 0, -11.7), Vector3(-0.6, 0, -11.7), Vector3(0.7, 0, -11.7)]
 const ROOM := 4.7  # largo de cada ampliación
+const PACKER := Vector3(-0.45, 0, 3.12)
+const DOCK := Vector3(3.3, 0.98, 3.05)  # el dron duerme encima del bidón
 const BOOK := Vector3(2.55, 0, 0.55)
 const PACK := Vector3(-1.7, 0, 2.95)
 const CROSS := Vector3(0.8, 0, 2.95)
@@ -32,6 +34,11 @@ var _back: Node3D  # pared del fondo y salas nuevas
 var _rooms := -1
 var _crew: Array[Person] = []
 var _grandpa: Person
+var _packer: Node3D
+var _packed: Node3D  # bolsa que sale por la cinta
+var _drone: Node3D
+var _clutter: Node3D  # báscula y caja de la mesa de embolsar
+var playing := false  # el minijuego usa la mesa: se quita lo de adorno
 var _extra_lights: Array[Node3D] = []
 
 
@@ -70,6 +77,14 @@ func _room() -> void:
 	desk.rotation = Vector3(0.35, 0.3, 0)
 	Props.make("props/libro", desk, Vector3(0, 0.02, 0))
 	Props.wall(self, Vector3(0.4, 2, 0.4), BOOK + Vector3(0, 1, 0))
+	_packer = Node3D.new()
+	_packer.position = PACKER
+	_packer.rotation.y = PI
+	add_child(_packer)
+	Props.make("props/embolsadora", _packer)
+	_packed = Props.make("props/bolsita", _packer, Vector3(0, 0.22, 0.3))
+	_drone = Props.make("props/dron", self, DOCK)
+	_clutter = Props.make("props/mesa_bolsas_cosas", self, PACK, PI)
 	_make_racks()
 	Props.make("props/silla", self, Vector3(3.1, 0, -0.55), PI / 2 + 0.3)
 	Props.make("props/cuadro2", self, Vector3(-0.4, 1.8, 3.46), PI)
@@ -227,6 +242,28 @@ func _draw_crew(dt: float) -> void:
 		_grandpa.move(_grandpa.position, dt, 2.6)
 
 
+func _draw_machines(dt: float) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	_packer.visible = cellar.up.packer > 0
+	var on := cellar.packer_t > 0.0
+	_packer.position.x = PACKER.x + (sin(now * 55.0) * 0.003 if on else 0.0)
+	_packed.visible = on
+	_packed.position.z = lerpf(0.28, 0.56, cellar.packer_t / Cellar.PACKER_TIME)
+	_drone.visible = cellar.up.cutter > 0
+	if not _drone.visible:
+		return
+	var to := DOCK
+	if cellar.cutter.pot >= 0:
+		# Vuela alto entre macetas y baja a cortar.
+		var pot := POTS[cellar.cutter.pot]
+		var near := Vector2(_drone.position.x - pot.x, _drone.position.z - pot.z).length() < 0.35
+		to = pot + Vector3(0, 1.45 + 0.05 * sin(now * 6.0) if near else 1.86, 0.1)
+	elif _drone.position.distance_to(DOCK) > 0.5:
+		to = DOCK + Vector3(0, 0.8 if Vector2(_drone.position.x - DOCK.x, _drone.position.z - DOCK.z).length() > 0.3 else 0.0, 0)
+	_drone.position = _drone.position.move_toward(to, 5.0 * dt)
+	_drone.rotation = Vector3(sin(now * 9.0) * 0.06, _drone.rotation.y + dt * 0.6, cos(now * 8.0) * 0.06) if to != DOCK else Vector3.ZERO
+
+
 func _sign(text: String, pos: Vector3, turn: float, back: Color) -> void:
 	var b := Props.box(self, Vector3(0.24 + text.length() * 0.085, 0.27, 0.03), pos, Props.color(back))
 	b.rotation.y = turn
@@ -244,9 +281,9 @@ func _draw_racks() -> void:
 			r[1].visible = cellar.known.has(k)
 			r[2].text = "×%d" % n if n > 0 else ""
 	for i in _empty.size():
-		_empty[i].visible = i < ceili(cellar.bags_empty / 9.0)
+		_empty[i].visible = i < ceili(cellar.bags_empty / 9.0) and not playing
 	for k: String in _loose:
-		_loose[k].visible = k == packing
+		_loose[k].visible = k == packing and not playing
 
 
 func _make_pot(i: int) -> void:
@@ -278,6 +315,8 @@ func update(dt := 0.0) -> void:
 	if _rooms != cellar.up.room:
 		_build_rooms(cellar.up.room)
 	_draw_crew(dt)
+	_clutter.visible = not playing
+	_draw_machines(dt)
 	_draw_racks()
 	for i in _pots.size():
 		var v := _pots[i]

@@ -205,7 +205,7 @@ func _shop(c: Cellar) -> void:
 			_text(h, "Semilla: ???", "Haz %d entregas" % Cellar.PLANTS[k].cred)
 	for k: String in Cellar.MARKET:
 		var h := _card(grid)
-		_picture(h, {"bags": "bolsa", "pot": "maceta", "lamp": "foco", "drip": "can", "phone": "movil", "room": "sala", "helper": "ayudante", "sack": "mochila"}[k], 60)
+		_picture(h, {"bags": "bolsa", "pot": "maceta", "lamp": "foco", "drip": "can", "phone": "movil", "room": "sala", "helper": "ayudante", "packer": "embolsadora", "cutter": "dron", "sack": "mochila"}[k], 60)
 		var levels: int = Cellar.MARKET[k].cost.size()
 		_text(h, Cellar.MARKET[k].name, "Tienes: %d" % c.bags_empty if k == "bags" else "%d de %d" % [c.up[k], levels] if levels > 1 else "")
 		_buy(h, c, k)

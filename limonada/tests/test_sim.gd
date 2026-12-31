@@ -407,6 +407,20 @@ func special_tests() -> void:
 	check(s.act("sleep") == "" and c.cash == 0 and s.money == 3000 and c.up.helper == 1, "cobra al acabar el día, primero en sucio")
 	s.money = 100; s.stats.served = 5; s.day_t = Sim.DAY_TIME
 	check(s.act("sleep") == "" and c.up.helper == 0, "si no cobra, se va")
+	# Máquinas
+	var s2 := ready_sim(12); s2.stats.squeezed = 0; s2.hatch_open = true; var c2 := s2.cellar; c2.cash = 90000; c2.delivered = 6
+	check(s2.act("machine", "packer") != "" and s2.act("market_cart", {"packer": 1, "cutter": 1}) == "", "comprar embolsadora y dron")
+	for i in 2: c2.pots[i].merge({"plant": "azul", "growth": 1.0}, true)
+	c2.leaves = {"verde": 9}; c2.bags_empty = 6; run(s2, 40)
+	check(c2.leaves.get("azul", 0) + c2.bags.get("azul", 0) == 6 and c2.pots[0].plant == "", "el dron corta las plantas maduras")
+	check(c2.bags.get("verde", 0) == 5 and c2.leaves.verde == 4 and c2.bags_empty == 0, "la embolsadora llena bolsas hasta que faltan bolsitas")
+	c2.bags_empty = 9; s2.act("machine", "packer"); run(s2, 20)
+	check(c2.bags_empty == 9 and not c2.machines.packer, "apagada no hace nada")
+	# Tandas a mano
+	c2.leaves = {"verde": 30}; s2.hands.leaves = {"verde": 2}; c2.bags = {}; c2.bags_empty = 20
+	for bad: Variant in [null, ["verde", 0, true], ["verde", 21, true], ["oro", 1, true], ["verde", 1.5, true]]: check(s2.act("pack_many", bad) != "", "tanda mala %s" % str(bad))
+	check(s2.act("pack_many", ["verde", 5, true]) == "" and s2.hands.bags == {"verde": 5} and c2.bags_empty == 16 and s2.hands.leaves.is_empty() and c2.leaves.verde == 27, "cinco perfectas gastan cuatro bolsitas")
+	check(s2.act("pack_many", ["verde", 10, false]) == "" and s2.hands.bags == {"verde": 5} and c2.bags == {"verde": 10} and c2.bags_empty == 6, "si no caben encima, a la estantería")
 	# Mayorista
 	c.up.sack = 1; c.delivered = 1; c.stats.picked = 0; c.orders.clear()
 	for i in 3000:

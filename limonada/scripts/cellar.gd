@@ -26,6 +26,8 @@ const MARKET := {
 	"pot": {"name": "Otra maceta", "cost": [1500, 2500, 4000, 6000, 9000, 13000]},
 	"room": {"name": "Ampliar el sótano (8 macetas)", "cost": [30000, 50000]},
 	"helper": {"name": "Ayudante (30 € al día)", "cost": [15000, 25000, 40000], "cred": 6},
+	"packer": {"name": "Embolsadora automática", "cost": [12000], "cred": 4},
+	"cutter": {"name": "Dron podador", "cost": [16000], "cred": 5},
 	"sack": {"name": "Bolsa de deporte (llevas 40)", "cost": [8000], "cred": 4},
 	"lamp": {"name": "Focos potentes", "cost": [12000]},
 	"drip": {"name": "Riego por goteo", "cost": [15000]},
@@ -69,7 +71,9 @@ const STORY_AFTER := 3  # entregas
 const STORY_PAY := 1.6
 const HELP_TIME := 2.2
 const HELP_WAGE := 3000
-const HELP_KEEP := 4  # hojas de cada planta que no embolsa, para cruces
+const PACKER_TIME := 2.5
+const CUTTER_TIME := 3.0
+const HELP_KEEP := 4  # hojas de cada planta que ni ayudantes ni máquina embolsan, para cruces
 const HELP_LEAVES := 40
 const HELP_BAGS := 15  # bolsas de cada planta que llega a guardar
 const BULK_PAY := 0.75
@@ -96,7 +100,8 @@ var leaves := {}
 var bags := {}
 var known: Array = ["azul"]
 var delivered := 0
-var up := {"pot": 0, "lamp": 0, "drip": 0, "phone": 0, "room": 0, "helper": 0, "sack": 0}
+var up := {"pot": 0, "lamp": 0, "drip": 0, "phone": 0, "room": 0, "helper": 0, "sack": 0, "packer": 0, "cutter": 0}
+var machines := {"packer": true, "cutter": true}  # encendidas o apagadas
 var story := {}  # pasos hechos de cada cliente de STORY
 var stats := {"planted": 0, "picked": 0, "packed": 0, "failed": 0, "caught": 0, "laundered": 0}
 var pots: Array = []
@@ -112,6 +117,8 @@ var _next_story := 40.0
 var _next_bulk := 60.0
 var helpers: Array[Dictionary] = []  # {kind, pot, plant, t}: qué hace cada ayudante
 var _no_bags := false
+var packer_t := 0.0  # cuánto lleva con la bolsa de ahora; 0 si está parada
+var cutter := {"pot": -1, "t": 0.0}  # maceta a la que va el dron
 
 
 func _init(random: RandomNumberGenerator = null) -> void:
@@ -159,6 +166,7 @@ func tick(dt: float, tempting := false) -> void:
 	_tick_bulk(dt)
 	for i: int in up.helper:
 		_tick_helper(helpers[i], dt)
+	_tick_machines(dt)
 	for l in leaving:
 		l.t -= dt
 		if l.t <= 0.0:
@@ -282,8 +290,46 @@ func _tick_helper(h: Dictionary, dt: float) -> void:
 	h.t = HELP_TIME if h.kind != "" else 0.6
 
 
+# Las máquinas solo hacen una cosa cada una: embolsar o cortar. Plantar y regar, no.
+func _tick_machines(dt: float) -> void:
+	var job := _pack_job(HELP_KEEP) if up.packer > 0 and machines.packer else {"kind": ""}
+	if job.kind == "":
+		packer_t = 0.0
+	else:
+		packer_t += dt
+		if packer_t >= PACKER_TIME:
+			packer_t = 0.001
+			_add(leaves, job.plant, -1)
+			bags_empty -= 1
+			_add(bags, job.plant, 1)
+			stats.packed += 1
+	if up.cutter < 1 or not machines.cutter:
+		cutter.pot = -1
+		return
+	if cutter.pot >= 0:
+		cutter.t += dt
+		var p: Dictionary = pots[cutter.pot]
+		if p.plant == "" or p.growth < 1.0:
+			cutter.pot = -1  # alguien se ha adelantado
+		elif cutter.t >= CUTTER_TIME:
+			_harvest_to_rack(p)
+			cutter.pot = -1
+	if cutter.pot < 0:
+		for i in pot_count():
+			if pots[i].plant != "" and pots[i].growth >= 1.0 and leaves.get(pots[i].plant, 0) < HELP_LEAVES and not helpers.any(func(o: Dictionary) -> bool: return o.kind != "" and o.pot == i):
+				cutter = {"pot": i, "t": 0.0}
+				break
+
+
+func _harvest_to_rack(p: Dictionary) -> void:
+	_add(leaves, p.plant, YIELD)
+	stats.picked += 1
+	_learn(p.plant)
+	p.merge({"plant": "", "growth": 0.0, "water": 0.0}, true)
+
+
 func _help_job() -> Dictionary:
-	var taken := func(i: int) -> bool: return helpers.any(func(o: Dictionary) -> bool: return o.kind != "" and o.pot == i)
+	var taken := func(i: int) -> bool: return cutter.pot == i or helpers.any(func(o: Dictionary) -> bool: return o.kind != "" and o.pot == i)
 	# Si se amontonan hojas, primero se embolsa; y con la estantería a tope se deja la planta en la maceta.
 	var pile := _pack_job(HELP_KEEP + 8)
 	if pile.kind != "":
@@ -326,10 +372,7 @@ func _help(h: Dictionary) -> void:
 	match h.kind:
 		"pick":
 			if p.plant != "" and p.growth >= 1.0:
-				_add(leaves, p.plant, YIELD)
-				stats.picked += 1
-				_learn(p.plant)
-				p.merge({"plant": "", "growth": 0.0, "water": 0.0}, true)
+				_harvest_to_rack(p)
 		"water":
 			p.water = 1.0
 		"plant":
@@ -471,6 +514,12 @@ func act(action: String, arg: Variant, sim: Sim) -> String:
 			_add(sim.hands.bags, arg, 1)
 			stats.packed += 1
 			event.emit("packed", {})
+		"pack_many":
+			return _pack_many(arg, sim)
+		"machine":
+			if not arg is String or not machines.has(arg) or up[arg] < 1:
+				return "No tienes esa máquina"
+			machines[arg] = not machines[arg]
 		"take_bag":
 			# arg: planta, o [planta, cuántas]
 			var want: Array = arg if arg is Array and arg.size() == 2 and arg[1] is int and arg[1] > 0 else [arg, 1]
@@ -715,6 +764,32 @@ func _story_step(who: String, sim: Sim) -> void:
 	event.emit("story", {"who": who, "name": STORY[who].name, "done": friend(who), "gift": STORY[who].gift, "page": STORY[who].page, "pages": pages().size()})
 
 
+## Cuántas bolsas de esa planta se pueden llenar ahora mismo.
+func can_pack(plant: String, sim: Sim) -> int:
+	return mini(leaf_total(plant, sim), bags_empty)
+
+
+# Tanda hecha a mano en la mesa: [planta, cuántas, sin fallos]. Si sale perfecta,
+# te ahorras una bolsita de cada cinco.
+func _pack_many(arg: Variant, sim: Sim) -> String:
+	if not (arg is Array and arg.size() == 3 and arg[0] is String and arg[1] is int and arg[2] is bool) or arg[1] < 1:
+		return "Tanda incorrecta"
+	var plant: String = arg[0]
+	var n: int = arg[1]
+	if n > can_pack(plant, sim):
+		return "No te quedan bolsitas" if bags_empty < n else "No tienes tantas hojas"
+	for i in n:
+		_add(sim.hands.leaves if sim.hands.leaves.has(plant) else leaves, plant, -1)
+	var saved := n / 5 if arg[2] else 0
+	bags_empty -= n - saved
+	stats.packed += n
+	# Si te caben, te las quedas encima; si no, van a la estantería.
+	var held := carried(sim) + n <= carry_max()
+	_add(sim.hands.bags if held else bags, plant, n)
+	event.emit("packed_many", {"n": n, "name": PLANTS[plant].name, "saved": saved, "held": held})
+	return ""
+
+
 ## Al servir una limonada, parte del dinero sucio pasa por la caja del puesto.
 func launder(limit := LAUNDER) -> int:
 	var n := mini(cash, mini(LAUNDER, limit))
@@ -765,7 +840,7 @@ func goal(sim: Sim) -> String:
 
 # --------------------------------------------------------------- Guardado ---
 
-const SAVED: Array[String] = ["cash", "bags_empty", "seeds", "leaves", "bags", "known", "delivered", "up", "stats", "pots", "story"]
+const SAVED: Array[String] = ["cash", "bags_empty", "seeds", "leaves", "bags", "known", "delivered", "up", "stats", "pots", "story", "machines"]
 
 
 func to_dict() -> Dictionary:
@@ -798,7 +873,7 @@ func from_dict(d: Dictionary) -> void:
 				pots[i].merge(d.pots[i], true)
 				if not d.pots[i].has("want"):
 					pots[i].want = pots[i].plant
-		elif k in ["up", "stats"]:
+		elif k in ["up", "stats", "machines"]:
 			get(k).merge(d[k], true)
 		else:
 			set(k, d[k].duplicate(true) if d[k] is Dictionary or d[k] is Array else d[k])

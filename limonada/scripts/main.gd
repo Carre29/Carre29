@@ -20,6 +20,7 @@ var sim := Sim.new()
 var save_path := TRIAL_PATH if trial else SAVE_PATH
 var cellar_view := CellarView.new()
 var home_view := HomeView.new()
+var pack_game := PackGame.new()
 var ui := GameUI.new()
 var garden := Garden.new()
 var sounds := Sounds.new()
@@ -54,6 +55,11 @@ func _ready() -> void:
 	add_child(cellar_view)
 	home_view.sim = sim
 	add_child(home_view)
+	pack_game.sim = sim
+	pack_game.sounds = sounds
+	pack_game.done.connect(func(plant: String, n: int, clean: bool) -> void: _act("pack_many", [plant, n, clean]))
+	pack_game.closed.connect(_leave_table)
+	add_child(pack_game)
 	ui.sim = sim
 	ui.trial_mode = trial
 	ui.sounds = sounds
@@ -175,7 +181,27 @@ func _travel(to: String) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
+func _sit_at_table() -> void:
+	ui.packing = true
+	cellar_view.playing = true
+	ui.prompt("")
+	hands.hide()
+	pack_game.open(camera)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _leave_table() -> void:
+	ui.packing = false
+	cellar_view.playing = false
+	hands.show()
+	camera.make_current()
+	_resume()
+
+
 func _resume() -> void:
+	if pack_game.active():
+		pack_game.close()
+		return
 	ui.close_all()
 	garden.talking = false
 	_released = false
@@ -384,18 +410,18 @@ func _cellar_things() -> Array[Dictionary]:
 	if c.leaf_total(pack_pick, sim) < 1:
 		pack_pick = c.pack_choice(sim.hands.leaves)
 	cellar_view.packing = pack_pick
-	var pack := {"key": "pack", "pos": CellarView.AT + CellarView.PACK + Vector3(0, 0.95, 0), "action": "pack", "arg": pack_pick, "label": "", "time": 0.7}
-	if pack_pick == "":
+	var leaves := 0
+	for k: String in _packable():
+		leaves += c.leaf_total(k, sim)
+	var pack := {"key": "pack", "pos": CellarView.AT + CellarView.PACK + Vector3(0, 0.95, 0), "action": "ui_pack", "arg": null, "label": "Embolsar      Flores: %d   Bolsitas: %d" % [leaves, c.bags_empty], "time": 0.0}
+	if leaves < 1:
 		pack.merge({"action": "", "label": "Necesitas hojas para embolsar"}, true)
 	elif c.bags_empty < 1:
 		pack.merge({"action": "", "label": "No te quedan bolsitas vacías"}, true)
-	elif Cellar.carried(sim) >= c.carry_max():
-		pack.merge({"action": "", "label": "Llevas %d bolsas: guárdalas en la estantería" % c.carry_max()}, true)
-	else:
-		pack.label = "Embolsar %s      Bolsitas: %d" % [Cellar.PLANTS[pack_pick].name, c.bags_empty]
-		if _packable().size() > 1:
-			pack.label += "      [%s] otra planta" % Keys.label("alt")
 	out.append(pack)
+	for m: Array in [["packer", CellarView.PACKER + Vector3(0, 0.7, 0), "la embolsadora"], ["cutter", CellarView.DOCK + Vector3(0, 0.1, 0), "el dron podador"]]:
+		if c.up[m[0]] > 0:
+			out.append({"key": m[0], "pos": CellarView.AT + m[1], "action": "machine", "arg": m[0], "label": ("Apagar " if c.machines[m[0]] else "Encender ") + m[2], "time": 0.2})
 	# Estantería de bolsas: coges solo lo que pide cada pedido.
 	for k: String in Cellar.PLANTS:
 		if c.bags.get(k, 0) > 0:
@@ -506,6 +532,7 @@ func _finish(t: Dictionary) -> void:
 				ui.open_shop("net")
 				ui.show_tab(GameUI.HOUSE_TAB))
 		"ui_book": _open(ui.open_book)
+		"ui_pack": _sit_at_table()
 		"ui_pot": _pick_pot(t.pot)
 		"ui_jar":
 			_open(func() -> void: ui.open_pick("¿De qué hacemos la jarra?", sim.hands.bags.keys().map(func(k: String) -> Array: return [k, "+%s por vaso" % Sim.euros(Sim.special_extra(k)), true]), func(k: String) -> void: _act("special_load", k)))
@@ -553,8 +580,6 @@ func _alt(t: Dictionary) -> void:
 		_act("drop_box", Vector3(at.x, 0, at.z))
 	elif t.has("pot"):
 		_pick_pot(t.pot)
-	elif t.get("key", "") == "pack" and _packable().size() > 1:
-		_open(func() -> void: ui.open_pick("¿Qué embolsamos?", _packable().map(func(k: String) -> Array: return [k, "%d hojas" % sim.cellar.leaf_total(k, sim), true]), func(k: String) -> void: pack_pick = k))
 	elif t.get("key", "") == "jar" and sim.special.left > 0 and sim.hands.bags.has(sim.special.plant):
 		_act("special_load", sim.special.plant)
 
@@ -679,7 +704,8 @@ func _on_event(kind: String, data: Dictionary) -> void:
 			ui.open_story(data)
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			_save()
-		"no_bags": ui.toast("Tu ayudante se ha quedado sin bolsitas vacías", bad, 6.0)
+		"packed_many": ui.toast("%d × %s. %s%s" % [data.n, data.name, "Las llevas encima" if data.held else "A la estantería", ". ¡Sin fallos! Te ahorras %d bolsitas" % data.saved if data.saved > 1 else ". ¡Sin fallos! Te ahorras una bolsita" if data.saved == 1 else ""], good, 4.0)
+		"no_bags": ui.toast("Se han acabado las bolsitas vacías: no se puede embolsar más", bad, 6.0)
 		"special_out": ui.toast("Se ha acabado la limonada especial", secret)
 		"busted": ui.toast("¡La policía ha visto la jarra especial! Multa de %s" % Sim.euros(data.fine), bad, 7.0)
 		"accepted": ui.toast("Va a venir a buscarlo. Sitio: %s" % data.name, secret, 5.0)

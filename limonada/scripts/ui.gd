@@ -77,6 +77,11 @@ var _quality: Button
 var _keys := {}
 var _waiting := ""
 var _fade: ColorRect
+var packing := false:  # el minijuego de la mesa ocupa la pantalla
+	set(v):
+		packing = v
+		_bag.hide()
+		_hud.visible = not v
 var signal_level := -1.0  # peligro que marca el móvil; -1 si no hay nada que vigilar
 var _signal_box: PanelContainer
 var _signal_text: Label
@@ -1195,7 +1200,7 @@ func _draw_book() -> void:
 			for k: String in Cellar.PLANTS:
 				_book_plant(grid, k)
 		"Vecinos": _book_people(v)
-		_: _wrapped(v, "1.  Elige qué va en cada maceta. Riega y espera.\n2.  Cosecha y guarda las hojas en su estantería.\n3.  En la mesa de embolsar, cada hoja llena una bolsita.\n4.  Guarda las bolsas y coge solo las que pida cada cliente.\n\nCruces: 2 hojas de una planta y 2 de otra dan 2 semillas de una planta nueva.\n\nAyudante: riega, cosecha, vuelve a plantar lo que hayas elegido, hace los cruces que ya sabes y embolsa. Siempre deja %d hojas de cada planta sin tocar. Las semillas básicas las paga con tu dinero sucio.\n\nLimonada especial: lleva una bolsa a la mesita morada, junto al puesto. Da para %d vasos que se pagan mucho mejor. Si viene la policía, escóndela.\n\nEl mayorista pide muchas bolsas de golpe y paga algo menos. Hace falta la bolsa de deporte." % [Cellar.HELP_KEEP, Sim.SPECIAL_GLASSES], 19, BROWN, 1060)
+		_: _wrapped(v, "1.  Elige qué va en cada maceta. Riega y espera.\n2.  Cosecha y guarda las hojas en su estantería.\n3.  En la mesa de embolsar, cada hoja llena una bolsita. Si no se te cae ninguna, te ahorras una de cada cinco.\n4.  Guarda las bolsas y coge solo las que pida cada cliente.\n\nCruces: 2 hojas de una planta y 2 de otra dan 2 semillas de una planta nueva.\n\nMáquinas: la embolsadora llena bolsitas sola mientras no falten, y el dron corta las plantas maduras.\n\nAyudante: riega, cosecha, vuelve a plantar lo que hayas elegido, hace los cruces que ya sabes y embolsa. Siempre deja %d hojas de cada planta sin tocar. Las semillas básicas las paga con tu dinero sucio.\n\nLimonada especial: lleva una bolsa a la mesita morada, junto al puesto. Da para %d vasos que se pagan mucho mejor. Si viene la policía, escóndela.\n\nEl mayorista pide muchas bolsas de golpe y paga algo menos. Hace falta la bolsa de deporte." % [Cellar.HELP_KEEP, Sim.SPECIAL_GLASSES], 19, BROWN, 1060)
 
 
 func _paper(parent: Node) -> HBoxContainer:
@@ -1416,7 +1421,7 @@ func close_all() -> void:
 
 
 func busy() -> bool:
-	return _shop.visible or _dad.visible or _note.visible or _report.visible or terminal.visible or _phone.visible or _pick.visible or _book.visible or _pause.visible
+	return packing or _shop.visible or _dad.visible or _note.visible or _report.visible or terminal.visible or _phone.visible or _pick.visible or _book.visible or _pause.visible
 
 
 func paused() -> bool:

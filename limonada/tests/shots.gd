@@ -165,6 +165,24 @@ func _run() -> void:
 				s.cellar.up.merge({"pot": 6, "room": 2, "helper": 3}, true); s.cellar.story = {"abuelo": 1}; s.cellar.known.append("opera"); s.cellar.seeds = {}
 				for i in 24: s.cellar.pots[i] = {"plant": ["azul", "verde", "roja", "globo", "opera", "sol"][i / 4], "growth": 0.6 + 0.07 * (i % 6), "water": 1.0, "want": "azul"}
 				view(CellarView.AT + Vector3(2.0, 0, -0.6), CellarView.AT + Vector3(-1.0, 1.0, -7.0)); await frames(120)
+			"s_flores", "s_llenar", "s_sellar":
+				s.cellar.leaves = {"azul": 12, "verde": 7, "roja": 9, "globo": 4, "opera": 3, "oro": 14, "karaoke": 2, "siesta": 5}; s.cellar.bags_empty = 34; s.hands.leaves = {}
+				view(CellarView.AT + CellarView.PACK + Vector3(0, 0, -1.1), CellarView.AT + CellarView.PACK + Vector3(0, 0.95, 0))
+				await frames(3)
+				main._sit_at_table(); await frames(60)
+				var g: PackGame = main.pack_game
+				g.plant = "roja"; g._set_amount(7)
+				if n != "s_flores":
+					g.start(); await frames(40)
+					for i in (2 if n == "s_llenar" else 5): g._flowers[i].bag = i; g._bags[i].full = true
+					if n == "s_llenar": g._held = 3; g._mouse = Vector3(0.18, 0, 0.05)
+					else: g._to_seal(); g._sealer.position.x = 0.1
+				await frames(30)
+			"s_maquinas":
+				s.cellar.up.merge({"packer": 1, "cutter": 1, "helper": 1}, true); s.cellar.leaves = {"azul": 30}; s.cellar.bags_empty = 60
+				view(CellarView.AT + Vector3(1.6, 0, 0.6), CellarView.AT + Vector3(-1.2, 1.0, 1.6)); await frames(70)
+			"s_dron":
+				s.cellar.up.merge({"cutter": 1}, true); view(CellarView.AT + Vector3(0.6, 0, 1.2), CellarView.AT + Vector3(-1.2, 1.2, -2.0)); await frames(75)
 			"s_llevo": s.hands.leaves = {"azul": 3, "globo": 3}; view(CellarView.AT + Vector3(-1.9, 0, 1.4), CellarView.AT + Vector3(-4.2, 1.2, 1.5)); await frames(4)
 			"s_regar": view(CellarView.AT + Vector3(-1.2, 0, 1.0), CellarView.AT + CellarView.POTS[4] + Vector3(0, 0.6, 0)); job = "pot_water"
 		if job != "":
@@ -189,7 +207,7 @@ func _cellar_ready() -> void:
 	c.stats.planted = 3
 	var plants := ["azul", "globo", "roja", "oro", "verde", "opera"]
 	for i in 6:
-		c.pots[i] = {"plant": plants[i], "growth": [1.0, 0.95, 0.8, 1.0, 0.7, 0.1][i], "water": 0.0 if i == 4 else 1.0}
+		c.pots[i] = {"plant": plants[i], "growth": [1.0, 0.95, 0.8, 1.0, 0.7, 0.1][i], "water": 0.0 if i == 4 else 1.0, "want": plants[i]}
 
 func _crowd() -> void:
 	if not s.customers.is_empty():
