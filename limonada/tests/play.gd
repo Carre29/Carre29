@@ -65,6 +65,16 @@ func find_button(text: String) -> Button:
 	print("      (no hay botón «%s»)" % text)
 	return null
 
+## Baja la lista hasta que se vea un botón.
+func _scroll_to(text: String) -> void:
+	await frames(3)
+	for b: Button in main.ui.find_children("*", "Button", true, false):
+		if b.text == text and b.is_visible_in_tree():
+			var n: Node = b
+			while n and not n is ScrollContainer: n = n.get_parent()
+			if n: n.ensure_control_visible(b)
+	await frames(3)
+
 func press_button(text: String) -> void:
 	var b := find_button(text)
 	if b: await click(b)
@@ -141,9 +151,11 @@ func _run() -> void:
 	await tap(KEY_E)
 	check(main.ui._shop.visible, "abrir el portátil")
 	for item in ["sapling", "sapling", "cups", "cups"]:
-		await click(main.ui._tabs[Sim.SHOP[item].tab])
 		await click(main.ui._rows[item].button)
+	check(main.ui._tabs.keys() == ["Comprar", "Mi negocio"], "al empezar solo hay dos pestañas")
 	check(s.money == 1500 and main.ui._cart == {"sapling": 2, "cups": 2} and main.ui._selected == "cups", "añadir al carrito no cobra")
+	(main.ui._shop_body.find_children("*", "ScrollContainer", true, false)[0] as ScrollContainer).ensure_control_visible(main.ui._rows["juicer"].card)
+	await frames(3)
 	await click(main.ui._rows["juicer"].card)
 	check(main.ui._selected == "juicer", "tocar un producto lo explica")
 	await click(main.ui._cart_list.get_child(1).get_child(1))
@@ -502,6 +514,7 @@ func _extras(s: Sim) -> void:
 	# Estilo y ropa
 	await stand_at(Garden.LAPTOP + Vector3(0, -0.76, -1.2), Garden.LAPTOP + Vector3(0, 0.15, 0))
 	await tap(KEY_E)
+	check(main.ui._tabs.size() == 5, "y nunca más de cinco")
 	await press_button("Estilo")
 	await press_button("Comprar  " + Sim.euros(Sim.STYLES.playa.cost))
 	check(s.style == "playa" and main.garden._style != null, "poner el estilo playa")
@@ -523,7 +536,8 @@ func _extras(s: Sim) -> void:
 	s.staff.picker = 2; s.levels.picker = 1; s.money = 900000
 	await stand_at(Garden.LAPTOP + Vector3(0, -0.76, -1.2), Garden.LAPTOP + Vector3(0, 0.15, 0))
 	await tap(KEY_E)
-	await press_button("Personal")
+	await press_button("Mi negocio")
+	await _scroll_to("Subir a nivel 2  (%s)" % Sim.euros(Sim.TRAIN.picker[0]))
 	await press_button("Subir a nivel 2  (%s)" % Sim.euros(Sim.TRAIN.picker[0]))
 	check(s.levels.picker == 2, "pagar para subir de nivel")
 	await tap(KEY_ESCAPE)
@@ -572,7 +586,8 @@ func _extras(s: Sim) -> void:
 	c.packets = 1
 	await stand_at(V.AT + V.DESK + Vector3(-1.1, 0, 0), V.AT + V.DESK + Vector3(0, 1.15, 0))
 	await tap(KEY_E)
-	await press_button("Sobres")
+	await press_button("Semillas")
+	await _scroll_to("¡Abrir!")
 	await press_button("¡Abrir!")
 	await frames(3)
 	check(main.ui._pick.visible and c.packets == 0, "abrir un sobre")

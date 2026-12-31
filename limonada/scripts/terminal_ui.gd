@@ -8,7 +8,7 @@ signal closed
 const GREEN := Color("8dffb0")
 const DIM := Color("4f9a6a")
 const BACK := Color("07130c")
-const TABS: Array[String] = ["Pedidos", "Comprar", "Cruces", "Sobres"]
+const TABS: Array[String] = ["Pedidos", "Comprar", "Semillas"]
 
 var sim: Sim
 var _tabs := {}
@@ -124,8 +124,9 @@ func refresh() -> void:
 		match _tab:
 			"Pedidos": _orders(c)
 			"Comprar": _shop(c)
-			"Cruces": _cross(c)
-			"Sobres": _packs(c)
+			"Semillas":
+				_cross(c)
+				_packs(c)
 	for o in c.orders:
 		if _timers.has(o.id):
 			_timers[o.id].text = clock(o.t)
@@ -188,40 +189,44 @@ func _orders(c: Cellar) -> void:
 
 
 func _shop(c: Cellar) -> void:
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
-	_body.add_child(grid)
+	# Solo sale lo que se puede comprar hoy, por apartados.
+	var later := 0
+	var groups := [["Semillas", []], ["Material", ["bags", "pot", "phone", "sack"]], ["Máquinas y ayuda", ["helper", "packer", "cutter", "drip", "lamp", "washer", "room"]]]
 	for k: String in Cellar.PLANTS:
-		if not Cellar.PLANTS[k].has("seed"):
+		if c.seed_for_sale(k):
+			groups[0][1].append("seed:" + k)
+		elif Cellar.PLANTS[k].has("seed"):
+			later += 1
+	for g: Array in groups:
+		var list: Array = g[1].filter(func(k: String) -> bool: return c.cost(k) >= 0)
+		later += g[1].filter(func(k: String) -> bool: return not k.begins_with("seed:") and c.locked(k) != "").size()
+		if list.is_empty():
 			continue
-		var h := _card(grid)
-		var open_ := c.seed_for_sale(k)
-		_icon(h, k, 60, not open_)
-		if open_:
-			_text(h, "Semilla: %s" % Cellar.PLANTS[k].name, "Tienes: %d" % c.seeds.get(k, 0))
-			_buy(h, c, "seed:" + k)
-		else:
-			_text(h, "Semilla: ???", "Haz %d entregas" % Cellar.PLANTS[k].cred)
-	for k: String in Cellar.MARKET:
-		var h := _card(grid)
-		_picture(h, {"bags": "bolsa", "pot": "maceta", "lamp": "foco", "drip": "can", "phone": "movil", "room": "sala", "helper": "ayudante", "packer": "embolsadora", "packet": "sobre", "washer": "lavadora", "cutter": "dron", "sack": "mochila"}[k], 60)
-		var levels: int = Cellar.MARKET[k].cost.size()
-		_text(h, Cellar.MARKET[k].name, "Tienes: %d" % (c.bags_empty if k == "bags" else c.packets) if Cellar.MARKET[k].has("stock") else "%d de %d" % [c.up[k], levels] if levels > 1 else "")
-		_buy(h, c, k)
-
-
+		_label(_body, g[0], 20)
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", 10)
+		grid.add_theme_constant_override("v_separation", 10)
+		_body.add_child(grid)
+		for k: String in list:
+			var h := _card(grid)
+			if k.begins_with("seed:"):
+				var plant := k.trim_prefix("seed:")
+				_icon(h, plant, 60)
+				_text(h, Cellar.PLANTS[plant].name, "Tienes: %d" % c.seeds.get(plant, 0))
+			else:
+				_picture(h, {"bags": "bolsa", "pot": "maceta", "lamp": "foco", "drip": "can", "phone": "movil", "room": "sala", "helper": "ayudante", "packer": "embolsadora", "washer": "lavadora", "cutter": "dron", "sack": "mochila"}[k], 60)
+				var levels: int = Cellar.MARKET[k].cost.size()
+				_text(h, Cellar.MARKET[k].name, "Tienes: %d" % c.bags_empty if k == "bags" else "%d de %d" % [c.up[k], levels] if levels > 1 else "")
+			_buy(h, c, k)
+	if later > 0:
+		_label(_body, "Habrá más cosas cuando hagas más entregas y llenes el sótano de macetas.", 16, DIM)
 	_summary(c)
 
 
 # Se elige con + y −; no se paga nada hasta pulsar Comprar.
 func _buy(h: Node, c: Cellar, item: String) -> void:
 	var cost := c.cost(item)
-	if cost < 0:
-		var why := c.locked(item) if Cellar.MARKET.has(item) and c.up[item] < Cellar.MARKET[item].cost.size() else ""
-		_label(h, why if why != "" else "Comprado", 15 if why != "" else 17, DIM)
-		return
 	var n: int = _cart.get(item, 0)
 	_label(h, Sim.euros(cost), 18)
 	var less := _button(h, "−", _change.bind(item, -1))

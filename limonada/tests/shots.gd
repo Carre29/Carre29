@@ -98,9 +98,12 @@ func _run() -> void:
 				s.family = 1; view(Vector3(3.4, 0, -2.4), Garden.PORCH + Vector3(0, 1.35, 0)); main.garden.talking = true; main.ui.open_dad(); await frames(30)
 			"tarde": s.day_t = Sim.DAY_TIME * 0.93; view(Vector3(6.5, 0, 9.7), Vector3(-1, 1.4, 4)); await frames(20)
 			"noche": s.day_t = Sim.DAY_TIME + 30; s.customers.clear(); view(Vector3(7.5, 0, 10.0), Vector3(-1, 1.6, 4)); await frames(40)
+			"net0": s.stats.served = 3; main.ui.open_shop("net"); await frames(3)
+			"net9":
+				s.stats.served = 90; s.family = 2; s.up.merge({"juicer": 1, "fence": 3, "can": 1, "basket": 2}, true); s.money = 60000; main.ui.open_shop("net"); await frames(3)
 			"net": main.ui.open_shop("net"); main.ui._add_to_cart("cups", 2); main.ui._selected = "sign"; await frames(3)
 			"nivel": s.staff.picker = 2; s.staff.seller = 1; s.levels = {"picker": 3, "seller": 2, "helper": 1}; view(Vector3(6.0, 0, 8.9), Vector3(3.4, 1.4, 6.0)); await frames(60)
-			"personal": s.staff.picker = 2; s.staff.seller = 1; s.levels = {"picker": 3, "seller": 2, "helper": 1}; s.cellar.up.helper = 1; s.money = 25000; main.ui.open_shop("net"); main.ui.show_tab(GameUI.STAFF_TAB)
+			"personal": s.staff.picker = 2; s.staff.seller = 1; s.levels = {"picker": 3, "seller": 2, "helper": 1}; s.cellar.up.helper = 1; s.money = 25000; main.ui.open_shop("net"); main.ui.show_tab(GameUI.HOME)
 			"negocio": main.ui.open_shop("net"); main.ui.show_tab(GameUI.HOME)
 			"bolsa": view(Vector3(2.4, 0, 6.3), Vector3(2.4, 1.2, 9)); s.hands.lemons = 3; main.ui.toggle_bag(); await frames(4)
 			"ajustes": main.ui.open_pause(); main.ui._show_settings(true)
@@ -163,7 +166,7 @@ func _run() -> void:
 				s.cellar.known = ["azul", "verde", "roja", "globo", "opera"]; s.cellar.seeds = {"azul": 3, "globo": 2}; s.cellar.leaves = {"azul": 4}; s.cellar.delivered = 5; s.cellar.story = {"paquita": 3, "rulo": 1}
 				main.ui._book_page = "Plantas" if n == "libro" else "Vecinos"; main.ui.open_book(); await frames(4)
 			"s_elegir": s.cellar.seeds = {"azul": 3, "globo": 2}; main._pick_pot(5); await frames(4)
-			"s_cruces": main.ui.open_terminal("Cruces"); await frames(3)
+			"s_cruces": main.ui.open_terminal("Semillas"); await frames(3)
 			"s_grande":
 				s.cellar.up.merge({"pot": 6, "room": 2, "helper": 3}, true); s.cellar.story = {"abuelo": 1}; s.cellar.known.append("opera"); s.cellar.seeds = {}
 				for i in 24: s.cellar.pots[i] = {"plant": ["azul", "verde", "roja", "globo", "opera", "sol"][i / 4], "growth": 0.6 + 0.07 * (i % 6), "water": 1.0, "want": "azul", "dry": 0.0, "trim": true}
@@ -204,7 +207,7 @@ func _run() -> void:
 			"buzon": s.jobs = [{"id": 1, "who": "Marta y Luis", "text": "", "kind": "", "n": 40, "given": 18, "pay": 12000, "days": 3, "until": 3, "accepted": true, "auto": true}, {"id": 2, "who": "Club de petanca", "text": "", "kind": "0", "n": 20, "given": 0, "pay": 7500, "days": 2, "until": 0, "accepted": false, "auto": false}]; view(Garden.MAILBOX + Vector3(-0.9, 0, 1.9), Garden.MAILBOX + Vector3(0, 1.1, 0)); await frames(10)
 			"tabestilo": s.styles = {"playa": true}; s.style = "playa"; s.closet = {"gorra": true}; main.ui.open_shop("net"); main.ui.show_tab(GameUI.FUN_TAB)
 			"cinta": s.hatch_open = true; view(Garden.TAPES[0] + Vector3(0.3, 0, 1.3), Garden.TAPES[0] + Vector3(0, 0.12, 0)); await frames(10)
-			"s_sobres": s.cellar.packets = 3; s.cellar.shiny = {"roja": true, "globo": true}; main.ui.open_terminal("Sobres"); await frames(3)
+			"s_sobres": s.cellar.packets = 3; s.cellar.shiny = {"roja": true, "globo": true}; main.ui.open_terminal("Semillas"); await frames(3)
 			"s_cartas":
 				main.ui.open_packet([{"plant": "azul", "n": 2, "kind": ""}, {"plant": "globo", "n": 2, "kind": "shiny"}, {"plant": "pluma", "n": 1, "kind": "new"}]); await frames(4)
 				var cards: Array = main.ui._pick_body.get_child(1).get_children()

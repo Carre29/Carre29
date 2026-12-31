@@ -15,8 +15,7 @@ const GREY := Color("5d6672")
 const PAPER := Color("f4f5f6")
 const LEMON := Color("f2c230")
 const GLASS := Color(0.09, 0.10, 0.12, 0.72)
-const ALL := "Todo"
-const STAFF_TAB := "Personal"
+const ALL := "Comprar"
 const HOME := "Mi negocio"
 const HOUSE_TAB := "Mi casa"
 const STOCK_TAB := "Lo que tengo"
@@ -61,6 +60,8 @@ var _selected := ""
 var _cart := {}
 var _shop_shown := ""
 var _scroll_tab := ""
+var _stock_box: VBoxContainer  # lista de lo que tienes, al final de "Mi negocio"
+var _stock_shown := ""
 var _rows := {}
 var _tabs := {}
 var _pay: Button
@@ -702,7 +703,9 @@ func _sold_here(item: String) -> bool:
 
 # Se rehace solo cuando cambia algo, para no quitar un botón a mitad de un clic.
 func _draw_shop() -> void:
-	var now := str([_where, _tab, _selected, _cart, sim.money, sim.price, sim.lemons >= 5, sim.up, sim.staff, sim.levels, sim.cellar.up.helper, sim.boxes.size(), sim.parcels.size(), sim.hands.box, sim.store, sim.shipped, sim.flat, sim.home, sim.workshop, sim.jobs, sim.glasses if _tab == MAIL_TAB else 0, sim.style, sim.styles, sim.closet, sim.wear, sim.today.get("boxes", 0), _stock() if _tab == STOCK_TAB else null])
+	var now := str([_where, _tab, _selected, _cart, sim.money, sim.price, sim.lemons >= 5, sim.up, sim.staff, sim.levels, sim.cellar.up.helper, sim.boxes.size(), sim.parcels.size(), sim.hands.box, sim.store, sim.shipped, sim.flat, sim.home, sim.workshop, sim.jobs, sim.glasses if _tab == MAIL_TAB else 0, sim.style, sim.styles, sim.closet, sim.wear, sim.today.get("boxes", 0)])
+	if _tab == HOME:
+		_draw_stock()
 	if now == _shop_shown or (_shop_shown != "" and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		return
 	_shop_shown = now
@@ -728,41 +731,66 @@ func _draw_shop() -> void:
 	_paint(_button(head, "X", func() -> void: closed.emit()), Color("d9534f"), Color.WHITE)
 	var nav := _strip(v, color.darkened(0.25), 16, 7)
 	nav.add_theme_constant_override("separation", 6)
-	var tabs: Array[String] = [ALL]
-	for item: String in Sim.SHOP:
-		if _sold_here(item) and not tabs.has(Sim.SHOP[item].tab):
-			tabs.append(Sim.SHOP[item].tab)
-	if _where == "net":
-		tabs.append_array([STAFF_TAB, HOME, MAIL_TAB, FUN_TAB, HOUSE_TAB, STOCK_TAB])
+	var tabs := _tabs_now()
 	for t in tabs:
 		var fresh := sim.jobs.filter(func(j: Dictionary) -> bool: return not j.accepted).size() if t == MAIL_TAB else 0
 		_tabs[t] = _button(nav, t + (" (%d)" % fresh if fresh > 0 else ""), show_tab.bind(t))
-		_tabs[t].add_theme_font_size_override("font_size", 16)
+		_tabs[t].add_theme_font_size_override("font_size", 19)
 		_paint(_tabs[t], Color.WHITE if t == _tab else color, INK if t == _tab else Color.WHITE)
-	if _tab == STAFF_TAB:
-		_draw_staff(_padded(v))
-	elif _tab == HOME:
-		_draw_home(_padded(v))
+	if _tab == HOME:
+		var p := _padded(v)
+		_draw_home(p)
+		_label(p, "Personal", 26)
+		_draw_staff(p)
+		_label(p, "Lo que tienes", 26)
+		_stock_box = VBoxContainer.new()
+		p.add_child(_stock_box)
+		_stock_shown = ""
+		_draw_stock()
 	elif _tab == HOUSE_TAB:
 		_draw_house(v)
 	elif _tab == MAIL_TAB:
 		_draw_mail(v)
 	elif _tab == FUN_TAB:
 		_draw_fun(v)
-	elif _tab == STOCK_TAB:
-		var p := _padded(v)
-		p.add_theme_constant_override("separation", 10)
-		for part: Array in _stock():
-			_items(p, part[0], part[1], Color("f0f1ed"), INK, Vector2(90, 54), 10)
 	else:
 		_draw_goods(v)
 
 
 func _keep_scroll(at: int) -> void:
-	await get_tree().process_frame
 	var lists := _shop_body.find_children("*", "ScrollContainer", true, false)
 	if at > 0 and not lists.is_empty():
+		# Todavía no se ha medido la lista: se le da margen para que no dé un salto.
+		(lists[0] as ScrollContainer).get_v_scroll_bar().max_value = 99999
 		lists[0].scroll_vertical = at
+
+
+## Pestañas del portátil. Las que aún no sirven de nada no salen, para no agobiar.
+func _tabs_now() -> Array[String]:
+	var out: Array[String] = [ALL]
+	if _where != "net":
+		return out
+	out.append(HOME)
+	if sim.stats.served >= Sim.JOB_AFTER or not sim.jobs.is_empty():
+		out.append(MAIL_TAB)
+	if sim.family >= Sim.FAMILY.size() or sim.flat:
+		out.append(HOUSE_TAB)
+	if sim.stats.served >= 40 or not sim.closet.is_empty() or not sim.styles.is_empty():
+		out.append(FUN_TAB)
+	return out
+
+
+# Esta lista cambia a cada momento: se refresca sola, sin rehacer la página entera.
+func _draw_stock() -> void:
+	if not is_instance_valid(_stock_box):
+		return
+	var now := str(_stock())
+	if now == _stock_shown:
+		return
+	_stock_shown = now
+	_empty(_stock_box)
+	for part: Array in _stock():
+		_items(_stock_box, part[0], part[1], Color("f0f1ed"), INK, Vector2(84, 50), 10)
 
 
 func _strip(parent: Node, color: Color, mx: int, my: int) -> HBoxContainer:
@@ -805,14 +833,34 @@ func _draw_goods(parent: Node) -> void:
 	for side in ["left", "right", "top", "bottom"]:
 		pad.add_theme_constant_override("margin_" + side, 14)
 	scroll.add_child(pad)
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
-	pad.add_child(grid)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	pad.add_child(v)
+	# Por apartados, y lo que ya tienes al máximo no estorba.
+	var groups := {"Lo de siempre": []}
+	var owned: Array[String] = []
 	for item: String in Sim.SHOP:
-		if _sold_here(item) and (_tab == ALL or Sim.SHOP[item].tab == _tab):
+		if not _sold_here(item):
+			continue
+		if sim.cost(item) < 0:
+			owned.append(sim.info(item).name)
+			continue
+		# Lo que se gasta va siempre arriba; después, las mejoras.
+		var g: String = "Lo de siempre" if Sim.SHOP[item].has("stock") else {"Plantas": "Huerto", "Riego": "Huerto"}.get(Sim.SHOP[item].tab, Sim.SHOP[item].tab)
+		if not groups.has(g):
+			groups[g] = []
+		groups[g].append(item)
+	for g: String in groups:
+		_label(v, g, 21)
+		var grid := GridContainer.new()
+		grid.columns = 4
+		grid.add_theme_constant_override("h_separation", 10)
+		grid.add_theme_constant_override("v_separation", 10)
+		v.add_child(grid)
+		for item: String in groups[g]:
 			_card(grid, item)
+	if not owned.is_empty():
+		_wrapped(v, "Ya tienes al máximo: " + ", ".join(owned) + ".", 16, GREY, 740)
 	_side(row)
 
 
@@ -930,8 +978,7 @@ func _checkout() -> void:
 
 func _draw_staff(p: Node) -> void:
 	p.add_theme_constant_override("separation", 12)
-	_label(p, "Subir de nivel mejora a todos los de ese oficio, también a los que contrates después. El sueldo no cambia.", 16, GREY)
-	_label(p, "Trabajan de día. Cobran cada noche, cuando terminas el día.", 18, GREY)
+	_wrapped(p, "Cobran cada noche. Subir de nivel mejora a todos los de ese oficio, también a los que contrates después, y el sueldo no cambia.", 16, GREY, 980)
 	for k: String in Sim.STAFF:
 		var d: Dictionary = Sim.STAFF[k]
 		var card := PanelContainer.new()
