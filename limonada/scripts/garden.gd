@@ -58,6 +58,12 @@ var _jar: Node3D
 var _jar_icon: Sprite3D
 var _outside := {}
 var _style: Node3D
+var _pool: Node3D
+var _pool_lid: Node3D
+var _duck: Node3D
+var _party_lights: Array[OmniLight3D] = []
+var _guests := {}
+var _runner: Person
 var _style_now := ""
 var _tapes: Array[Node3D] = []
 var _mail: Sprite3D
@@ -73,6 +79,7 @@ func _ready() -> void:
 	_make_shed()
 	_make_rain()
 	_make_jar()
+	_make_pool()
 	_shutter = Node3D.new()
 	_shutter.position = WORKSHOP
 	_shutter.rotation.y = PI
@@ -355,13 +362,19 @@ func _make_jar() -> void:
 # Lo que se compra para el jardín: [modelo, sitio, giro, tamaño, hueco].
 const WORKSHOP := Vector3(0.6, 0, -12.62)  # persiana en la parte de atrás de la casa
 const MAILBOX := Vector3(9.4, 0, 7.05)
+const POOL := Rect2(-4.0, -22.8, 8.0, 4.6)  # en metros, x y z
+const POOL_DEEP := -1.25
+const WATER := -0.13
+const BAR := Vector3(7.0, 0, -17.4)
+const FLOWERS := Vector3(7.2, 0, -20.6)
+const GRILL := Vector3(6.9, 0, -23.6)
+const MUSIC := Vector3(-7.0, 0, -18.0)
 const STYLE_AT := Vector3(-1.35, 0, 7.85)
 # Las cuatro cintas de arriba; la quinta está en el sótano.
 const TAPES: Array[Vector3] = [Vector3(-3.35, 0.02, 7.55), SHED + Vector3(1.4, 0.72, -1.8), Vector3(30.7, 0.02, 0.12), Vector3(16.42, 0.02, 19.3)]
 const YARD := {
 	"gnome": ["gnomo", Vector3(5.3, 0, 1.6), 0.3, 1.0, Vector3.ZERO],
-	"bbq": ["barbacoa", Vector3(8.7, 0, 3.0), -0.6, 1.0, Vector3(0.9, 1.2, 0.9)],
-	"pool": ["piscina", Vector3(5.9, 0, -14.75), 0.0, 1.0, Vector3(5.2, 0.9, 3.2)],
+	"bbq": ["barbacoa", GRILL, -PI / 2, 1.0, Vector3(0.9, 1.2, 0.9)],
 	"car": ["coche2", Vector3(-15.0, -0.12, 11.9), PI / 2, 1.0, Vector3(4.4, 2.0, 1.9)],
 }
 
@@ -379,6 +392,128 @@ static func make_tape(parent: Node3D, at: Vector3) -> Node3D:
 	l.position.y = 0.25
 	n.add_child(l)
 	return n
+
+
+## Altura del suelo: baja en rampa al entrar en la piscina.
+static func floor_at(p: Vector3) -> float:
+	if not POOL.has_point(Vector2(p.x, p.z)):
+		return 0.0
+	var edge := minf(minf(p.x - POOL.position.x, POOL.end.x - p.x), minf(p.z - POOL.position.y, POOL.end.y - p.z))
+	return POOL_DEEP * smoothstep(0.0, 0.75, edge)
+
+
+# Hasta que se compra, el hueco está tapado con césped.
+func _make_pool() -> void:
+	var mid := Vector3(POOL.get_center().x, 0, POOL.get_center().y)
+	_pool_lid = Props.box(self, Vector3(POOL.size.x, 0.2, POOL.size.y), mid + Vector3(0, -0.1, 0), Props.mat("grass"))
+	_pool = Node3D.new()
+	_pool.position = mid
+	add_child(_pool)
+	var tile := Props.color(Color(0.36, 0.72, 0.82), 0.3)
+	var stone := Props.mat("T_concrete")
+	var w := POOL.size.x
+	var d := POOL.size.y
+	Props.box(_pool, Vector3(w, 0.1, d), Vector3(0, POOL_DEEP - 0.05, 0), tile)
+	for i in 9:
+		Props.box(_pool, Vector3(0.03, 0.004, d), Vector3(-4.0 + i * 1.0, POOL_DEEP + 0.004, 0), Props.color(Color(0.25, 0.58, 0.72)))
+	for s in [-1, 1]:
+		Props.box(_pool, Vector3(w, 1.3, 0.1), Vector3(0, -0.65, s * (d / 2 - 0.03)), tile)
+		Props.box(_pool, Vector3(0.1, 1.3, d), Vector3(s * (w / 2 - 0.03), -0.65, 0), tile)
+		Props.box(_pool, Vector3(w, 0.10, 0.02), Vector3(0, -0.10, s * (d / 2 - 0.085)), Props.color(Color(0.10, 0.30, 0.55)))
+		# Bordillo y solárium
+		Props.box(_pool, Vector3(w + 0.7, 0.07, 0.35), Vector3(0, 0.02, s * (d / 2 + 0.175)), Props.color(Color(0.93, 0.91, 0.86)))
+		Props.box(_pool, Vector3(0.35, 0.07, d), Vector3(s * (w / 2 + 0.175), 0.02, 0), Props.color(Color(0.93, 0.91, 0.86)))
+		Props.box(_pool, Vector3(w + 2.9, 0.04, 1.1), Vector3(0, 0.0, s * (d / 2 + 0.9)), stone)
+		Props.box(_pool, Vector3(1.1, 0.04, d + 0.7), Vector3(s * (w / 2 + 0.9), 0.0, 0), stone)
+	var water := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = POOL.size
+	water.mesh = plane
+	var m := ShaderMaterial.new()
+	m.shader = load("res://assets/water.gdshader")
+	water.material_override = m
+	water.position.y = WATER
+	water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_pool.add_child(water)
+	# Escalerilla, pato y tumbonas
+	for s in [-1, 1]:
+		for y: Array in [[Vector3(0.04, 1.5, 0.04), Vector3(3.93, -0.35, 0.24 * s)], [Vector3(0.45, 0.04, 0.04), Vector3(4.13, 0.40, 0.24 * s)], [Vector3(0.04, 0.42, 0.04), Vector3(4.34, 0.2, 0.24 * s)]]:
+			Props.box(_pool, y[0], y[1], Props.color(Color(0.85, 0.87, 0.9), 0.2))
+	_duck = Props.make("props/pato", _pool, Vector3(-2.4, WATER + 0.05, 1.1))
+	for i in 3:
+		Props.make("props/tumbona", _pool, Vector3(-2.6 + i * 2.6, 0.02, -4.35), PI)
+	Props.make("props/sombrilla", _pool, Vector3(-1.3, 0, -4.7))
+	Props.make("props/sombrilla", _pool, Vector3(1.3, 0, -4.7))
+	Props.make("props/barra", self, BAR, -PI / 2).add_to_group("fiesta")
+	Props.make("props/mesa_flores", self, FLOWERS, -PI / 2).add_to_group("fiesta")
+	Props.make("props/e_retro", self, MUSIC, PI / 2).add_to_group("fiesta")
+	# Bombillas de lado a lado
+	for row in 2:
+		for i in 15:
+			var k := i / 14.0
+			var bulb := Props.color([Color(1.0, 0.80, 0.35), Color(1.0, 0.45, 0.55), Color(0.45, 0.85, 1.0)][i % 3], 0.32)
+			bulb.emission_enabled = true
+			bulb.emission = bulb.albedo_color
+			bulb.emission_energy_multiplier = 1.8
+			Props.box(_pool, Vector3(0.09, 0.12, 0.09), Vector3(lerpf(-5.8, 5.8, k), 2.9 - 1.6 * k * (1.0 - k), -3.2 + row * 6.4), bulb)
+		for s in [-1, 1]:
+			Props.box(_pool, Vector3(0.09, 3.0, 0.09), Vector3(5.8 * s, 1.5, -3.2 + row * 6.4), Props.mat("T_dark"))
+	for x in [-3.0, 3.0]:
+		var o := OmniLight3D.new()
+		o.position = Vector3(x, 2.3, 0)
+		o.light_color = Color(1.0, 0.82, 0.58)
+		o.omni_range = 7.5
+		_pool.add_child(o)
+		_party_lights.append(o)
+
+
+# Invitados: bailan, piden con un icono y, si les das una flor, se les nota.
+func _draw_party(dt: float, now: float) -> void:
+	var on: bool = sim.home.has("pool")
+	_pool.visible = on
+	_pool_lid.visible = not on
+	for n: Node3D in get_tree().get_nodes_in_group("fiesta"):
+		n.visible = on
+	if not on:
+		return
+	_duck.position = Vector3(-2.4 + 0.5 * sin(now * 0.31), WATER + 0.05 + 0.025 * sin(now * 1.7), 1.1 + 0.3 * sin(now * 0.23))
+	_duck.rotation = Vector3(0.05 * sin(now * 1.3), now * 0.12, 0.05 * cos(now * 1.1))
+	var dark := clampf((sim.hour() - 17.0) / 3.0, 0.0, 1.0)
+	for i in _party_lights.size():
+		var o := _party_lights[i]
+		o.light_energy = 1.6 * dark
+		o.light_color = Color.from_hsv(fmod(now * 0.12 + i * 0.5, 1.0), 0.55, 1.0) if sim.party and sim.party.loud else Color(1.0, 0.82, 0.58)
+	var seen := {}
+	if sim.party:
+		for g in sim.party.guests:
+			seen[g.id] = true
+			if not _guests.has(g.id):
+				var n := Person.create(Person.of(g.look))
+				n.position = g.pos
+				add_child(n)
+				_guests[g.id] = {"who": n, "icon": icon(n, Vector3(0, 2.45, 0), 0.46)}
+			var who: Person = _guests[g.id].who
+			var at: Vector3 = g.pos + Vector3(0, floor_at(g.pos), 0)
+			who.say.text = g.say if g.say_t > 0.0 else ""
+			who.lift = 0.0
+			who.calm = 1.0
+			var sign: Sprite3D = _guests[g.id].icon
+			sign.visible = g.want != ""
+			if g.want != "":
+				sign.texture = load("res://assets/ui/%s.png" % {"limonada": "w_limonada", "hamburguesa": "w_hamburguesa", "flor": "w_flor", "musica": "w_musica"}[g.want])
+				sign.modulate = Color.WHITE if g.t > 9.0 or fmod(now * 3.0, 1.0) < 0.6 else Color(1.0, 0.5, 0.4)
+				sign.offset.y = 8.0 * sin(now * 3.0 + g.id)
+			var face := atan2(POOL.get_center().x - g.pos.x, POOL.get_center().y - g.pos.z)
+			who.set_mood(g.mood)
+			if g.fx != "":
+				Effects.show(who, {"plant": g.fx, "t": 1.0, "on": g.fx_t, "pos": at}, dt, face)
+				continue
+			who.gesture = "" if not g.path.is_empty() else "happy" if sim.party.loud and int(now * 0.7 + g.id * 1.7) % 3 > 0 else ""
+			who.move(at, dt, face)
+	for id: int in _guests.keys():
+		if not seen.has(id):
+			_guests[id].who.queue_free()
+			_guests.erase(id)
 
 
 func _draw_home() -> void:
@@ -466,6 +601,7 @@ func update(dt: float) -> void:
 	_juicer.visible = sim.up.juicer > 0
 	_juicer.rotation.z = sin(now * 50) * 0.008 if sim.juicer_running() else 0.0
 	_draw_home()
+	_draw_party(dt, now)
 	_shutter.visible = sim.workshop
 	show_icon(_mail, "carta" if sim.jobs.any(func(j: Dictionary) -> bool: return not j.accepted) else "", now)
 	_draw_shelf()
@@ -704,6 +840,20 @@ func _draw_secret(dt: float) -> void:
 		else:
 			Effects.show(who, l, dt, _faces(l.place))
 	_drop_missing(_buyers, seen)
+	# El repartidor aparece junto al comprador cuando le toca.
+	var with_ := sim.cellar._order(sim.cellar.runner.id)
+	var near: bool = not with_.is_empty() and with_.pos == Cellar.PLACES[with_.place].pos
+	if near and _runner == null:
+		_runner = Person.create("luis")
+		_runner.position = with_.pos + Vector3(1.6, 0, 0.4)
+		add_child(_runner)
+	elif not near and _runner:
+		_runner.queue_free()
+		_runner = null
+	if _runner:
+		_runner.say.text = "Tu repartidor"
+		_runner.gesture = "serve" if sim.cellar.runner.t < 1.5 else ""
+		_runner.move(with_.pos + Vector3(0.95, 0, 0.1), dt, -PI / 2)
 	if sim.cellar.cop.is_empty():
 		if _cop:
 			_cop.queue_free()

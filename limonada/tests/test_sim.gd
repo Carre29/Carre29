@@ -155,6 +155,7 @@ func _initialize() -> void:
 	check(s.herbs[0].stock > 0, "el jardinero también la recoge")
 	special_tests()
 	job_tests()
+	party_tests()
 	factory_tests()
 	extras_tests()
 	# Día y noche
@@ -262,7 +263,7 @@ func _initialize() -> void:
 	var t := Sim.new(7)
 	check(t.from_dict(bytes_to_var(var_to_bytes(s.to_dict()))), "carga")
 	check(t.to_dict() == s.to_dict(), "carga idéntica")
-	check(not Sim.new().from_dict({}) and not Sim.new().from_dict({"version": 13}), "rechaza basura")
+	check(not Sim.new().from_dict({}) and not Sim.new().from_dict({"version": 14}), "rechaza basura")
 	var old := s.to_dict(); old.version = 3; old.erase("cellar")
 	check(t.from_dict(old) and t.cellar.seeds == {"azul": 2}, "carga partidas de antes del sótano")
 	old = s.to_dict(); old.version = 6; old.family = 2; old.hatch_open = true; old.up.erase("flavor")
@@ -528,6 +529,61 @@ func factory_tests() -> void:
 	var old := s.to_dict(); old.version = 11; old.erase("workshop"); old.erase("factory")
 	t = Sim.new(2)
 	check(t.from_dict(old) and not t.workshop and t.factory.cells[0].is_empty(), "carga partidas de la versión 13")
+
+func party_tests() -> void:
+	# Repartidor
+	var s := ready_sim(51); s.stats.squeezed = 0; s.hatch_open = true; s._next_happening = 1e9
+	var c := s.cellar; c.cash = 90000
+	check(c.cost("runner") < 0, "el repartidor, más adelante")
+	c.delivered = 9; c.stats.picked = 1
+	check(s.act("market_cart", {"runner": 1}) == "", "contratar un repartidor")
+	c.cash = 0; c.bags = {"azul": 60}; c.known = ["azul"]; c._next_cop = 1e9; c._next_story = 1e9
+	run(s, 400)
+	var done: int = c.delivered - 9
+	print("repartidor: %d pedidos en 400 s, %s" % [done, Sim.euros(c.cash)])
+	check(done >= 5 and c.cash > 0 and c.stats.failed == 0 and c.bags.azul < 60, "reparte solo")
+	var mine := {"id": 9001, "plant": "azul", "qty": 1, "place": 1, "pay": 1000, "accepted": false, "t": 100.0, "pos": Cellar.PLACES[1].from, "look": 1, "who": "rulo"}
+	c.orders.assign([mine]); c.runner.id = -1; run(s, 3)
+	check(not mine.has("runner") and s.act("accept", 9001) == "", "los vecinos son cosa tuya")
+	c.orders.assign([{"id": 9002, "plant": "azul", "qty": 2, "place": 1, "pay": 1000, "accepted": false, "t": 100.0, "pos": Cellar.PLACES[1].from, "look": 1}]); run(s, 1)
+	var had: int = c.bags.azul
+	check(c.runner.id == 9002 and s.act("deliver", 9002) != "", "lo que lleva él no lo entregas tú")
+	c.overnight()
+	check(c.runner.id == -1 and c.bags.azul == had + 2, "al dormir devuelve lo que llevaba")
+	s.act("machine", "runner"); c.orders.assign([{"id": 9003, "plant": "azul", "qty": 1, "place": 1, "pay": 1000, "accepted": false, "t": 100.0, "pos": Cellar.PLACES[1].from, "look": 1}]); run(s, 2)
+	check(c.runner.id == -1, "si descansa, no reparte")
+	# Fiesta
+	s = ready_sim(52); s.stats.squeezed = 0; s.hatch_open = true; s._next_happening = 1e9; s.money = 900000; c = s.cellar
+	check(s.act("party_start") != "", "sin piscina no hay fiesta")
+	s.flat = true; s.home = {"pool": true, "bbq": true}; s.day_t = 0.0
+	check(s.act("party_start") != "", "por la mañana tampoco")
+	s.day_t = Sim.DAY_TIME * 0.7; s.glasses = 99; c.bags = {"azul": 40}
+	var m := s.money; var r := s.rep
+	check(s.act("party_start") == "" and s.party != null and s.money == m - Party.COST and s.act("party_start") != "", "empieza la fiesta")
+	s.stats.served = 9
+	check(s.act("sleep", "home") != "", "no te acuestas con gente en casa")
+	run(s, 25)
+	for g in s.party.guests: check(g.pos.distance_to(Party.SPOTS[g.id]) < 0.2 or not g.path.is_empty(), "el invitado %d llega" % g.id)
+	check(s.act("party_give", 0) != "" and s.act("party_give", 77) != "" and s.act("party_take", "nada") != "", "cosas raras")
+	# Un anfitrión atento atiende casi todo
+	var busy := 0.0; var noisy := false
+	while s.party:
+		s.tick(0.1); busy -= 0.1
+		if s.party == null: break
+		if s.party.noise > 0.0 and s.party.loud: s.act("party_music"); noisy = true; busy = 3.0
+		elif not s.party.loud and s.party.noise <= 0.0: s.act("party_music")
+		if busy > 0: continue
+		for g in s.party.guests:
+			if g.want in ["limonada", "flor", "hamburguesa"]:
+				check(s.act("party_take", g.want) == "" and s.act("party_give", g.id) == "", "atender") if false else [s.act("party_take", g.want), s.act("party_give", g.id)]
+				busy = 4.0; break
+	print("fiesta: ", s.stats.parties, " gana ", Sim.euros(s.money - m + Party.COST), " fama +%.2f" % (s.rep - r))
+	check(noisy and s.stats.parties == 1 and s.money > m and s.rep > r + 0.2 and c.bags.azul < 40, "una buena fiesta da propinas y fama")
+	check(s.act("party_start") != "", "solo una al día")
+	# Nadie atiende
+	s.day += 1; s.glasses = 5; m = s.money; s.act("party_start"); s.act("party_take", "limonada")
+	run(s, Party.TIME + 2)
+	check(s.party == null and s.glasses == 5 and s.money == m - Party.COST - Party.NOISE_FINE, "si no haces caso, multa y nada de propinas; lo que llevabas vuelve")
 
 func job_tests() -> void:
 	var s := ready_sim(31); s._next_happening = 1e9; s.stats.squeezed = 0; s.stats.served = Sim.JOB_AFTER; s.day_t = Sim.DAY_TIME

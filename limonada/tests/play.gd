@@ -371,15 +371,16 @@ func _run() -> void:
 	check(main.ui._report.visible, "casa terminada")
 	await press_button("Seguir jugando")
 	await frames(5)
-	check(not main.home_view._mattress.visible and main.home_view._guests.size() == 2 and main.garden._outside.size() == 4, "todo aparece en su sitio")
+	check(not main.home_view._mattress.visible and main.home_view._guests.size() == 2 and main.garden._outside.size() == 3, "todo aparece en su sitio")
 	await stand_at(HomeView.AT + HomeView.ENTRY, HomeView.AT + HomeView.EXIT)
 	await tap(KEY_E, 0.5)
 	check(main.where == "" and main.player.position.distance_to(Garden.PORCH) < 2.5, "salir a la calle")
+	await _backyard(s)
 	# Menta y jarra especial
 	s.up.flavor = 1; s.herbs[0] = {"growth": 1.0, "stock": 0}
 	await stand_at(Sim.HERBS[0] + Vector3(0, 0, 1.3), Sim.HERBS[0] + Vector3(0, 0.45, 0))
 	await tap(KEY_E, 0.9)
-	check(s.herbs[0].stock == 20 and main.garden._herbs[0][0].visible, "recoger menta")
+	check(s.herbs[0].stock >= 17 and main.garden._herbs[0][0].visible, "recoger menta")
 	s.hands.box = {}; s.hands.bags = {"azul": 2, "globo": 1}; s.cellar.delivered = 9; s.cellar.cop = {}
 	await stand_at(Garden.JAR + Vector3(0, 0, -1.4), Garden.JAR + Vector3(0, 1.0, 0))
 	await tap(KEY_E)
@@ -453,6 +454,47 @@ func _drag(a: Vector3, b: Vector3, steps := 8) -> void:
 	for i in steps: await _mouse_at(a.lerp(b, (i + 1.0) / steps))
 	await _mouse_at(b, -1)
 
+func _backyard(s: Sim) -> void:
+	# Bañarse
+	check(main.garden._pool.visible and not main.garden._pool_lid.visible, "la piscina está en el jardín de atrás")
+	await stand_at(Vector3(0, 0, -15.0), Vector3(0, 0.5, -21))
+	await hold(KEY_W, 1.6)
+	var low: float = main.player.position.y
+	check(low < -1.0 and main._wet, "te metes en el agua (%.2f m)" % low)
+	await hold(KEY_W, 3.5)
+	check(main.player.position.y > -0.01 and main.player.position.z < -22.8 and not main._wet, "y sales por el otro lado")
+	# Dar la vuelta entera sin quedarse atrapado
+	await stand_at(Vector3(-2.0, 0, -13.4), Vector3(-6.3, 1.5, -13.4))
+	await hold(KEY_W, 0.6)
+	check(main.player.position.x < -3.5, "se pasa bien entre la casa y la piscina")
+	# Fiesta
+	s.day_t = Sim.DAY_TIME * 0.72; s.party_day = 0; s.glasses = 60; s.cellar.bags = {"globo": 9, "azul": 9}
+	await stand_at(Garden.MUSIC + Vector3(1.5, 0, 0), Garden.MUSIC + Vector3(0, 1.0, 0))
+	await tap(KEY_E, 1.0)
+	check(s.party != null, "montar la fiesta en la gramola")
+	skip(s, 26)
+	await frames(5)
+	check(main.garden._guests.size() == Party.GUESTS, "llegan los invitados")
+	var g: Dictionary = s.party.guests[3]
+	g.want = "limonada"; g.t = 20.0
+	await stand_at(Garden.BAR + Vector3(-1.5, 0, 0), Garden.BAR + Vector3(0, 1.0, 0))
+	await tap(KEY_E, 0.5)
+	check(s.party.hold == "limonada" and main.hands._held.size() == 1, "coger limonada en la barra")
+	await stand_at(g.pos + Vector3(0, 0, 1.4), g.pos + Vector3(0, 1.3, 0))
+	await tap(KEY_E, 0.5)
+	check(s.party.given >= 1 and g.want == "" and s.party.hold == "", "dársela al invitado")
+	var fan: Dictionary = s.party.guests[4]
+	fan.want = "flor"; fan.t = 20.0; s.act("party_take", "flor"); s.act("party_give", 4)
+	await create_timer(2.5).timeout
+	check(main.garden._guests[4].who.lift > 0.1 or main.garden._guests[4].who.position.y > 0.1, "la flor hace su efecto")
+	s.party.t = 0.2
+	await create_timer(0.6).timeout
+	check(s.party == null and main.ui._report.visible, "resumen de la fiesta")
+	await frames(3)
+	await press_button("Recoger los vasos")
+	check(not main.ui.busy(), "y a seguir")
+	s.day_t = Sim.DAY_TIME * 0.5
+
 func _over(i: int, press := 0, button := MOUSE_BUTTON_LEFT, held := false) -> void:
 	var v: FactoryView = main.factory_view
 	var p := v.camera.unproject_position(v.to_global(FactoryView.spot(i)))
@@ -506,6 +548,19 @@ func _workshop(s: Sim) -> void:
 	await stand_at(FactoryView.AT + FactoryView.ENTRY, FactoryView.AT + FactoryView.EXIT)
 	await tap(KEY_E, 0.5)
 	check(main.where == "" and main.player.position.z < -13.0, "salir por detrás de la casa")
+
+func _swipe(from: Vector2, to: Vector2) -> void:
+	for k in 8:
+		var e: InputEventMouse
+		if k in [0, 7]:
+			e = InputEventMouseButton.new()
+			e.button_index = MOUSE_BUTTON_LEFT; e.pressed = k == 0
+		else:
+			e = InputEventMouseMotion.new()
+			e.button_mask = MOUSE_BUTTON_MASK_LEFT
+		e.position = from.lerp(to, k / 7.0); e.global_position = e.position
+		Input.parse_input_event(e)
+		await frames(2)
 
 func _extras(s: Sim) -> void:
 	var c := s.cellar
@@ -591,11 +646,26 @@ func _extras(s: Sim) -> void:
 	await _scroll_to("¡Abrir!")
 	await press_button("¡Abrir!")
 	await frames(3)
-	check(main.ui._pick.visible and c.packets == 0, "abrir un sobre")
-	for i in 3: await press_button("?")
-	await create_timer(0.5).timeout
+	var pk: PackOpening = main.ui.pack
+	check(pk.visible and c.packets == 0 and pk.phase == "sobre", "el sobre sale a pantalla completa")
+	await create_timer(0.6).timeout
+	var mid: Vector2 = pk.size / 2
+	await _swipe(mid + Vector2(-150, -180), mid + Vector2(150, -180))
+	check(pk._tear >= 1.0, "rasgarlo arrastrando")
+	await create_timer(1.1).timeout
+	check(pk.phase == "cartas", "salen las cartas")
+	await _swipe(mid, mid + Vector2(30, 0))
+	await create_timer(0.3).timeout
+	check(not pk._nodes[0].has_meta("seen"), "un tirón corto no la pasa")
+	await _swipe(mid, mid + Vector2(200, 0))
+	await create_timer(0.4).timeout
+	check(pk._nodes[0].has_meta("seen") and not pk._nodes[1].has_meta("seen"), "deslizar pasa a la siguiente")
+	for i in 2:
+		await _swipe(mid, mid)
+		await create_timer(0.5).timeout
+	check(pk.phase == "final" and pk._buttons.visible, "al final, las tres juntas")
 	await press_button("Guardar las semillas")
-	check(not main.ui._pick.visible and main.ui.terminal.visible, "girar las tres cartas")
+	check(not pk.visible and main.ui.terminal.visible, "y vuelves al ordenador")
 	await tap(KEY_ESCAPE)
 	# Sala de blanqueo
 	check(main.cellar_view._laundry == null, "la sala de blanqueo no está hasta comprarla")

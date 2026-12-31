@@ -118,7 +118,7 @@ func refresh() -> void:
 		_tabs[t].visible = _tab != CROSS
 	_title.visible = _tab == CROSS
 	var ids := c.orders.map(func(o: Dictionary) -> Array: return [o.id, o.accepted, o.pos == Cellar.PLACES[o.place].pos])
-	var now := str([_tab, ids, c.cash, sim.money, c.seeds, c.leaves, c.bags, c.bags_empty, c.known, c.up, c.delivered, _mix, _cart, c.packets, c.shiny])
+	var now := str([_tab, ids, c.cash, sim.money, c.seeds, c.leaves, c.bags, c.bags_empty, c.known, c.up, c.delivered, _mix, _cart, c.packets, c.shiny, c.machines])
 	if now != _drawn and (_drawn == "" or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		_drawn = now
 		_timers.clear()
@@ -176,6 +176,11 @@ func _text(parent: Node, big: String, small: String) -> void:
 
 
 func _orders(c: Cellar) -> void:
+	if c.up.runner > 0:
+		var r := _card(_body)
+		_picture(r, "repartidor", 60)
+		_text(r, "Repartidor: %s" % ("trabajando" if c.machines.runner else "descansando"), "Lleva los pedidos normales con las bolsas de la estantería y se queda el 20 %.")
+		_button(r, "Que descanse" if c.machines.runner else "A trabajar", func() -> void: request.emit("machine", "runner")).size_flags_vertical = SIZE_SHRINK_CENTER
 	if c.orders.is_empty():
 		_label(_body, "No hay mensajes." if c.stats.picked > 0 else "No hay mensajes. Cosecha algo y se correrá la voz.", 20, DIM)
 	for o in c.orders:
@@ -184,7 +189,9 @@ func _orders(c: Cellar) -> void:
 		var who: String = o.get("who", "")
 		_text(h, "%d × %s   %s" % [o.qty, Cellar.PLANTS[o.plant].name, Sim.euros(c.pay_for(o))], (Cellar.who_name(who) + ". " if who != "" else "") + Cellar.PLACES[o.place].name)
 		_timers[o.id] = _label(h, clock(o.t), 20, DIM)
-		if o.accepted:
+		if o.has("runner"):
+			_label(h, "Lo lleva tu repartidor", 19)
+		elif o.accepted:
 			_label(h, "Te espera" if o.pos == Cellar.PLACES[o.place].pos else "De camino", 19)
 		else:
 			_button(h, "Aceptar", func() -> void: request.emit("accept", o.id))
@@ -196,7 +203,7 @@ func _shop(c: Cellar) -> void:
 		_packs(c)
 	# Solo sale lo que se puede comprar hoy, por apartados.
 	var later := 0
-	var groups := [["Semillas", []], ["Sobres sorpresa", ["packet"]], ["Material", ["bags", "pot", "phone", "sack"]], ["Máquinas y ayuda", ["helper", "packer", "cutter", "drip", "lamp", "washer", "room"]]]
+	var groups := [["Semillas", []], ["Sobres sorpresa", ["packet"]], ["Material", ["bags", "pot", "phone", "sack"]], ["Máquinas y ayuda", ["runner", "helper", "packer", "cutter", "drip", "lamp", "washer", "room"]]]
 	for k: String in Cellar.PLANTS:
 		if c.seed_for_sale(k):
 			groups[0][1].append("seed:" + k)
@@ -220,7 +227,7 @@ func _shop(c: Cellar) -> void:
 				_icon(h, plant, 60)
 				_text(h, Cellar.PLANTS[plant].name, "Tienes: %d" % c.seeds.get(plant, 0))
 			else:
-				_picture(h, {"packet": "sobre", "bags": "bolsa", "pot": "maceta", "lamp": "foco", "drip": "can", "phone": "movil", "room": "sala", "helper": "ayudante", "packer": "embolsadora", "washer": "lavadora", "cutter": "dron", "sack": "mochila"}[k], 60)
+				_picture(h, {"packet": "sobre", "bags": "bolsa", "pot": "maceta", "lamp": "foco", "drip": "can", "phone": "movil", "room": "sala", "helper": "ayudante", "packer": "embolsadora", "runner": "repartidor", "washer": "lavadora", "cutter": "dron", "sack": "mochila"}[k], 60)
 				var levels: int = Cellar.MARKET[k].cost.size()
 				_text(h, "Tres semillas al azar" if k == "packet" else Cellar.MARKET[k].name, "Brillantes: %d de %d" % [c.shiny.size(), Cellar.PLANTS.size() - 1] if k == "packet" else "Tienes: %d" % c.bags_empty if k == "bags" else "%d de %d" % [c.up[k], levels] if levels > 1 else "")
 			_buy(h, c, k)

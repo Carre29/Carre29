@@ -40,9 +40,9 @@ static func build(root: Node3D) -> void:
 		_shop(root, k)
 	for x in [-58, 58]:
 		Props.make("props/casa2", root, Vector3(x, 0, 14), -PI / 2 if x > 0 else PI / 2)
-	for at: Vector3 in [Vector3(-13.6, 0, -2), Vector3(13.8, 0, -4), Vector3(9, 0, -18), Vector3(-27, 0, 22.6), Vector3(9, 0, 22.6), Vector3(30.8, 0, -5), Vector3(-31, 0, -2)]:
+	for at: Vector3 in [Vector3(-13.6, 0, -2), Vector3(13.8, 0, -4), Vector3(12.6, 0, -21), Vector3(-27, 0, 22.6), Vector3(9, 0, 22.6), Vector3(30.8, 0, -5), Vector3(-31, 0, -2)]:
 		Props.make("props/arbol", root, at, at.x, 1.05)
-	for at: Vector3 in [Vector3(-9.5, 0, -16.5), Vector3(0.5, 0, -18), Vector3(-9, 0, 23), Vector3(27, 0, 23), Vector3(-16, 0, -14), Vector3(28.5, 0, -14), Vector3(-45, 0, 23), Vector3(45, 0, 23), Vector3(15, 0, -20), Vector3(-29.5, 0, -14), Vector3(27.6, 0, -9), Vector3(20, 0, -17)]:
+	for at: Vector3 in [Vector3(-12.6, 0, -20.5), Vector3(-5.0, 0, -32.5), Vector3(4.0, 0, -33), Vector3(-12.4, 0, -27), Vector3(-9, 0, 23), Vector3(27, 0, 23), Vector3(-16, 0, -14), Vector3(28.5, 0, -14), Vector3(-45, 0, 23), Vector3(45, 0, 23), Vector3(14.5, 0, -27), Vector3(-29.5, 0, -14), Vector3(27.6, 0, -9), Vector3(20, 0, -17)]:
 		Props.make("props/pino", root, at, at.x, 1.15)
 	_horizon(root)
 	for at: Vector3 in [Vector3(-7.2, 0, 7.35), Vector3(16, 0, 19.3)]:
@@ -78,6 +78,7 @@ static func build(root: Node3D) -> void:
 		var s := Props.box(root, Vector3(0.95, 0.06, 0.62), Vector3(3.6 + smoothstep(0, 7, i) * 0.7, 0.0, -3.0 + i * 1.32), Props.mat("T_concrete"))
 		s.rotation.y = sin(i * 2.3) * 0.12
 	_lawn(root)
+	_backyard(root)
 	for gx in 2:
 		for gz in 2:
 			grass_patch(root, Vector3(36.2 + gx * 7.0, 0, -2.6 + gz * 6.4), Vector2(6.6, 4.4 if gz == 0 else 5.0), 420, func(p: Vector3) -> bool: return absf(p.x - 42.5) > 0.7 and p.z < 6.6)
@@ -87,13 +88,42 @@ static func build(root: Node3D) -> void:
 	_bounds(root)
 
 
-# Césped con un hueco donde está la escalera del sótano.
+# Césped con huecos donde están la escalera del sótano y la piscina.
 static func _ground(root: Node3D, area: Rect2, top: float) -> void:
-	var h := 0.74
-	var c := Garden.HATCH
-	for part: Rect2 in [Rect2(area.position, Vector2(c.x - h - area.position.x, area.size.y)), Rect2(c.x + h, area.position.y, area.end.x - c.x - h, area.size.y),
-			Rect2(c.x - h, area.position.y, 2 * h, c.z - h - area.position.y), Rect2(c.x - h, c.z + h, 2 * h, area.end.y - c.z - h)]:
+	var parts: Array[Rect2] = [area]
+	for hole: Rect2 in [Rect2(Garden.HATCH.x - 0.74, Garden.HATCH.z - 0.74, 1.48, 1.48), Garden.POOL]:
+		var next: Array[Rect2] = []
+		for a in parts:
+			if not a.intersects(hole):
+				next.append(a)
+				continue
+			var h := a.intersection(hole)
+			for r: Rect2 in [Rect2(a.position, Vector2(h.position.x - a.position.x, a.size.y)), Rect2(h.end.x, a.position.y, a.end.x - h.end.x, a.size.y),
+					Rect2(h.position.x, a.position.y, h.size.x, h.position.y - a.position.y), Rect2(h.position.x, h.end.y, h.size.x, a.end.y - h.end.y)]:
+				if r.size.x > 0.001 and r.size.y > 0.001:
+					next.append(r)
+		parts = next
+	for part in parts:
 		Props.box(root, Vector3(part.size.x, 0.2, part.size.y), Vector3(part.get_center().x, top - 0.1, part.get_center().y), Props.mat("grass"))
+
+
+# Jardín de atrás: verja con dos entradas y setos al fondo.
+static func _backyard(root: Node3D) -> void:
+	for i in 10:
+		Props.make("props/valla", root, Vector3(-9.0 + i * 2, 0, -29.6), PI)
+	for s in [-1, 1]:
+		for i in 7:
+			Props.make("props/valla", root, Vector3(10.0 * s, 0, -16.6 - i * 2), PI / 2 * s)
+		Props.wall(root, Vector3(0.3, 4, 14.4), Vector3(10.1 * s, 2, -22.6))
+		for i in 6:
+			Props.make("props/seto", root, Vector3(9.2 * s, 0, -18.2 - i * 1.95), PI / 2, 0.9)
+		Props.wall(root, Vector3(0.9, 3, 11.6), Vector3(9.2 * s, 1.5, -23.1))
+	for i in 9:
+		Props.make("props/seto", root, Vector3(-7.8 + i * 1.95, 0, -28.8), 0.0, 0.9)
+	Props.wall(root, Vector3(21, 3, 0.9), Vector3(0, 1.5, -28.8))
+	for gx in 3:
+		for gz in 3:
+			grass_patch(root, Vector3(-6.5 + gx * 6.5, 0, -15.6 - gz * 4.6), Vector2(6.5, 4.6), 330, func(p: Vector3) -> bool: return not Garden.POOL.grow(1.45).has_point(Vector2(p.x, p.z)) and absf(p.x) < 8.7)
 
 
 # Por dónde se puede andar: el jardín, la acera y la calle hasta las tiendas.
@@ -104,7 +134,10 @@ static func _bounds(root: Node3D) -> void:
 	var gap: float = Sim.SHOPS.jardin.pos.x
 	Props.wall(root, Vector3(gap - 4.0 + 31.0, 6, 1), Vector3((gap - 4.0 - 31.0) / 2, 3, 21.4))
 	Props.wall(root, Vector3(59.0 - gap - 4.0, 6, 1), Vector3((59.0 + gap + 4.0) / 2, 3, 21.4))
-	Props.wall(root, Vector3(90, 6, 1), Vector3(14, 3, -16.6))
+	# Por detrás solo se pasa al jardín de casa.
+	Props.wall(root, Vector3(21.0, 6, 1), Vector3(-20.6, 3, -16.6))
+	Props.wall(root, Vector3(49.0, 6, 1), Vector3(34.6, 3, -16.6))
+	Props.wall(root, Vector3(21, 6, 1), Vector3(0, 3, -29.9))
 	Props.wall(root, Vector3(13.4, 6, 7.4), Vector3(-21, 3, -10))
 	Props.wall(root, Vector3(2.4, 2, 1.9), Vector3(42.3, 1, -5.75))
 	Props.wall(root, Vector3(11.4, 6, 7.4), Vector3(39, 3, -10))
@@ -334,7 +367,7 @@ static func _lawn(root: Node3D) -> void:
 
 
 static func _blocked(p: Vector3) -> bool:
-	if p.z > 6.95 or p.z < -15.5 or (absf(p.x) < 6.6 and p.z < -5.4 and p.z > -12.7):
+	if p.z > 6.95 or p.z < -13.2 or (absf(p.x) < 6.6 and p.z < -5.4 and p.z > -12.7):
 		return true
 	if absf(p.x - 3.95) < 1.0 and p.z > -5.4:
 		return true

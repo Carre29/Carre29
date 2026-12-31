@@ -137,7 +137,8 @@ func update(dt: float, action: String, t: float, sim: Sim) -> void:
 
 # Las hojas y las bolsas que llevas se ven abajo a la izquierda.
 func _carry(sim: Sim) -> void:
-	var what := str(sim.hands.leaves, sim.hands.bags)
+	var treat: String = sim.party.hold if sim.party else ""
+	var what := str(sim.hands.leaves, sim.hands.bags, treat)
 	if what == _held_what:
 		return
 	_held_what = what
@@ -150,3 +151,6 @@ func _carry(sim: Sim) -> void:
 				var n := _held.size()
 				if n < 8:
 					_held.append(Props.make("props/" + part[0] + k, self, Vector3(-0.42 + (n % 4) * 0.075, -0.40 + (n / 4) * 0.05, -0.62 + (n % 2) * 0.05), n * 0.7, part[2]))
+	if treat != "":
+		var model: String = {"limonada": "vaso", "hamburguesa": "hamburguesa"}.get(treat, "b_" + treat)
+		_held.append(Props.make("props/" + model, self, Vector3(0.24, -0.34, -0.52), 0.4, 1.25))

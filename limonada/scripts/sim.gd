@@ -6,7 +6,7 @@ extends RefCounted
 
 signal event(kind: String, data: Dictionary)
 
-const SAVE_VERSION := 13
+const SAVE_VERSION := 14
 
 # --- Equilibrio ---
 const DAY_TIME := 900.0  # segundos con la calle abierta, de 9 a 21 h
@@ -60,8 +60,8 @@ const HOME := {
 	"fish": {"name": "Acuario", "desc": "Cuatro peces que no te piden nada.", "cost": 9000, "place": "in", "icon": "acuario"},
 	"arcade": {"name": "Máquina recreativa", "desc": "La que no te compraron de pequeño.", "cost": 20000, "place": "in", "icon": "recreativa"},
 	"gnome": {"name": "Gnomo", "desc": "Vigila el jardín. O eso dice.", "cost": 1000, "place": "out", "icon": "gnomo"},
-	"bbq": {"name": "Barbacoa", "desc": "Los domingos, en tu casa.", "cost": 7000, "place": "out", "icon": "barbacoa"},
-	"pool": {"name": "Piscina", "desc": "Con flotador incluido.", "cost": 30000, "place": "out", "icon": "piscina"},
+	"bbq": {"name": "Barbacoa", "desc": "En el jardín de atrás. En las fiestas, los invitados piden hamburguesas.", "cost": 7000, "place": "out", "icon": "barbacoa"},
+	"pool": {"name": "Piscina", "desc": "En el jardín de atrás, con agua de verdad: te puedes bañar. Y con ella puedes montar fiestas.", "cost": 30000, "place": "out", "icon": "piscina"},
 	"car": {"name": "Coche", "desc": "Para presumir en la puerta.", "cost": 60000, "place": "out", "icon": "coche2"},
 }
 # Estilo del puesto: solo uno a la vez, y cada uno atrae de una manera.
@@ -211,6 +211,8 @@ var boxes: Array = []  # {id, pos, items} en el suelo
 var parcels: Array = []  # cajas pagadas que aún no han llegado
 var cellar: Cellar
 var workshop := false
+var party: Party = null  # fiesta en marcha
+var party_day := 0  # último día que hubo una
 var factory := Factory.new()
 
 # Personas y vehículos: no se guardan, vuelven a aparecer solos.
@@ -274,6 +276,10 @@ func tick(dt: float) -> void:
 		event.emit("rescue", {})
 	_tick_juicer(dt)
 	_tick_jobs()
+	if party:
+		party.tick(dt, self)
+		if party.over:
+			_end_party()
 	if workshop:
 		factory.tick(dt, self)
 	_tick_happening(dt)
@@ -941,6 +947,17 @@ func train_cost(k: String) -> int:
 	return TRAIN[k][levels[k] - 1] if levels[k] <= TRAIN[k].size() else -1
 
 
+func _end_party() -> void:
+	var p := party
+	p._put_back(self)
+	party = null
+	_earn(p.tips)
+	today.sales += p.tips
+	rep = minf(5.0, rep + 0.6 * p.fun())
+	stats.parties = stats.get("parties", 0) + 1
+	event.emit("party_end", {"given": p.given, "missed": p.missed, "tips": p.tips, "fun": p.fun(), "fined": p.fined})
+
+
 func _train(k: Variant) -> String:
 	if not k is String or not TRAIN.has(k):
 		return "Ese oficio no existe"
@@ -1074,6 +1091,8 @@ func can_sleep() -> bool:
 
 # Pasa la noche: resumen, sueldos y las plantas siguen creciendo.
 func _sleep(arg: Variant = null) -> String:
+	if party:
+		return "No puedes dejar a los invitados solos"
 	if not can_sleep():
 		return "Es pronto: puedes terminar el día a partir de las 18 h"
 	# Las máquinas no paran por la noche: por la mañana está todo limpio.
@@ -1262,6 +1281,22 @@ func act(action: String, arg: Variant = null) -> String:
 			return _pick_herb(arg)
 		"job_yes", "job_no", "job_auto", "job_give":
 			return _job_act(action, arg)
+		"party_start":
+			if not flat or not home.has("pool"):
+				return "Para una fiesta hace falta piscina"
+			if party or party_day == day:
+				return "Por hoy ya ha habido bastante fiesta"
+			if hour() < Party.FROM_HOUR:
+				return "Las fiestas empiezan a partir de las 17 h"
+			if money < Party.COST:
+				return "Te faltan %s" % euros(Party.COST - money)
+			money -= Party.COST
+			today.spent += Party.COST
+			party_day = day
+			party = Party.new(rng)
+			event.emit("party", {})
+		"party_take", "party_give", "party_music":
+			return party.act(action, arg, self) if party else "Ahora no hay fiesta"
 		"workshop":
 			if not flat:
 				return "Primero necesitas tu casa"
@@ -1651,6 +1686,8 @@ func goal() -> String:
 	if family == 2 and not flat and (money > DREAM / 3 or cellar.delivered >= 15): return "Ahorra %s para mudarte (portátil, Mi casa)" % euros(DREAM)
 	if flat and not home.has("bed"): return "Entra en tu casa y compra una cama de verdad"
 	if flat and home.has("bed") and not workshop and money > WORKSHOP / 3: return "Ahorra %s para un taller y monta tu fábrica (portátil, Mi casa)" % euros(WORKSHOP)
+	if party: return "Lleva a cada invitado lo que pide"
+	if home.has("pool") and stats.get("parties", 0) == 0: return "Monta una fiesta: desde las 17 h, en la gramola del jardín de atrás"
 	var next := cellar.goal(self)
 	if next == "" and flat and home_left() > 0: return "Termina tu casa: faltan %d cosas" % home_left()
 	return next if next != "" else "Lo tienes todo. El abuelo estaría orgulloso"
@@ -1662,7 +1699,7 @@ static func euros(cents: int) -> String:
 
 # --------------------------------------------------------------- Guardado ---
 
-const SAVED: Array[String] = ["levels", "workshop", "jobs", "style", "styles", "closet", "wear", "herbs", "home", "special", "rug_moved", "store", "flat", "shipped", "started", "time", "day", "day_t", "today", "money", "price", "lemons", "cups", "glasses", "spray",
+const SAVED: Array[String] = ["party_day", "levels", "workshop", "jobs", "style", "styles", "closet", "wear", "herbs", "home", "special", "rug_moved", "store", "flat", "shipped", "started", "time", "day", "day_t", "today", "money", "price", "lemons", "cups", "glasses", "spray",
 	"saplings", "rep", "family", "has_key", "shed_open", "hatch_open", "up", "stats", "plots", "staff", "hands", "boxes", "parcels"]
 
 
@@ -1690,7 +1727,7 @@ func _migrate(old: Dictionary) -> Dictionary:
 	d.plots = old.get("plots", plots).duplicate(true)
 	for i in range(d.plots.size(), PLOTS.size()):
 		d.plots.append(plots[i].duplicate())
-	if old.get("version") in [9, 10, 11, 12]:
+	if old.get("version") in [9, 10, 11, 12, 13]:
 		return d
 	if old.get("version") == 8:
 		return _from_two_places(d, old)
@@ -1734,7 +1771,7 @@ func _from_two_places(d: Dictionary, old: Dictionary) -> Dictionary:
 
 ## Devuelve false, sin tocar nada, si los datos no son de una partida válida.
 func from_dict(d: Dictionary) -> bool:
-	if d.get("version") in [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]:
+	if d.get("version") in [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]:
 		d = _migrate(d)
 	if d.get("version") != SAVE_VERSION or not cellar.valid(d.get("cellar")):
 		return false

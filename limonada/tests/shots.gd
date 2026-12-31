@@ -200,6 +200,19 @@ func _run() -> void:
 					if n == "planos": main.factory_view._choose("mezcla")
 					await frames(4)
 			"persiana": s.flat = true; s.workshop = true; view(Vector3(2.8, 0, -15.8), Garden.WORKSHOP + Vector3(0, 1.4, 0)); await frames(10)
+			"jardin", "jardin2", "dentro", "fiesta", "fiesta2":
+				s.flat = true; s.home = {"pool": true, "bbq": true}; s.hatch_open = true; s.glasses = 50; s.cellar.bags = {"globo": 9, "azul": 9, "opera": 5}; s.money = 90000
+				if n.begins_with("fiesta"):
+					s.day_t = Sim.DAY_TIME * (0.72 if n == "fiesta" else 0.95); s.party_day = 0; s.act("party_start")
+					for i in 300: s.party.tick(0.1, s)
+					s.party.t = 90.0
+					for i in 12:
+						s.party.guests[i].merge({"want": ["limonada", "", "flor", "hamburguesa", "", ""][i % 6], "t": 20.0}, true)
+					for p: Array in [[1, "azul"], [4, "opera"], [6, "globo"], [8, "karaoke"]]: s.party.guests[p[0]].merge({"fx": p[1], "fx_t": 3.0, "want": "", "mood": "happy"}, true)
+				if n == "dentro": view(Vector3(-1.0, -1.23, -20.4), Vector3(2.5, 0.2, -24.0))
+				elif n == "jardin2": view(Vector3(0.6, 0, -13.6), Vector3(0, 0.0, -21))
+				else: view(Vector3(-6.6, 0, -15.0), Vector3(1.5, 0.6, -21.5))
+				await frames(50)
 			"correo":
 				s.up.flavor = 1; s.glasses = 13
 				s.jobs = [{"id": 1, "who": "Marta y Luis", "text": Sim.LETTERS[0][1], "kind": "", "n": 40, "given": 18, "pay": 12000, "days": 3, "until": 3, "accepted": true, "auto": true}, {"id": 2, "who": "Club de petanca", "text": Sim.LETTERS[2][1], "kind": "0", "n": 20, "given": 0, "pay": 7500, "days": 2, "until": 0, "accepted": false, "auto": false}, {"id": 3, "who": "Cine de verano", "text": Sim.LETTERS[6][1], "kind": "box", "n": 3, "given": 0, "pay": 8500, "days": 1, "until": 0, "accepted": false, "auto": false}]
@@ -208,11 +221,15 @@ func _run() -> void:
 			"tabestilo": s.styles = {"playa": true}; s.style = "playa"; s.closet = {"gorra": true}; main.ui.open_shop("net"); main.ui.show_tab(GameUI.FUN_TAB)
 			"cinta": s.hatch_open = true; view(Garden.TAPES[0] + Vector3(0.3, 0, 1.3), Garden.TAPES[0] + Vector3(0, 0.12, 0)); await frames(10)
 			"s_sobres": s.cellar.packets = 3; s.cellar.shiny = {"roja": true, "globo": true}; main.ui.open_terminal("Comprar"); await frames(3)
-			"s_cartas":
-				main.ui.open_packet([{"plant": "azul", "n": 2, "kind": ""}, {"plant": "globo", "n": 2, "kind": "shiny"}, {"plant": "pluma", "n": 1, "kind": "new"}]); await frames(4)
-				var cards: Array = main.ui._pick_body.get_child(1).get_children()
-				for i in 2: cards[i + 1].pressed.emit()
-				await frames(40)
+			"s_sobre1", "s_sobre2", "s_sobre3", "s_sobre4":
+				s.cellar.packets = 2
+				main.ui.open_packet([{"plant": "azul", "n": 2, "kind": ""}, {"plant": "opera", "n": 2, "kind": "shiny"}, {"plant": "pluma", "n": 1, "kind": "new"}]); await frames(40)
+				var pk: PackOpening = main.ui.pack
+				if n == "s_sobre1": pk._drag = true; pk._strip.rotation = -0.16; pk._strip.position.y = -8
+				else:
+					pk._rip(); await frames(70)
+					for i in {"s_sobre2": 0, "s_sobre3": 2, "s_sobre4": 3}[n]: pk._next(1.0); await frames(30)
+					await frames(40)
 			"s_sala_b", "s_banco", "s_meter":
 				s.cellar.up.washer = 3; s.cellar.wash = {"amount": 18250, "t": 0.0, "done": 100}
 				await frames(4)

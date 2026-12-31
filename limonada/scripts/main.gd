@@ -11,7 +11,7 @@ const REACH := 3.2
 # Lo que pone la barra mientras se hace cada cosa.
 const WORK := {"plant": "Plantando", "water": "Regando", "spray": "Echando insecticida", "squash": "Quitando bichos", "harvest": "Recogiendo", "drop_lemons": "Dejando limones",
 	"serve": "Sirviendo", "take_box": "Cogiendo la caja", "unpack": "Poniendo las cosas", "pot_plant": "Plantando", "pot_water": "Regando", "pot_pick": "Cosechando", "pot_trim": "Podando", "tape": "Cogiendo la cinta", "safe": "Girando la rueda", "pack": "Embolsando",
-	"take_bag": "Cogiendo", "store_bags": "Guardando las bolsas", "store_leaves": "Guardando las hojas", "deliver": "Entregando", "shed": "Abriendo", "hatch": "Abriendo", "rug": "Apartando la alfombra", "herb": "Recogiendo", "special_load": "Preparando la jarra", "special_toggle": "Moviendo la jarra", "fill_box": "Llenando la caja", "store_box": "Guardando", "unstore_box": "Cogiendo la caja", "empty_box": "Vaciando", "down": "Bajando", "up": "Subiendo"}
+	"take_bag": "Cogiendo", "store_bags": "Guardando las bolsas", "store_leaves": "Guardando las hojas", "deliver": "Entregando", "shed": "Abriendo", "hatch": "Abriendo", "rug": "Apartando la alfombra", "party_start": "Enchufando la gramola", "party_take": "Cogiendo", "party_give": "Dándoselo", "herb": "Recogiendo", "special_load": "Preparando la jarra", "special_toggle": "Moviendo la jarra", "fill_box": "Llenando la caja", "store_box": "Guardando", "unstore_box": "Cogiendo la caja", "empty_box": "Vaciando", "down": "Bajando", "up": "Subiendo"}
 
 # Partida aparte para probar el sótano sin tocar la normal. Sobrevive al recargar la escena.
 static var trial := false
@@ -45,6 +45,7 @@ var _bob := 0.0
 var _vy := 0.0
 var _kick_hit := false
 var _hinted := false
+var _wet := false
 var _intro: Intro
 
 
@@ -276,23 +277,33 @@ func _physics_process(dt: float) -> void:
 	if free:
 		var v := Input.get_vector("left", "right", "fwd", "back")
 		dir = player.basis * Vector3(v.x, 0, v.y)
-	var on_floor := player.position.y <= 0.021
+	var ground := 0.02 + (Garden.floor_at(player.position) if where == "" and sim.home.has("pool") else 0.0)
+	var on_floor := player.position.y <= ground + 0.001
+	var wet := player.position.y < Garden.WATER - 0.25 and where == ""
 	if free and on_floor and Input.is_action_just_pressed("jump"):
 		_vy = JUMP
 	var speed := RUN if Input.is_action_pressed("run") else WALK
 	if not sim.hands.box.is_empty():
 		speed *= 0.82
+	if wet:
+		speed = minf(speed * 0.55, 3.0)
 	var flat := Vector3(player.velocity.x, 0, player.velocity.z).lerp(dir * speed, minf(1.0, dt * (12.0 if on_floor else 4.0)))
 	_vy = _vy - GRAVITY * dt if not on_floor or _vy > 0.0 else 0.0
+	if wet:
+		_vy = maxf(_vy, -1.6)  # el agua frena la caída
+	if wet != _wet:
+		_wet = wet
+		sounds.play("regar", 0.7 if wet else 1.1)
 	player.velocity = flat + Vector3(0, _vy, 0)
 	player.move_and_slide()
-	if player.position.y <= 0.02:
-		player.position.y = 0.02
+	ground = 0.02 + (Garden.floor_at(player.position) if where == "" and sim.home.has("pool") else 0.0)
+	if player.position.y <= ground:
+		player.position.y = ground
 		_vy = 0.0
 	var moved := Vector2(player.velocity.x, player.velocity.z).length()
 	if on_floor:
 		_bob += dt * moved * 1.9
-	camera.position.y = 1.62 + sin(_bob) * 0.022
+	camera.position.y = 1.62 + sin(_bob) * 0.022 + (0.03 * sin(sim.time * 1.8) if wet else 0.0)
 	if sim.started and not sim.shed_open and not _hinted and sim.time > 100.0 and player.position.distance_to(Garden.SHED_DOOR) < 9.0 and free:
 		_hinted = true
 		ui.toast("Del trastero del abuelo sale un zumbido... y una luz morada", Color("e3d0ff"), 6.0)
@@ -381,6 +392,8 @@ func _things() -> Array[Dictionary]:
 	out.append({"key": "laptop", "pos": Garden.LAPTOP + Vector3(0, 0.15, 0), "action": "ui_net", "arg": null, "label": "Usar el portátil", "time": 0.0})
 	for k: String in Sim.SHOPS:
 		out.append({"key": "shop_" + k, "pos": Sim.shop_point(k, Vector3(0, 1.3, -1.0)), "action": "ui_shop", "arg": k, "label": "Comprar en %s" % Sim.SHOPS[k].name, "time": 0.0})
+	if sim.flat and sim.home.has("pool"):
+		out.append_array(_party_things())
 	if sim.workshop:
 		out.append({"key": "workshop", "pos": Garden.WORKSHOP + Vector3(0, 1.2, -0.2), "action": "factory", "arg": null, "label": "Entrar en el taller", "time": 0.2})
 	if sim.flat:
@@ -401,7 +414,7 @@ func _things() -> Array[Dictionary]:
 			if not sim.cellar.tapes.has(i) and (i != 1 or sim.shed_open):
 				out.append(_tape_thing(i, Garden.TAPES[i]))
 	for o in sim.cellar.orders:
-		if o.accepted:
+		if o.accepted and not o.has("runner"):
 			var have: int = sim.hands.bags.get(o.plant, 0)
 			var ready: bool = have >= o.qty
 			var text := "Entregar (%s)" % Sim.euros(sim.cellar.pay_for(o))
@@ -413,6 +426,27 @@ func _things() -> Array[Dictionary]:
 				ready = false
 				text = "Está llegando"
 			out.append({"key": "buyer%d" % o.id, "pos": o.pos + Vector3(0, 1.3, 0), "action": "deliver" if ready else "", "arg": o.id, "label": text, "time": 0.5})
+	return out
+
+
+# Fiesta: gramola, barra, flores, barbacoa e invitados.
+func _party_things() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var p := sim.party
+	var music := Garden.MUSIC + Vector3(0, 1.0, 0)
+	if p == null:
+		var ready: bool = sim.hour() >= Party.FROM_HOUR and sim.party_day != sim.day
+		out.append({"key": "party", "pos": music, "action": "party_start" if ready else "", "arg": null, "label": "Montar una fiesta (%s)" % Sim.euros(Party.COST) if ready else "Gramola. Por hoy ya basta de fiesta" if sim.party_day == sim.day else "Gramola. Las fiestas empiezan a las 17:00", "time": 0.8})
+		return out
+	out.append({"key": "party", "pos": music, "action": "party_music", "arg": null, "label": "Bajar la música" if p.loud else "Subir la música", "time": 0.2})
+	for s: Array in [["limonada", Garden.BAR, "Coger limonada (quedan %d)" % sim.glasses], ["flor", Garden.FLOWERS, "Coger una flor del sótano"], ["hamburguesa", Garden.GRILL, "Coger una hamburguesa"]]:
+		if s[0] != "hamburguesa" or sim.home.has("bbq"):
+			out.append({"key": "take_" + s[0], "pos": s[1] + Vector3(0, 1.0, 0), "action": "party_take", "arg": s[0], "label": s[2], "time": 0.25})
+	for g in p.guests:
+		if g.want == "" or g.want == "musica":
+			continue
+		var right: bool = Cellar.PLANTS.has(p.hold) if g.want == "flor" else p.hold == g.want
+		out.append({"key": "guest%d" % g.id, "pos": g.pos + Vector3(0, 1.3 + Garden.floor_at(g.pos), 0), "action": "party_give" if right else "", "arg": g.id, "label": "Dársela" if right else {"limonada": "Quiere limonada: está en la barra", "flor": "Quiere una flor: están en la mesa morada", "hamburguesa": "Quiere una hamburguesa: en la barbacoa"}[g.want], "time": 0.3})
 	return out
 
 
@@ -662,6 +696,8 @@ func _phone_signal() -> float:
 	var best := -1.0
 	var near := INF
 	for o in c.orders:
+		if o.has("runner"):
+			continue
 		var spot: Vector3 = Cellar.PLACES[o.place].pos
 		if o.accepted and spot.distance_to(player.position) < near:
 			near = spot.distance_to(player.position)
@@ -848,6 +884,15 @@ func _on_event(kind: String, data: Dictionary) -> void:
 		"trained":
 			ui.toast("%s: ahora nivel %d" % [data.who, data.level], good)
 			_save()
+		"party": ui.toast("¡Empieza la fiesta! Mira qué pide cada uno y llévaselo", good, 7.0)
+		"party_noise": ui.toast("¡Los vecinos han llamado a la policía! Baja la música", bad, 7.0)
+		"party_safe": ui.toast("Ha pasado de largo. Ya puedes subirla otra vez", good, 5.0)
+		"party_fined": ui.toast("Multa por ruido: %s" % Sim.euros(data.fine), bad, 6.0)
+		"party_end":
+			ui.open_party(data)
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			_save()
+		"ran": ui.toast("Tu repartidor trae %s" % Sim.euros(data.amount), secret, 2.5)
 		"letter": ui.toast("Tienes carta de %s" % data.who, good, 5.0)
 		"job_done":
 			ui.toast("%s ha venido a recoger su encargo: + %s" % [data.who, Sim.euros(data.amount)], good, 6.0)

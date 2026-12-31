@@ -30,6 +30,7 @@ var trial_mode := false
 var sim: Sim
 var sounds: Sounds
 var terminal := TerminalUI.new()
+var pack := PackOpening.new()
 
 var _hud: Control
 var _money: Label
@@ -148,6 +149,13 @@ func _ready() -> void:
 	_window(_book, _style(Color("f3e6bf"), 8, 30, 20)).add_child(_book_body)
 	_phone = _full(theme)
 	_build_phone()
+	pack.sounds = sounds
+	pack.another.connect(func() -> void: request.emit("open_packet", null))
+	pack.closed.connect(func() -> void:
+		pack.hide()
+		if not terminal.visible:
+			closed.emit())
+	add_child(pack)
 	_pause = _full(theme)
 	_build_pause()
 	_fade = ColorRect.new()
@@ -155,7 +163,7 @@ func _ready() -> void:
 	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_fade)
-	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pick, _wash, _book, _pause]:
+	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pick, _wash, _book, pack, _pause]:
 		c.hide()
 
 
@@ -407,6 +415,8 @@ func _draw_orders() -> void:
 	var lines: Array[String] = []
 	var fresh := 0
 	for o in sim.cellar.orders:
+		if o.has("runner"):
+			continue
 		if o.accepted:
 			var here: bool = o.pos == Cellar.PLACES[o.place].pos
 			lines.append("%d × %s   %s\n%s: %s" % [o.qty, Cellar.PLANTS[o.plant].name, TerminalUI.clock(o.t), "Te espera" if here else "Vendrá", Cellar.PLACES[o.place].name.to_lower()])
@@ -414,8 +424,12 @@ func _draw_orders() -> void:
 			fresh += 1
 	if fresh > 0:
 		lines.append("Mensajes: %d" % fresh)
+	if sim.party:
+		lines = ["Fiesta  %s\nContentos: %d    Se han cansado: %d" % [TerminalUI.clock(sim.party.t), sim.party.given, sim.party.missed]]
+		if sim.party.noise > 0.0:
+			lines.append("¡Baja la música!  %d s" % ceili(sim.party.noise))
 	for j: Dictionary in sim.jobs:
-		if j.accepted:
+		if j.accepted and not sim.party:
 			lines.append("%s: %d de %d%s" % [j.who, j.given, j.n, "  ¡último día!" if sim.day >= j.until else ""])
 	if sim.special.left > 0:
 		lines.append("Jarra especial: %d%s" % [sim.special.left, "" if sim.special.on else " (escondida)"])
@@ -665,7 +679,9 @@ func _phone_orders(v: Node) -> void:
 		h.add_child(right)
 		_label(right, Sim.euros(c.pay_for(o)), 18, Color("2f8a4a"))
 		_phone_timers[o.id] = _label(right, "", 15, GREY)
-		if o.accepted:
+		if o.has("runner"):
+			_label(body, "Lo lleva tu repartidor", 16, Color("2f8a4a"))
+		elif o.accepted:
 			var risky := c.danger(spot.pos) >= 1.0
 			_label(body, "Policía cerca: espera" if risky else "Te espera" if o.pos == spot.pos else "Está de camino", 16, Color("c0392b") if risky else Color("5b3fa0"))
 		else:
@@ -1323,6 +1339,11 @@ func open_flat(day: int) -> void:
 
 
 ## La casa, terminada.
+func open_party(d: Dictionary) -> void:
+	var how := "¡La fiesta del año!" if d.fun > 0.85 else "¡Menuda fiesta!" if d.fun > 0.6 else "No ha estado mal" if d.fun > 0.3 else "Un poco sosa..."
+	_story(how, "Peticiones atendidas: %d\nInvitados que se cansaron de esperar: %d\n\nPropinas: %s%s\n\n%s" % [d.given, d.missed, Sim.euros(d.tips), "\nY una multa por ruido." if d.fined else "", "Mañana todo el barrio hablará de ti: sube tu fama." if d.fun > 0.3 else "Otro día saldrá mejor."], "Recoger los vasos")
+
+
 func open_finished() -> void:
 	_story("Casa terminada", "No falta de nada. Tus padres han venido a verla y no encuentran nada de lo que quejarse.\n\nPapá: «Con limonada. Todo esto, con limonada.»\nMamá: «Déjalo, que me gusta la piscina.»\n\nPuedes seguir jugando todo lo que quieras.", "Seguir jugando")
 
@@ -1550,51 +1571,10 @@ func open_safe() -> void:
 	_story("La caja fuerte", "Dentro hay %s en billetes viejos, muy doblados, y una regadera dorada con una nota:\n\n«Con esta no se seca nada. Úsala bien, que era de mi abuelo.»\n\nDesde ahora el agua dura el doble, en el huerto y en el sótano." % Sim.euros(Cellar.SAFE_CASH), "Llevártela")
 
 
-## Sobre recién abierto: las cartas están boca abajo y se giran una a una.
+## Sobre recién abierto, a toda pantalla.
 func open_packet(cards: Array) -> void:
-	_empty(_pick_body)
-	_label(_pick_body, "Toca cada carta para darle la vuelta", 25).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	_pick_body.add_child(row)
-	var left := [cards.size()]
-	var done := _button(_pick_body, "Guardar las semillas", func() -> void:
-		_pick.hide()
-		if not terminal.visible:
-			closed.emit())
-	done.disabled = true
-	for d: Dictionary in cards:
-		var b := _button(row, "?", func() -> void: pass)
-		b.custom_minimum_size = Vector2(210, 270)
-		b.add_theme_font_size_override("font_size", 70)
-		_paint(b, Color("5b3fa0"), Color.WHITE)
-		b.pressed.connect(func() -> void:
-			if b.text == "":
-				return
-			b.text = ""
-			sounds.play("logro" if d.kind != "" else "recoger")
-			var back: Color = {"shiny": Color("ffd84a"), "new": Color("a6e3a1")}.get(d.kind, Color("e7eaee"))
-			b.pivot_offset = b.size / 2
-			var t := b.create_tween()
-			t.tween_property(b, "scale:x", 0.05, 0.10)
-			t.tween_callback(func() -> void:
-				_paint(b, back, INK)
-				var v := VBoxContainer.new()
-				v.set_anchors_preset(Control.PRESET_FULL_RECT)
-				v.alignment = BoxContainer.ALIGNMENT_CENTER
-				b.add_child(v)
-				_label(v, {"shiny": "¡BRILLANTE!", "new": "¡Nueva!"}.get(d.kind, ""), 20, Color("8a5a00") if d.kind == "shiny" else Color("2f6b3c")).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				_picture(v, "p_" + d.plant, Vector2(150, 130))
-				_label(v, Cellar.PLANTS[d.plant].name, 20).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				_label(v, "%d semilla%s" % [d.n, "s" if d.n > 1 else ""], 16, GREY).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				_ignore_mouse(v))
-			t.tween_property(b, "scale:x", 1.12, 0.12)
-			t.tween_property(b, "scale:x", 1.0, 0.08)
-			left[0] -= 1
-			done.disabled = left[0] > 0)
-	_pick.move_to_front()
-	_pick.show()
+	_bag.hide()
+	pack.open(cards, sim.cellar.packets)
 
 
 ## Un vecino con historia ha recibido lo suyo.
@@ -1739,14 +1719,14 @@ func open_pause() -> void:
 
 
 func close_all() -> void:
-	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pick, _wash, _book, _pause]:
+	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pick, _wash, _book, pack, _pause]:
 		c.hide()
 	_waiting = ""
 	_hud.show()
 
 
 func busy() -> bool:
-	return packing or _shop.visible or _dad.visible or _note.visible or _report.visible or terminal.visible or _phone.visible or _pick.visible or _wash.visible or _book.visible or _pause.visible
+	return packing or _shop.visible or _dad.visible or _note.visible or _report.visible or terminal.visible or _phone.visible or _pick.visible or _wash.visible or _book.visible or pack.visible or _pause.visible
 
 
 func paused() -> bool:

@@ -30,6 +30,7 @@ const MARKET := {
 	"helper": {"name": "Ayudante (30 € al día)", "cost": [15000, 25000, 40000], "cred": 6},
 	"packer": {"name": "Embolsadora automática", "cost": [12000], "cred": 4},
 	"cutter": {"name": "Dron podador", "cost": [16000], "cred": 5},
+	"runner": {"name": "Repartidor (se queda el 20 %)", "cost": [15000], "cred": 7},
 	"sack": {"name": "Bolsa de deporte (llevas 40)", "cost": [8000], "cred": 4},
 	"lamp": {"name": "Focos potentes", "cost": [12000]},
 	"drip": {"name": "Riego por goteo", "cost": [15000]},
@@ -38,7 +39,7 @@ const MARKET := {
 # pay: multiplicador. Cuanto más a la vista, mejor pagan.
 const PLACES := [
 	{"name": "Detrás de la casa", "pos": Vector3(-2.0, 0, -14.2), "from": Vector3(-20, 0, -14.2), "pay": 1.0, "face": 0.0},
-	{"name": "Junto al seto", "pos": Vector3(9.2, 0, -9.0), "from": Vector3(9.2, 0, -21), "pay": 1.15, "face": -PI / 2},
+	{"name": "En la verja de atrás", "pos": Vector3(9.0, 0, -13.6), "from": Vector3(24, 0, -13.6), "pay": 1.15, "face": -PI / 2},
 	{"name": "Detrás de Hogar y Vasos", "pos": Vector3(32.3, 0, -2.0), "from": Vector3(32.3, 0, -21), "pay": 1.2, "face": 0.0},
 	{"name": "Al lado del coche naranja", "pos": Vector3(-8.6, 0, 9.95), "from": Vector3(-22, 0, 9.95), "pay": 1.5, "face": PI},
 	{"name": "Al otro lado de la calle", "pos": Vector3(-8.0, 0, 19.7), "from": Vector3(-23, 0, 19.7), "pay": 1.4, "face": PI},
@@ -95,6 +96,8 @@ const TAPES := [
 ]
 const SAFE_CASH := 50000
 const PACKER_TIME := 2.5
+const RUN_TIME := 14.0  # lo que tarda el repartidor en cada pedido
+const RUN_CUT := 0.2
 const CUTTER_TIME := 3.0
 const HELP_KEEP := 4  # hojas de cada planta que ni ayudantes ni máquina embolsan, para cruces
 const HELP_LEAVES := 40
@@ -123,7 +126,7 @@ var leaves := {}
 var bags := {}
 var known: Array = ["azul"]
 var delivered := 0
-var up := {"pot": 0, "lamp": 0, "drip": 0, "phone": 0, "room": 0, "helper": 0, "sack": 0, "packer": 0, "cutter": 0, "washer": 0}
+var up := {"pot": 0, "lamp": 0, "drip": 0, "phone": 0, "room": 0, "helper": 0, "sack": 0, "packer": 0, "cutter": 0, "washer": 0, "runner": 0}
 var quality := {}  # calidad media de lo que tienes de cada planta
 var packets := 0
 var packs_dry := 0  # sobres seguidos sin brillante
@@ -131,7 +134,7 @@ var shiny := {}  # plantas brillantes encontradas
 var wash := {"amount": 0, "t": 0.0, "done": 0}  # céntimos dentro, resto y lo limpiado en esta tanda
 var tapes := {}
 var safe_open := false  # y con ella, la regadera dorada
-var machines := {"packer": true, "cutter": true}  # encendidas o apagadas
+var machines := {"packer": true, "cutter": true, "runner": true}  # encendidas o apagadas
 var story := {}  # pasos hechos de cada cliente de STORY
 var stats := {"planted": 0, "picked": 0, "packed": 0, "failed": 0, "caught": 0, "laundered": 0}
 var pots: Array = []
@@ -147,6 +150,7 @@ var _next_story := 40.0
 var _next_bulk := 60.0
 var helpers: Array[Dictionary] = []  # {kind, pot, plant, t}: qué hace cada ayudante
 var _no_bags := false
+var runner := {"id": -1, "t": 0.0, "qty": 0, "plant": ""}  # pedido que lleva
 var helper_speed := 1.0  # según su nivel; lo pone Sim
 var packer_t := 0.0  # cuánto lleva con la bolsa de ahora; 0 si está parada
 var cutter := {"pot": -1, "t": 0.0}  # maceta a la que va el dron
@@ -200,6 +204,7 @@ func tick(dt: float, tempting := false) -> void:
 	for i: int in up.helper:
 		_tick_helper(helpers[i], dt * helper_speed)
 	_tick_machines(dt)
+	_tick_runner(dt)
 	for l in leaving:
 		l.t -= dt
 		if l.t <= 0.0:
@@ -402,6 +407,41 @@ func pay_for(o: Dictionary) -> int:
 	return int(o.pay * worth(o.plant) / 50.0) * 50
 
 
+# Lleva los pedidos normales con lo que hay en la estantería. Los vecinos, el mayorista
+# y los que ya has aceptado tú son cosa tuya. Si hay policía cerca, espera.
+func _tick_runner(dt: float) -> void:
+	if up.runner < 1:
+		return
+	if runner.id >= 0:
+		var o := _order(runner.id)
+		if o.is_empty():
+			_add(bags, runner.plant, runner.qty)
+			runner.id = -1
+			return
+		runner.t -= dt
+		if runner.t > 0.0 or o.pos != PLACES[o.place].pos or cop_near(o.pos):
+			o.t = maxf(o.t, 5.0)
+			return
+		var pay := int(pay_for(o) * (1.0 - RUN_CUT) / 10.0) * 10
+		cash += pay
+		delivered += 1
+		_send_away(o, TAKE_TIME + SHOW_TIME, true)
+		orders.erase(o)
+		runner.id = -1
+		event.emit("ran", {"amount": pay})
+		return
+	if not machines.runner:
+		return
+	for o in orders:
+		if not o.accepted and o.get("who", "") == "" and bags.get(o.plant, 0) >= o.qty:
+			o.accepted = true
+			o.runner = true
+			o.t = DELIVER_TIME
+			_add(bags, o.plant, -o.qty)
+			runner = {"id": o.id, "t": RUN_TIME, "qty": o.qty, "plant": o.plant}
+			return
+
+
 func _harvest_to_rack(p: Dictionary) -> void:
 	_blend(p.plant, p, null)
 	_add(leaves, p.plant, YIELD)
@@ -524,6 +564,9 @@ func danger(pos: Vector3) -> float:
 
 # Al dormir se olvidan los pedidos y las plantas regadas crecen.
 func overnight() -> void:
+	if runner.id >= 0:
+		_add(bags, runner.plant, runner.qty)
+		runner.id = -1
 	orders.clear()
 	leaving.clear()
 	cop = {}
@@ -708,7 +751,7 @@ func leaf_total(plant: String, sim: Sim) -> int:
 func bags_needed(plant: String, sim: Sim) -> int:
 	var n := 0
 	for o in orders:
-		if o.accepted and o.plant == plant:
+		if o.accepted and o.plant == plant and not o.has("runner"):
 			n += o.qty
 	return maxi(0, n - sim.hands.bags.get(plant, 0))
 
@@ -875,6 +918,8 @@ func _market_cart(cart: Variant, sim: Sim) -> String:
 
 func _deliver(id: Variant, sim: Sim) -> String:
 	var o := _order(id)
+	if o.has("runner"):
+		return "De este se encarga tu repartidor"
 	if o.is_empty() or not o.accepted:
 		return "Aquí no hay nadie esperando"
 	if o.pos.distance_to(PLACES[o.place].pos) > 0.3:
@@ -970,6 +1015,7 @@ func goal(sim: Sim) -> String:
 	if known.size() < 2: return "Compra semillas de Risa Verde en el ordenador viejo"
 	if known.size() < 3: return "Cruza Nube Azul y Risa Verde en la mesa de cruces"
 	if delivered >= Sim.SPECIAL_AFTER and sim.stats.get("special", 0) == 0: return "Lleva una bolsa a la jarra especial, junto a la mesa de limonada"
+	if delivered >= MARKET.runner.cred and up.runner == 0: return "Contrata un repartidor en el ordenador viejo y olvídate de los pedidos normales"
 	if delivered >= MARKET.helper.cred and up.helper == 0: return "Contrata un ayudante para el sótano en el ordenador viejo"
 	for o in orders:
 		if STORY.has(o.get("who", "")): return "%s quiere %d × %s" % [STORY[o.who].name, o.qty, PLANTS[o.plant].name]
