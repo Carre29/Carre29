@@ -6,7 +6,7 @@ extends RefCounted
 
 signal event(kind: String, data: Dictionary)
 
-const SAVE_VERSION := 14
+const SAVE_VERSION := 15
 
 # --- Equilibrio ---
 const DAY_TIME := 900.0  # segundos con la calle abierta, de 9 a 21 h
@@ -48,17 +48,30 @@ const PICKER_TIME := 1.2
 const PICKER_LOAD := 12  # limones que junta antes de volver al cajón
 # Para tu casa. place: "in" dentro, "out" en el jardín.
 const HOME := {
-	"bed": {"name": "Cama de verdad", "desc": "Adiós al colchón. Si duermes en casa, tu fama sube 0,2 cada mañana.", "cost": 6000, "place": "in", "icon": "cama"},
-	"sofa": {"name": "Sofá y mesita", "desc": "Para ti y tus colegas.", "cost": 8000, "place": "in", "icon": "sofa"},
-	"tv": {"name": "Tele", "desc": "Con su mueble.", "cost": 12000, "place": "in", "icon": "mueble_tv"},
-	"rug": {"name": "Alfombra y lámpara", "desc": "Esta alfombra no esconde nada. De momento.", "cost": 4500, "place": "in", "icon": "lampara"},
-	"plants": {"name": "Plantas", "desc": "De las legales.", "cost": 2000, "place": "in", "icon": "planta"},
-	"pictures": {"name": "Cuadros", "desc": "Paredes menos tristes.", "cost": 1500, "place": "in", "icon": "cuadro1"},
-	"table": {"name": "Mesa y sillas", "desc": "Para comer sentado, como un adulto.", "cost": 5000, "place": "in", "icon": "mesa_comedor"},
-	"kitchen": {"name": "Cocina", "desc": "Con nevera. Mamá ya no tiene que traerte táperes.", "cost": 15000, "place": "in", "icon": "cocina"},
-	"books": {"name": "Librería", "desc": "Algún libro caerá.", "cost": 4000, "place": "in", "icon": "libreria"},
-	"fish": {"name": "Acuario", "desc": "Cuatro peces que no te piden nada.", "cost": 9000, "place": "in", "icon": "acuario"},
-	"arcade": {"name": "Máquina recreativa", "desc": "La que no te compraron de pequeño.", "cost": 20000, "place": "in", "icon": "recreativa"},
+	# size: hueco en el suelo (ancho, fondo). wall: va en la pared. flat: se puede pisar.
+	"bed": {"name": "Cama de verdad", "desc": "Adiós al colchón. Si duermes en casa, tu fama sube 0,2 cada mañana.", "cost": 6000, "place": "in", "model": "cama", "size": Vector2(1.72, 2.12)},
+	"sofa": {"name": "Sofá de cuero", "desc": "Tres plazas, algo gastado.", "cost": 7000, "place": "in", "model": "sofa", "size": Vector2(2.1, 0.95)},
+	"armchair": {"name": "Sillón", "desc": "A juego con el sofá.", "cost": 3500, "place": "in", "model": "sillon", "size": Vector2(0.98, 0.95)},
+	"coffee": {"name": "Mesa de centro", "desc": "Con revistas que nadie lee.", "cost": 2000, "place": "in", "model": "mesita", "size": Vector2(1.1, 0.6)},
+	"tv": {"name": "Tele con mueble", "desc": "Se enciende y se apaga.", "cost": 12000, "place": "in", "model": "tele", "size": Vector2(1.7, 0.46)},
+	"rug": {"name": "Alfombra", "desc": "Esta no esconde nada. De momento.", "cost": 2500, "place": "in", "model": "alfombra", "size": Vector2(2.6, 1.8), "flat": true},
+	"lamp": {"name": "Lámpara de pie", "desc": "Da luz de verdad.", "cost": 2000, "place": "in", "model": "lampara", "size": Vector2(0.4, 0.4)},
+	"plants": {"name": "Planta", "desc": "De las legales.", "cost": 1000, "place": "in", "model": "planta", "size": Vector2(0.5, 0.5)},
+	"table": {"name": "Mesa de comedor", "desc": "Para comer sentado, como un adulto.", "cost": 4000, "place": "in", "model": "mesa", "size": Vector2(1.5, 0.85)},
+	"chair": {"name": "Silla", "desc": "Compra las que quieras.", "cost": 800, "place": "in", "model": "silla", "size": Vector2(0.46, 0.5)},
+	"kitchen": {"name": "Cocina", "desc": "Mamá ya no tiene que traerte táperes.", "cost": 12000, "place": "in", "model": "cocina", "size": Vector2(2.44, 0.68)},
+	"fridge": {"name": "Nevera", "desc": "Con notas en la puerta.", "cost": 5000, "place": "in", "model": "nevera", "size": Vector2(0.76, 0.74)},
+	"books": {"name": "Librería", "desc": "Algún libro caerá.", "cost": 4000, "place": "in", "model": "libreria", "size": Vector2(1.14, 0.34)},
+	"shelf": {"name": "Estante", "desc": "Va colgado en la pared.", "cost": 1200, "place": "in", "model": "estante", "size": Vector2(1.0, 0.25), "wall": true},
+	"dresser": {"name": "Cómoda", "desc": "Seis cajones y una foto.", "cost": 3000, "place": "in", "model": "comoda", "size": Vector2(1.14, 0.54)},
+	"pictures": {"name": "Cuadro", "desc": "Un paisaje que no es de aquí.", "cost": 900, "place": "in", "model": "cuadro", "size": Vector2(0.92, 0.1), "wall": true},
+	"neon": {"name": "Neón de limón", "desc": "Para la pared. Brilla.", "cost": 4500, "place": "in", "model": "neon", "size": Vector2(0.86, 0.1), "wall": true},
+	"fish": {"name": "Acuario", "desc": "Tres peces que no te piden nada.", "cost": 9000, "place": "in", "model": "acuario", "size": Vector2(1.2, 0.46)},
+	"arcade": {"name": "Máquina recreativa", "desc": "La que no te compraron de pequeño.", "cost": 20000, "place": "in", "model": "recreativa", "size": Vector2(0.72, 0.82)},
+	"guitar": {"name": "Guitarra y ampli", "desc": "Los vecinos ya lo saben.", "cost": 6000, "place": "in", "model": "guitarra", "size": Vector2(0.56, 0.5)},
+	"bar": {"name": "Mueble bar", "desc": "Aquí la limonada se sirve en copa.", "cost": 9000, "place": "in", "model": "bar", "size": Vector2(1.4, 0.56)},
+	"billiard": {"name": "Billar", "desc": "Ocupa medio salón y merece la pena.", "cost": 25000, "place": "in", "model": "billar", "size": Vector2(2.42, 1.36)},
+	"desk": {"name": "Escritorio con portátil", "desc": "Para llevar el negocio desde casa.", "cost": 0, "place": "gift", "model": "escritorio", "size": Vector2(1.26, 0.64)},
 	"gnome": {"name": "Gnomo", "desc": "Vigila el jardín. O eso dice.", "cost": 1000, "place": "out", "icon": "gnomo"},
 	"bbq": {"name": "Barbacoa", "desc": "En el jardín de atrás. En las fiestas, los invitados piden hamburguesas.", "cost": 7000, "place": "out", "icon": "barbacoa"},
 	"pool": {"name": "Piscina", "desc": "En el jardín de atrás, con agua de verdad: te puedes bañar. Y con ella puedes montar fiestas.", "cost": 30000, "place": "out", "icon": "piscina"},
@@ -81,8 +94,10 @@ const CLOTHES := {
 	"pistola_agua": {"name": "Pistola de agua", "desc": "Riega de lejos y moja a quien quieras. Con la tecla de la patada.", "cost": 6000, "slot": "hand"},
 	"bate": {"name": "Bate de goma", "desc": "Como la patada, pero salen volando.", "cost": 8000, "slot": "hand"},
 }
-const WORKSHOP := 80000  # el taller, detrás de tu casa
-const HOME_FAME := 0.2  # fama mínima que da cada cosa de la casa
+const ROOM := Vector2(10, 8)  # tamaño de la casa por dentro
+const DOOR := Vector2(3.6, 3.3)  # delante de la puerta no se ponen muebles
+const MOST_FURNITURE := 60
+const HOME_FAME := 0.13  # fama mínima que da cada cosa de la casa
 const SLEEP_FROM := 18.0  # hora a la que ya puedes terminar el día
 const CRATE_MAX := 150  # limones que caben junto a la mesa
 const BOX_LEMONS := 100
@@ -210,10 +225,10 @@ var hands := {"lemons": 0, "box": {}, "bags": {}, "leaves": {}}
 var boxes: Array = []  # {id, pos, items} en el suelo
 var parcels: Array = []  # cajas pagadas que aún no han llegado
 var cellar: Cellar
-var workshop := false
+var furni: Array = []  # muebles: {id, k, x, y, z, r, on, lit}
+var rival: Rival
 var party: Party = null  # fiesta en marcha
 var party_day := 0  # último día que hubo una
-var factory := Factory.new()
 
 # Personas y vehículos: no se guardan, vuelven a aparecer solos.
 var customers: Array[Dictionary] = []
@@ -237,6 +252,9 @@ func _init(seed_value := -1) -> void:
 	else:
 		rng.randomize()
 	cellar = Cellar.new(rng)
+	rival = Rival.new(rng)
+	cellar.rival = rival
+	rival.event.connect(_on_rival)
 	cellar.event.connect(func(kind: String, data: Dictionary) -> void: event.emit(kind, data))
 	today = _new_log()
 	for i in 3:
@@ -280,8 +298,7 @@ func tick(dt: float) -> void:
 		party.tick(dt, self)
 		if party.over:
 			_end_party()
-	if workshop:
-		factory.tick(dt, self)
+	rival.tick(dt, self)
 	_tick_happening(dt)
 	_tick_customers(dt)
 	_tick_thief(dt)
@@ -553,7 +570,7 @@ func _tick_customers(dt: float) -> void:
 		_next_customer -= dt
 	if _next_customer <= 0.0:
 		var pace: float = CROWD[up.sign] * (1.0 + 0.1 * rep) * (HAPPENINGS[happening.kind][1] if not happening.is_empty() else 1.0) * (SPECIAL_CROWD if special.on else 1.0) * (1.25 if style == "fiesta" else 1.0) * (1.1 if wear.body == "limon" else 1.0)
-		_next_customer = CUSTOMER_EVERY / pace * rng.randf_range(0.6, 1.4) * lerpf(2.4, 1.0, practice())
+		_next_customer = CUSTOMER_EVERY / (pace * rival.crowd()) * rng.randf_range(0.6, 1.4) * lerpf(2.4, 1.0, practice())
 		var side := 1.0 if rng.randf() < 0.5 else -1.0
 		_add_customer(side)
 	# El siguiente espera a que el de delante coja lo suyo y se aparte.
@@ -947,6 +964,12 @@ func train_cost(k: String) -> int:
 	return TRAIN[k][levels[k] - 1] if levels[k] <= TRAIN[k].size() else -1
 
 
+func _on_rival(kind: String, data: Dictionary) -> void:
+	if kind == "duel_end" and data.has("prize"):
+		money += data.prize
+	event.emit(kind, data)
+
+
 func _end_party() -> void:
 	var p := party
 	p._put_back(self)
@@ -1091,6 +1114,8 @@ func can_sleep() -> bool:
 
 # Pasa la noche: resumen, sueldos y las plantas siguen creciendo.
 func _sleep(arg: Variant = null) -> String:
+	if not rival.duel.is_empty():
+		return "Termina el duelo"
 	if party:
 		return "No puedes dejar a los invitados solos"
 	if not can_sleep():
@@ -1136,6 +1161,10 @@ func _sleep(arg: Variant = null) -> String:
 		rep = minf(5.0, rep + 0.2)
 	cellar.overnight()
 	event.emit("day_end", report)
+	# A los Agrios les molesta que te vaya bien: aparecen a la mañana siguiente de mudarte.
+	rival.morning()
+	if flat and hatch_open and not rival.on:
+		rival.begin()
 	_post()
 	return ""
 
@@ -1284,7 +1313,7 @@ func act(action: String, arg: Variant = null) -> String:
 		"party_start":
 			if not flat or not home.has("pool"):
 				return "Para una fiesta hace falta piscina"
-			if party or party_day == day:
+			if party or party_day == day or not rival.duel.is_empty():
 				return "Por hoy ya ha habido bastante fiesta"
 			if hour() < Party.FROM_HOUR:
 				return "Las fiestas empiezan a partir de las 17 h"
@@ -1297,20 +1326,22 @@ func act(action: String, arg: Variant = null) -> String:
 			event.emit("party", {})
 		"party_take", "party_give", "party_music":
 			return party.act(action, arg, self) if party else "Ahora no hay fiesta"
-		"workshop":
-			if not flat:
-				return "Primero necesitas tu casa"
-			if workshop or money < WORKSHOP:
-				return "Te faltan %s" % euros(WORKSHOP - money)
-			money -= WORKSHOP
-			today.spent += WORKSHOP
-			workshop = true
-			factory.starter()
-			event.emit("workshop", {})
-		"fac_place", "fac_remove":
-			return factory.act(action, arg, self) if workshop else "Todavía no tienes taller"
+		"duel_start", "duel_add", "duel_quit", "zone_gift":
+			return rival.act(action, arg, self)
 		"train":
 			return _train(arg)
+		"place":
+			return _place(arg)
+		"store":
+			var f := _piece(arg)
+			if f.is_empty() or not f.on:
+				return "Ese mueble ya no está"
+			f.on = false
+		"light":
+			var f := _piece(arg)
+			if f.is_empty():
+				return "Ese mueble ya no está"
+			f.lit = not f.lit
 		"style":
 			return _choose_style(arg)
 		"wear":
@@ -1620,29 +1651,111 @@ func _bank(clean: int) -> void:
 # La casa de al lado: mismo negocio, el doble de huerto.
 func _move_in() -> void:
 	flat = true
+	_add_piece("desk", [-4.64, 0.0, 1.6, PI / 2])
 	for i in 2:
 		plots[FIRST + i].owned = true
 
 
+# Muebles: se compran las veces que quieras y luego se colocan. Lo del jardín, una vez.
 func _furnish(item: Variant) -> String:
-	if not item is String or not HOME.has(item) or home.has(item):
-		return "Eso ya lo tienes"
+	if not item is String or not HOME.has(item) or HOME[item].place == "gift":
+		return "Eso no se vende"
 	var d: Dictionary = HOME[item]
+	if d.place == "out" and home.has(item):
+		return "Eso ya lo tienes"
 	if not flat:
 		return "Primero necesitas tu casa"
+	if furni.size() >= MOST_FURNITURE:
+		return "Ya no te caben más muebles"
 	if money < d.cost:
 		return "Te faltan %s" % euros(d.cost - money)
 	money -= d.cost
 	today.spent += d.cost
+	var before := home_left()
 	home[item] = true
+	if d.place == "in":
+		_add_piece(item)
 	rep = maxf(rep, fame_floor())
-	event.emit("furnish", {"name": d.name, "all": home_left() == 0})
+	event.emit("furnish", {"name": d.name, "item": item, "all": before > 0 and home_left() == 0})
 	return ""
+
+
+func _add_piece(k: String, at := []) -> void:
+	furni.append({"id": _next_id, "k": k, "x": at[0] if at else 0.0, "y": at[1] if at else 0.0, "z": at[2] if at else 0.0, "r": at[3] if at else 0.0, "on": not at.is_empty(), "lit": true})
+	_next_id += 1
+
+
+func _piece(id: Variant) -> Dictionary:
+	for f: Dictionary in furni:
+		if id is int and f.id == id:
+			return f
+	return {}
+
+
+## Muebles de ese tipo guardados, sin colocar.
+func stored(k: String) -> Array:
+	return furni.filter(func(f: Dictionary) -> bool: return f.k == k and not f.on)
+
+
+# arg = [id, x, y, z, giro]
+func _place(arg: Variant) -> String:
+	if not (arg is Array and arg.size() == 5) or arg.slice(1).any(func(v: Variant) -> bool: return not v is float or not is_finite(v)):
+		return "Sitio incorrecto"
+	var f := _piece(arg[0])
+	if f.is_empty():
+		return "Ese mueble ya no está"
+	if not fits(f.k, Vector2(arg[1], arg[3]), arg[4], f.id):
+		return "Ahí no cabe"
+	f.merge({"x": arg[1], "y": clampf(arg[2], 0.0, 2.4) if HOME[f.k].has("wall") else 0.0, "z": arg[3], "r": arg[4], "on": true}, true)
+	return ""
+
+
+static func _corners(at: Vector2, size: Vector2, r: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		out.append(at + (c * size / 2).rotated(-r))
+	return out
+
+
+## ¿Cabe un mueble ahí? Dentro de la casa, sin pisar otros ni tapar la puerta.
+func fits(k: String, at: Vector2, r: float, but := -1) -> bool:
+	var d: Dictionary = HOME[k]
+	if d.has("wall"):
+		return absf(at.x) <= ROOM.x / 2 and absf(at.y) <= ROOM.y / 2
+	var mine := _corners(at, d.size, r)
+	for p in mine:
+		if absf(p.x) > ROOM.x / 2 - 0.02 or absf(p.y) > ROOM.y / 2 - 0.02:
+			return false
+	if d.has("flat"):
+		return true
+	if _touch(mine, _corners(DOOR, Vector2(1.2, 1.3), 0.0)):
+		return false
+	for f: Dictionary in furni:
+		var o: Dictionary = HOME[f.k]
+		if f.on and f.id != but and not o.has("flat") and not o.has("wall") and _touch(mine, _corners(Vector2(f.x, f.z), o.size, f.r)):
+			return false
+	return true
+
+
+# Dos rectángulos girados se tocan si ningún eje los separa.
+static func _touch(a: PackedVector2Array, b: PackedVector2Array) -> bool:
+	for q: PackedVector2Array in [a, b]:
+		for i in 2:
+			var axis := (q[i + 1] - q[i]).normalized()
+			var lo := [INF, INF]
+			var hi := [-INF, -INF]
+			for w in 2:
+				for p: Vector2 in [a, b][w]:
+					lo[w] = minf(lo[w], p.dot(axis))
+					hi[w] = maxf(hi[w], p.dot(axis))
+			if hi[0] <= lo[1] + 0.03 or hi[1] <= lo[0] + 0.03:
+				return false
+	return true
 
 
 ## Cosas de la casa que faltan.
 func home_left() -> int:
-	return HOME.keys().filter(func(k: String) -> bool: return not home.has(k)).size()
+	return HOME.keys().filter(func(k: String) -> bool: return HOME[k].place != "gift" and not home.has(k)).size()
 
 
 ## Una casa bonita da buena fama: nunca baja de aquí.
@@ -1685,10 +1798,13 @@ func goal() -> String:
 	if cellar.delivered >= 2 and cellar.up.phone == 0: return "Compra un móvil en el mercado negro (%s)" % euros(Cellar.MARKET.phone.cost[0])
 	if family == 2 and not flat and (money > DREAM / 3 or cellar.delivered >= 15): return "Ahorra %s para mudarte (portátil, Mi casa)" % euros(DREAM)
 	if flat and not home.has("bed"): return "Entra en tu casa y compra una cama de verdad"
-	if flat and home.has("bed") and not workshop and money > WORKSHOP / 3: return "Ahorra %s para un taller y monta tu fábrica (portátil, Mi casa)" % euros(WORKSHOP)
+	if not rival.attack.is_empty(): return "¡Los Agrios están en %s! Ve a echarlos: %s" % [Rival.ZONES[rival.attack.place], Cellar.PLACES[rival.attack.place].name]
 	if party: return "Lleva a cada invitado lo que pide"
 	if home.has("pool") and stats.get("parties", 0) == 0: return "Monta una fiesta: desde las 17 h, en la gramola del jardín de atrás"
+	if rival.on and rival.final_ready() and not rival.challenged: return "Todo el barrio está contigo: reta a %s en su puesto, enfrente de tu casa" % rival.boss().name
+	if rival.on and rival.won == 0 and not rival.challenged: return "Reta a %s en su puesto, al otro lado de la calle" % rival.boss().name
 	var next := cellar.goal(self)
+	if next == "" and rival.on: return "Hazte con el barrio: las seis zonas al 70 % (móvil, Barrio)"
 	if next == "" and flat and home_left() > 0: return "Termina tu casa: faltan %d cosas" % home_left()
 	return next if next != "" else "Lo tienes todo. El abuelo estaría orgulloso"
 
@@ -1699,7 +1815,7 @@ static func euros(cents: int) -> String:
 
 # --------------------------------------------------------------- Guardado ---
 
-const SAVED: Array[String] = ["party_day", "levels", "workshop", "jobs", "style", "styles", "closet", "wear", "herbs", "home", "special", "rug_moved", "store", "flat", "shipped", "started", "time", "day", "day_t", "today", "money", "price", "lemons", "cups", "glasses", "spray",
+const SAVED: Array[String] = ["furni", "party_day", "levels", "jobs", "style", "styles", "closet", "wear", "herbs", "home", "special", "rug_moved", "store", "flat", "shipped", "started", "time", "day", "day_t", "today", "money", "price", "lemons", "cups", "glasses", "spray",
 	"saplings", "rep", "family", "has_key", "shed_open", "hatch_open", "up", "stats", "plots", "staff", "hands", "boxes", "parcels"]
 
 
@@ -1712,7 +1828,7 @@ func to_dict() -> Dictionary:
 	for b: Dictionary in truck.get("load", []):
 		d.parcels.append(b.duplicate(true))
 	d.cellar = cellar.to_dict()
-	d.factory = factory.to_dict()
+	d.rival = rival.to_dict()
 	return d
 
 
@@ -1727,8 +1843,8 @@ func _migrate(old: Dictionary) -> Dictionary:
 	d.plots = old.get("plots", plots).duplicate(true)
 	for i in range(d.plots.size(), PLOTS.size()):
 		d.plots.append(plots[i].duplicate())
-	if old.get("version") in [9, 10, 11, 12, 13]:
-		return d
+	if old.get("version") in [9, 10, 11, 12, 13, 14]:
+		return _own_furniture(d, old)
 	if old.get("version") == 8:
 		return _from_two_places(d, old)
 	if old.get("flat", false):
@@ -1747,6 +1863,32 @@ func _migrate(old: Dictionary) -> Dictionary:
 			d.up[k] = old.up.get(k, 0)
 		d.has_key = old.up.get("key", 0) > 0
 		d.shed_open = d.has_key
+	return d
+
+
+# Hasta la versión 18 los muebles tenían sitio fijo y había un taller.
+func _own_furniture(d: Dictionary, old: Dictionary) -> Dictionary:
+	if old.get("workshop", false):
+		d.money += 80000
+		var parts := {"cinta": 300, "tolva": 8000, "prensa": 10000, "mezcla": 16000, "embotella": 12000, "etiqueta": 14000, "divisor": 2500, "salida": 4000}
+		var worth := -34900  # lo que traía de serie
+		for c: Variant in old.get("factory", {}).get("cells", []):
+			if c is Array and c.size() == 2:
+				worth += parts.get(c[0], 0)
+		d.money += maxi(0, worth)
+	if not old.get("flat", false) or old.has("furni"):
+		return d
+	var had: Dictionary = old.get("home", {})
+	var spots := {"bed": [["bed", -3.9, -2.85, 0.0]], "sofa": [["sofa", 0.6, -0.6, PI], ["coffee", 0.6, -1.9, 0.0]], "tv": [["tv", 0.6, -3.72, 0.0]], "rug": [["rug", 0.6, -2.1, 0.0], ["lamp", -0.75, -3.6, 0.0]],
+		"plants": [["plants", 2.3, -3.6, 0.0], ["plants", -4.6, 3.6, 0.0]], "table": [["table", -2.4, 1.9, 0.0], ["chair", -2.8, 1.15, 0.0], ["chair", -2.0, 2.65, PI]], "kitchen": [["kitchen", 4.62, -1.55, -PI / 2], ["fridge", 4.6, -3.4, -PI / 2]],
+		"books": [["books", -4.8, -0.4, PI / 2]], "fish": [["fish", -0.6, 3.74, PI]], "arcade": [["arcade", 1.0, 3.55, PI]], "pictures": [["pictures", -3.9, -3.95, 0.0], ["pictures", 3.2, -3.95, 0.0]]}
+	d.furni = [{"id": 900001, "k": "desk", "x": -4.64, "y": 0.0, "z": 1.6, "r": PI / 2, "on": true, "lit": true}]
+	d.home = had.duplicate()
+	for k: String in spots:
+		if had.has(k):
+			for s: Array in spots[k]:
+				d.home[s[0]] = true
+				d.furni.append({"id": 900001 + d.furni.size(), "k": s[0], "x": s[1], "y": 1.75 if s[0] == "pictures" else 0.0, "z": s[2], "r": s[3], "on": true, "lit": true})
 	return d
 
 
@@ -1771,7 +1913,7 @@ func _from_two_places(d: Dictionary, old: Dictionary) -> Dictionary:
 
 ## Devuelve false, sin tocar nada, si los datos no son de una partida válida.
 func from_dict(d: Dictionary) -> bool:
-	if d.get("version") in [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]:
+	if d.get("version") in [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]:
 		d = _migrate(d)
 	if d.get("version") != SAVE_VERSION or not cellar.valid(d.get("cellar")):
 		return false
@@ -1784,7 +1926,7 @@ func from_dict(d: Dictionary) -> bool:
 		if k == "plots":
 			for i in plots.size():
 				plots[i].merge(d.plots[i], true)
-		elif k in ["boxes", "parcels", "jobs"]:
+		elif k in ["boxes", "parcels", "jobs", "furni"]:
 			set(k, d[k].duplicate(true))
 		elif d[k] is Dictionary:
 			get(k).merge(d[k].duplicate(true), true)
@@ -1792,11 +1934,11 @@ func from_dict(d: Dictionary) -> bool:
 			set(k, d[k])
 	for k: String in staff:  # antes era sí o no
 		staff[k] = clampi(int(staff[k]), 0, staff_max(k))
-	for list: Array in [boxes, parcels, jobs]:
+	for list: Array in [boxes, parcels, jobs, furni]:
 		for b: Dictionary in list:
 			_next_id = maxi(_next_id, int(b.id) + 1)
+	rival.from_dict(d.get("rival"))
 	cellar.from_dict(d.cellar)
-	factory.from_dict(d.get("factory"))
 	return true
 
 

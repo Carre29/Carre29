@@ -6,6 +6,7 @@ class_name Props
 const TEXTURED := {
 	"T_oak": ["oak", 1.1, Color(1.0, 0.98, 0.95)],
 	"T_dark": ["darkwood", 1.1, Color(1.05, 1.0, 0.95)],
+	"T_veta": ["veta", 0.9, Color(0.86, 0.80, 0.74)],
 	"T_bark": ["darkwood", 0.9, Color(0.95, 0.85, 0.78)],
 	"T_fence": ["timber", 1.3, Color(0.96, 0.94, 0.88)],
 	"T_brick": ["brick", 1.4, Color(0.95, 0.92, 0.9)],
@@ -23,6 +24,14 @@ const TEXTURED := {
 	"carpet": ["carpet", 2.0, Color.WHITE],
 	"cellarfloor": ["paving", 2.2, Color(0.72, 0.68, 0.66)],
 	"cellarwall": ["brick", 1.6, Color(0.92, 1.05, 1.12)],
+	"muro": ["plaster", 2.6, Color(0.74, 0.70, 0.60)],
+	"viga": ["veta", 1.6, Color(0.62, 0.56, 0.50)],
+	"zocalo": ["siding", 1.1, Color(0.50, 0.42, 0.33)],
+	"suelo_casa": ["parquet", 2.2, Color(0.62, 0.58, 0.52)],
+	"techo": ["plaster", 3.0, Color(0.72, 0.70, 0.64)],
+	"hormigon": ["plaster", 2.2, Color(0.42, 0.42, 0.41)],
+	"suelo_nave": ["paving", 2.8, Color(0.30, 0.30, 0.31)],
+	"ladrillo_viejo": ["brick", 1.6, Color(0.40, 0.46, 0.50)],
 	"wallroom": ["plaster", 3.0, Color(0.93, 0.80, 0.62)],
 }
 
@@ -46,7 +55,7 @@ static func mat(n: String) -> Material:
 		texture_set(m, d[0])
 		m.albedo_color = d[2]
 		m.uv1_triplanar = true
-		m.uv1_world_triplanar = n in ["grass", "paving", "asphalt", "parquet"]
+		m.uv1_world_triplanar = n in ["grass", "paving", "asphalt", "parquet", "suelo_casa", "suelo_nave"]
 		m.uv1_scale = Vector3.ONE / float(d[1])
 		if n == "grass":
 			m.normal_scale = 0.3

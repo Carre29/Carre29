@@ -146,12 +146,19 @@ func _run() -> void:
 			"mesa2":
 				s.up.flavor = 3; s.cellar.delivered = 9; s.special = {"plant": "globo", "left": 9, "on": true}; view(Vector3(1.6, 0, 5.3), Vector3(1.5, 1.0, 8.0)); await frames(10)
 			"bancal": s.up.flavor = 3; s.herbs[0].growth = 1.0; s.herbs[1].growth = 1.0; view(Vector3(7.6, 0, 7.6), Vector3(8.2, 0.4, 5.2)); await frames(10)
-			"vacia", "casa":
-				s.flat = true; s.home.clear()
-				if n == "casa":
-					for k: String in Sim.HOME: s.home[k] = true
-				main._travel("home"); main.ui._fade.color.a = 0.0
-				view(HomeView.AT + Vector3(3.9, 0, 2.7), HomeView.AT + Vector3(-1.5, 0.8, -1.2)); await frames(30)
+			"vacia", "casa", "casa2", "casa3", "casa4", "colocar":
+				s.flat = true; s.money = 900000; s._add_piece("desk", [-4.64, 0.0, 1.6, PI / 2])
+				if n != "vacia":
+					for f: Array in [["bed", -3.9, -2.85, 0.0], ["sofa", 0.6, -0.6, PI], ["coffee", 0.6, -1.9, 0.0], ["tv", 0.6, -3.72, 0.0], ["rug", 0.6, -2.1, 0.0], ["lamp", -0.75, -3.6, 0.0], ["plants", 2.3, -3.6, 0.0], ["table", -1.9, 1.9, 0.0], ["chair", -2.3, 1.15, 0.0], ["chair", -1.5, 2.65, PI], ["kitchen", 4.64, -1.0, -PI / 2], ["fridge", 4.6, -3.0, -PI / 2], ["books", -4.8, -0.4, PI / 2], ["arcade", 1.0, 3.55, PI], ["bar", 2.4, 3.6, PI], ["armchair", 2.4, -1.6, -PI / 2], ["guitar", -2.4, -3.6, 0.3], ["dresser", -4.7, 3.2, PI / 2]]:
+						s._add_piece(f[0], [f[1], 0.0, f[2], f[3]])
+					s._add_piece("pictures", [-3.9, 1.75, -3.95, 0.0]); s._add_piece("neon", [2.6, 1.9, -3.95, 0.0]); s._add_piece("shelf", [4.95, 1.6, 1.4, -PI / 2])
+				if n == "casa4": s.day_t = Sim.DAY_TIME * 0.98
+				if n == "casa": s.day_t = Sim.DAY_TIME * 0.6
+				main._travel("home"); main.ui._fade.color.a = 0.0; s.customers.clear()
+				var look: Array = {"vacia": [Vector3(3.9, 0, 2.7), Vector3(-1.5, 0.8, -1.2)], "casa": [Vector3(3.4, 0, 2.6), Vector3(-1.5, 0.9, -1.8)], "casa2": [Vector3(-3.6, 0, -1.0), Vector3(3.6, 1.1, 1.6)], "casa3": [Vector3(1.6, 0, 1.2), Vector3(3.6, 1.2, 4.0)], "casa4": [Vector3(3.4, 0, 1.4), Vector3(-0.6, 0.9, -2.6)], "colocar": [Vector3(3.2, 0, 1.6), Vector3(1.6, 0.0, 1.0)]}[n]
+				view(HomeView.AT + look[0], HomeView.AT + look[1])
+				if n == "colocar": s._add_piece("billiard"); main._start_placing(s.stored("billiard")[0].id)
+				await frames(30)
 			"movil", "movil2":
 				if not s.hatch_open: main._trial_start()
 				s.cellar.up.phone = 1; s.cellar.bags = {"azul": 3, "globo": 2}; s.cellar.leaves = {"azul": 4}; s.hands.bags = {"azul": 2}
@@ -183,23 +190,16 @@ func _run() -> void:
 			"st_playa", "st_retro", "st_fiesta", "st_magico": s.style = n.trim_prefix("st_"); view(Vector3(0.2, 0, 12.2), Vector3(0.4, 1.2, 7.4)); await frames(10)
 			"agua": s.wear.hand = "pistola_agua"; view(Vector3(-1.4, 0, 7.6), Vector3(-1.7, 0.9, 4.6)); main.hands.squirting = true; Input.action_press("kick"); await frames(30)
 			"bate": s.wear.hand = "bate"; view(Vector3(-1, 0, 8.0), Vector3(-1, 1.2, 12)); main.hands.kick(); await frames(14)
-			"taller", "planos", "planos2":
-				s.flat = true; s.workshop = true; s.store = 9; s.up.flavor = 1; s.herbs[0].stock = 50; s.money = 120000
-				var f := s.factory
-				var row := ["tolva", "divisor", "prensa", "cinta", "mezcla", "embotella", "cinta", "etiqueta", "cinta", "salida"]
-				for k in 10: f.cells[Factory.cell(k, 2)] = Factory.make(row[k], 1)
-				for p: Array in [[1, 3, "cinta", 1], [2, 3, "prensa", 1], [3, 3, "cinta", 0]]: f.cells[Factory.cell(p[0], p[1])] = Factory.make(p[2], p[3])
-				if n == "planos2": f.cells[Factory.cell(3, 3)].dir = 2
-				for i in 420: f.tick(0.1, s)
-				main._travel("factory"); main.ui._fade.color.a = 0.0
-				view(FactoryView.AT + Vector3(-4.2, 0, 3.9), FactoryView.AT + Vector3(0.6, 0.5, -0.6)); await frames(10)
-				if n != "taller":
-					view(FactoryView.AT + Vector3(2.2, 0, 3.9), FactoryView.AT + FactoryView.PANEL); await frames(2)
-					main._design(); await frames(60)
-					main.factory_view._hover = Factory.cell(5, 4) if n == "planos" else Factory.cell(3, 3)
-					if n == "planos": main.factory_view._choose("mezcla")
-					await frames(4)
-			"persiana": s.flat = true; s.workshop = true; view(Vector3(2.8, 0, -15.8), Garden.WORKSHOP + Vector3(0, 1.4, 0)); await frames(10)
+			"agrios", "ataque", "duelo", "duelo2", "barrio", "agrios3":
+				s.flat = true; s.hatch_open = true; s.money = 60000; s.cellar.up.phone = 1; s.rival.on = true; s.customers.clear()
+				if n in ["duelo2", "agrios3"]: s.rival.level = 2
+				if n == "ataque": s.rival.attack = {"place": 4, "t": 90.0}; view(Vector3(-6.2, 0, 16.4), Vector3(-8, 1.2, 19.7)); await frames(10)
+				else: view(Vector3(-1.6, 0, 15.2), Garden.RIVAL + Vector3(0, 1.2, 0)); await frames(60)
+				if n == "barrio": s.rival.hold.assign([0.82, 0.7, 0.45, 0.6, 0.0, 0.24]); s.rival.target = 1; main.ui._phone_tab = "Barrio"; main.ui.open_phone(); await frames(10)
+				if n.begins_with("duelo"):
+					s.act("duel_start", "reto"); s.rival.duel.wait = 0.0; await frames(2)
+					for k in 2: s.act("duel_add", s.rival.duel.order[k])
+					s.rival.duel.merge({"mine": 6, "theirs": 4, "t": 31.0, "fill": 0.7, "streak": 3, "seen": 9.0 if n == "duelo2" else 0.0}, true); await frames(20)
 			"jardin", "jardin2", "dentro", "fiesta", "fiesta2":
 				s.flat = true; s.home = {"pool": true, "bbq": true}; s.hatch_open = true; s.glasses = 50; s.cellar.bags = {"globo": 9, "azul": 9, "opera": 5}; s.money = 90000
 				if n.begins_with("fiesta"):

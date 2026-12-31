@@ -128,7 +128,8 @@ func _initialize() -> void:
 	s.money = 30000
 	check(s.act("checkout", ["jardin", {"plot2": 1}]) == "" and s.act("unpack", "garden") == "" and s.plots[10].owned and s.up.plot == 0, "ampliar el huerto nuevo")
 	s.money = 900000; s.rep = 0.0
-	for k: String in Sim.HOME: check(s.act("furnish", k) == "" and s.act("furnish", k) != "", "comprar " + k)
+	s.money = 9000000
+	for k: String in Sim.HOME: check(Sim.HOME[k].place == "gift" or s.act("furnish", k) == "", "comprar " + k)
 	check(s.home_left() == 0 and s.fame_floor() == 3.0 and s.rep == 3.0 and s.act("furnish", "nada") != "", "casa completa: buena fama")
 	s.stats.served = 5; s.day_t = Sim.DAY_TIME
 	check(s.act("sleep", "home") == "" and is_equal_approx(s.rep, 3.2), "la cama da fama")
@@ -156,7 +157,8 @@ func _initialize() -> void:
 	special_tests()
 	job_tests()
 	party_tests()
-	factory_tests()
+	rival_tests()
+	home_tests()
 	extras_tests()
 	# Día y noche
 	s = ready_sim(3); s.price = 100; s.lemons = 200; s.cups = 200; s.up.juicer = 1; s.staff.seller = 1; s.money = 9000; s._next_happening = 1e9
@@ -263,7 +265,7 @@ func _initialize() -> void:
 	var t := Sim.new(7)
 	check(t.from_dict(bytes_to_var(var_to_bytes(s.to_dict()))), "carga")
 	check(t.to_dict() == s.to_dict(), "carga idéntica")
-	check(not Sim.new().from_dict({}) and not Sim.new().from_dict({"version": 14}), "rechaza basura")
+	check(not Sim.new().from_dict({}) and not Sim.new().from_dict({"version": 15}), "rechaza basura")
 	var old := s.to_dict(); old.version = 3; old.erase("cellar")
 	check(t.from_dict(old) and t.cellar.seeds == {"azul": 2}, "carga partidas de antes del sótano")
 	old = s.to_dict(); old.version = 6; old.family = 2; old.hatch_open = true; old.up.erase("flavor")
@@ -478,57 +480,109 @@ func special_tests() -> void:
 		if c.friend("abuelo"): break
 	check(seen.size() == 13 and seen[-1].who == "abuelo" and c.pages().size() == 4 and c._bonus() > 1.4, "los cinco vecinos, y vuelve el abuelo (%d encargos)" % seen.size())
 
-func line_up(f: Factory, y: int, row: Array) -> void:
-	for k in row.size(): f.cells[Factory.cell(k, y)] = Factory.make(row[k], 1)
-
-func factory_tests() -> void:
-	var s := ready_sim(41); s.stats.squeezed = 0; s._next_happening = 1e9; s.money = 900000
-	check(s.act("workshop") != "" and s.act("fac_place", [0, "cinta", 0]) != "", "sin casa no hay taller")
-	s.flat = true; s.store = 9
-	check(s.act("workshop") == "" and s.workshop and s.act("workshop") != "", "comprar el taller")
-	var f := s.factory
-	var m := s.money
-	run(s, 60)
-	var slow := f.per_minute()
-	check(slow >= 10 and s.money == m + f.sold * 120 and s.store == 8, "la cadena de serie funciona sola: %d botellas por minuto" % slow)
-	# Colocar, girar, quitar
-	m = s.money
-	check(s.act("fac_place", [0, "prensa", 1]) == "" and s.money == m - 10000 and s.act("fac_place", [0, "prensa", 2]) == "" and f.cells[0].dir == 2 and s.money == m - 10000, "colocar cobra una vez, y girar es gratis")
-	check(s.act("fac_place", [0, "cinta", 1]) == "" and s.money == m - 300 and s.act("fac_remove", 0) == "" and s.money == m and s.act("fac_remove", 0) != "", "cambiar y quitar devuelve el dinero")
-	for bad: Variant in [null, [99, "cinta", 0], [-1, "cinta", 0], [0, "nave", 0], [0, "cinta", 7], [0, "cinta"]]: check(s.act("fac_place", bad) != "", "pieza mala %s" % str(bad))
-	s.money = 100
-	check(s.act("fac_place", [0, "prensa", 0]) != "" and f.cells[0].is_empty(), "sin dinero no se coloca")
-	# Una cadena mejor: dos exprimidoras con divisor, sabor y etiqueta
-	f = Factory.new(); s.factory = f; s.money = 0; s.store = 12; s.up.flavor = 1; s.herbs[0].stock = 60
-	line_up(f, 2, ["tolva", "divisor", "prensa", "cinta", "mezcla", "embotella", "cinta", "etiqueta", "cinta", "salida"])
-	for p: Array in [[1, 3, "cinta", 1], [2, 3, "prensa", 1], [3, 3, "cinta", 0]]: f.cells[Factory.cell(p[0], p[1])] = Factory.make(p[2], p[3])
-	run(s, 90)
-	print("cadena buena: %d botellas por minuto, a %s; de serie: %d" % [f.per_minute(), Sim.euros(f.earned / maxi(1, f.sold)), slow])
-	check(f.per_minute() > slow and f.earned == f.sold * 240, "dos exprimidoras van más rápido, y con sabor y etiqueta vale el doble")
-	check(s.herbs[0].stock < 60, "la mezcladora gasta menta")
-	s.herbs[0].stock = 0; s.up.flavor = 1; s.herbs[0].growth = 0.0; run(s, 20)
-	check(f.trouble(Factory.cell(4, 2), s).begins_with("Faltan sabores"), "avisa si faltan sabores")
-	# Problemas típicos
-	f = Factory.new(); s.factory = f; s.store = 5
-	line_up(f, 0, ["tolva", "embotella"]); run(s, 8)
-	check(f.trouble(0, s).contains("solo zumo") and f.sold == 0, "explica por qué se atasca")
-	f.cells[1] = Factory.make("cinta", 3); run(s, 8)
-	check(f.trouble(0, s).begins_with("Choca"), "y si chocan de frente")
-	f.cells[1] = {}; check(f.trouble(0, s) == "Delante no hay nada", "o si no hay nada delante")
-	s.store = 1; f.feed = 0; f.cells[0] = Factory.make("tolva", 1); run(s, 5)
-	check(s.store == 1 and f.trouble(0, s).contains("cajas"), "deja siempre una caja en el trastero")
-	# Nada se pierde ni se duplica en un circuito cerrado
-	f = Factory.new(); s.factory = f
-	for p: Array in [[0, 0, 1], [1, 0, 2], [1, 1, 3], [0, 1, 0]]: f.cells[Factory.cell(p[0], p[1])] = Factory.make("cinta", p[2])
-	f.cells[0].item = {"id": 1, "kind": "zumo", "flavor": false, "label": false, "from": 1}
-	run(s, 30)
-	check(f.cells.filter(func(c: Dictionary) -> bool: return not c.is_empty() and not c.item.is_empty()).size() == 1, "las cintas no pierden ni duplican")
-	f.starter()
+func home_tests() -> void:
+	var s := ready_sim(41); s.money = 900000; s.flat = true
+	check(s.act("furnish", "sofa") == "" and s.act("furnish", "sofa") == "" and s.stored("sofa").size() == 2 and s.act("furnish", "desk") != "", "muebles repetidos, guardados hasta colocarlos")
+	var a: int = s.stored("sofa")[0].id
+	var b: int = s.stored("sofa")[1].id
+	check(s.act("place", [a, 0.0, 0.0, 0.0, 0.0]) == "" and s.stored("sofa").size() == 1, "colocar un sofá")
+	check(s.act("place", [b, 0.5, 0.0, 0.3, 0.8]) != "" and s.act("place", [b, 4.9, 0.0, 0.0, 0.0]) != "" and s.act("place", [b, Sim.DOOR.x, 0.0, Sim.DOOR.y, 0.0]) != "", "ni encima de otro, ni en la pared, ni tapando la puerta")
+	check(s.act("place", [b, 0.0, 0.0, 1.0, PI]) == "" and s.act("place", [a, 0.1, 0.0, 0.0, 0.0]) == "", "juntos sí, y se puede mover")
+	s.act("furnish", "rug"); s.act("furnish", "neon")
+	check(s.act("place", [s.stored("rug")[0].id, 0.0, 0.0, 0.0, 0.3]) == "" and s.act("place", [s.stored("neon")[0].id, 0.0, 1.6, -3.95, 0.0]) == "", "la alfombra debajo y el neón en la pared")
+	for bad: Variant in [null, [a], [a, "x", 0.0, 0.0, 0.0], [a, NAN, 0.0, 0.0, 0.0], [-5, 0.0, 0.0, 0.0, 0.0]]: check(s.act("place", bad) != "", "sitio malo %s" % str(bad))
+	check(s.act("light", a) == "" and not s._piece(a).lit and s.act("store", a) == "" and s.act("store", a) != "" and s.stored("sofa").size() == 1, "encender, y volver a guardar")
 	var t := Sim.new(2)
-	check(t.from_dict(bytes_to_var(var_to_bytes(s.to_dict()))) and t.factory.to_dict() == f.to_dict() and t.workshop, "el taller se guarda")
-	var old := s.to_dict(); old.version = 11; old.erase("workshop"); old.erase("factory")
+	check(t.from_dict(bytes_to_var(var_to_bytes(s.to_dict()))) and t.furni == s.furni, "los muebles se guardan donde están")
+	s.act("furnish", "lamp"); check(t.furni.all(func(f: Dictionary) -> bool: return f.id != s.stored("lamp")[0].id), "sin números repetidos")
+	# Partidas de la versión 18: muebles fijos y taller
+	var old := s.to_dict(); old.version = 14; old.erase("furni"); old.money = 100
+	old.workshop = true; old.factory = {"cells": [["prensa", 1]]}; old.home = {"bed": true, "sofa": true, "kitchen": true, "table": true, "pictures": true, "pool": true}
 	t = Sim.new(2)
-	check(t.from_dict(old) and not t.workshop and t.factory.cells[0].is_empty(), "carga partidas de la versión 13")
+	check(t.from_dict(old) and t.money == 80100 and t.home.has("pool") and t.home.has("coffee"), "devuelve lo pagado por el taller")
+	check(t.furni.size() == 11 and t.furni.all(func(f: Dictionary) -> bool: return f.on and t.fits(f.k, Vector2(f.x, f.z), f.r, f.id)), "y los muebles viejos caben en su sitio (%d)" % t.furni.size())
+
+# Juega un duelo como una persona: un ingrediente cada `each` segundos, y falla uno de cada `miss`.
+func play_duel(s: Sim, each: float, miss := 0) -> void:
+	var n := 0
+	var wait := 0.0
+	while not s.rival.duel.is_empty():
+		s.tick(0.05); wait -= 0.05
+		if s.rival.duel.is_empty() or s.rival.duel.wait > 0.0 or s.rival.duel.stuck > 0.0 or wait > 0.0: continue
+		wait = each; n += 1
+		var right: String = s.rival.duel.order[s.rival.duel.glass.size()]
+		s.act("duel_add", "hielo" if miss > 0 and n % miss == 0 and right != "hielo" else right)
+
+func rival_tests() -> void:
+	var s := ready_sim(61); var r := s.rival; var ends: Array[Dictionary] = []
+	s.event.connect(func(k: String, d: Dictionary) -> void:
+		if k == "duel_end": ends.append(d))
+	s._next_happening = 1e9; s.money = 900000; s.hatch_open = true
+	check(not r.on and r.crowd() == 1.0 and r.pay(0) == 1.0 and s.act("duel_start", "reto") != "", "antes de mudarte no hay rivales")
+	s.day_t = Sim.DAY_TIME; s.act("sleep"); check(not r.on, "ni si duermes en casa de tus padres")
+	s.flat = true; s.day_t = Sim.DAY_TIME; s.act("sleep")
+	check(r.on and r.target == -1, "aparecen al día siguiente de mudarte")
+	# Entregar a mano da terreno
+	var before := r.hold[2]
+	s.cellar.orders.append({"id": 77, "plant": "azul", "qty": 1, "place": 2, "pay": 1000, "accepted": true, "t": 99.0, "pos": Cellar.PLACES[2].pos, "look": 1}); s.hands.bags = {"azul": 1}; s.cellar.cop = {}
+	check(s.act("deliver", 77) == "" and is_equal_approx(r.hold[2], before + Rival.DELIVERY), "entregar tú da terreno")
+	# Duelos
+	check(s.act("duel_start", "final") != "" and s.act("duel_start", "reto") == "" and s.act("duel_start", "reto") != "" and s.act("sleep") != "", "retar una vez")
+	check(s.act("duel_add", "limon") != "", "espera a la señal")
+	run(s, 3.2)
+	check(s.act("duel_add", "piedra") != "" and s.act("duel_add", null) != "" and s.act("duel_add", "limon") == "" and r.duel.glass.size() == 1, "echar limón")
+	var wrong: String = "hielo" if r.duel.order[1] != "hielo" else "menta"
+	check(s.act("duel_add", wrong) == "" and r.duel.glass.is_empty() and s.act("duel_add", "limon") != "", "si fallas, se derrama y esperas")
+	var place: int = r.duel.place; before = r.hold[place]
+	play_duel(s, 0.7)
+	check(ends[-1].win and is_equal_approx(r.hold[place], before + 0.25), "ganar da terreno (%d a %d)" % [ends[-1].mine, ends[-1].theirs])
+	check(s.act("duel_start", "reto") != "", "solo uno al día")
+	# Ataques
+	r.morning(); check(r.target >= 0, "cada mañana eligen zona")
+	var t0 := r.target; s.day_t = Sim.DAY_TIME * 0.4; s.cellar.orders.clear(); s.cellar.leaving.clear(); run(s, 1); check(r.attack.get("place", -1) == t0 and s.cellar._busy(t0), "y van a por ella")
+	before = r.hold[t0]; run(s, Rival.ATTACK_TIME + 1)
+	check(r.attack.is_empty() and is_equal_approx(r.hold[t0], maxf(0.0, before - 0.25)), "si no vas, la pierdes")
+	r.attack = {"place": 1, "t": 50.0}; before = r.hold[1]
+	check(s.act("duel_start", "defensa") == "" and s.act("duel_quit") == "" and r.attack.is_empty() and is_equal_approx(r.hold[1], before - 0.20), "rendirse es perder")
+	# Invitar
+	s.money = 20000; before = r.hold[5]; var price := r.gift_cost()
+	check(s.act("zone_gift", 5) == "" and s.money == 20000 - price and r.gift_cost() == price * 2 and is_equal_approx(r.hold[5], before + 0.12), "invitar cuesta el doble cada vez")
+	for bad: Variant in [null, 9, -1, "x"]: check(s.act("zone_gift", bad) != "", "zona mala %s" % str(bad))
+	r.hold[3] = 0.0; check(r.closed(3) and r.pay(3) < 0.75, "sin gente no hay pedidos")
+	# Los tres jefes, con manos normales
+	for b in 3:
+		var wins := 0
+		for k in 12:
+			r.challenged = false; r.truce = 0; r.attack = {"place": 0, "t": 99.0}; s.act("duel_start", "defensa"); play_duel(s, [1.0, 0.92, 0.85][b], 14)
+			if ends[-1].win: wins += 1
+		print("jefe %d, manos normales: gana %d de 12, último %d a %d" % [b + 1, wins, ends[-1].mine, ends[-1].theirs])
+		check(wins >= 7, "se le puede ganar")
+		r.attack = {"place": 0, "t": 99.0}; s.act("duel_start", "defensa"); play_duel(s, 1.6, 8)
+		check(not ends[-1].win, "pero no con los ojos cerrados")
+		for i in 6: r.hold[i] = 0.7
+		r.challenged = false; r.attack = {}; var had := s.money
+		check(r.final_ready() and s.act("duel_start", "final") == "", "duelo final"); play_duel(s, 0.6)
+		check(ends[-1].win and r.level == b + 1 and s.money == had + ends[-1].prize and ends[-1].ending == (b == 2) and r.truce == 2, "echar al jefe %d" % (b + 1))
+	check(r.pace() < Rival.BOSSES[0].pace, "la segunda vuelta va más rápida")
+	var t := Sim.new(2)
+	check(t.from_dict(bytes_to_var(var_to_bytes(s.to_dict()))) and t.rival.to_dict() == r.to_dict(), "el barrio se guarda")
+	r.from_dict({"hold": [1, 2], "target": 99, "attack": {"place": 44, "t": 1.0}, "level": "x"}); check(r.target == -1 and r.level == 3 and r.hold.size() == 6, "y aguanta basura")
+	# Esperar sentado contra jugar, diez días
+	var got := {}
+	for active in [false, true]:
+		s = ready_sim(62); s.flat = true; s.hatch_open = true; r = s.rival; r.begin(); s._next_happening = 1e9
+		var crowd := 0.0
+		for day in 10:
+			crowd += r.crowd()
+			if active:
+				for k in 4: r.change(s.rng.randi() % 6, Rival.DELIVERY)
+				s.act("duel_start", "reto"); play_duel(s, 0.8, 14)
+			s.day_t = Sim.DAY_TIME * 0.4; s.cellar.orders.clear(); s.cellar.leaving.clear(); run(s, 1)
+			if active and not r.attack.is_empty(): s.act("duel_start", "defensa"); play_duel(s, 0.8, 14)
+			run(s, Rival.ATTACK_TIME + 1); s.day_t = Sim.DAY_TIME; s.act("sleep")
+		got[active] = r.share()
+		print("diez días %s: barrio al %d %%, gente %.2f" % ["jugando" if active else "esperando", roundi(r.share() * 100), crowd / 10])
+	check(got[false] < 0.12 and got[true] > 0.6, "esperar ya no sirve; jugar, sí")
 
 func party_tests() -> void:
 	# Repartidor

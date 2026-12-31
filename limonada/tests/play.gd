@@ -361,21 +361,42 @@ func _run() -> void:
 	await stand_at(Garden.PORCH + Vector3(0, -0.14, 2.1), Garden.PORCH + Vector3(0, 1.0, -0.3))
 	await tap(KEY_E, 0.5)
 	check(main.where == "home" and main.home_view._mattress.visible, "entrar en tu casa")
-	await stand_at(HomeView.AT + HomeView.CATALOG + Vector3(0, -1.33, -1.4), HomeView.AT + HomeView.CATALOG)
+	# Portátil de casa: comprar y colocar donde quieras
+	await stand_at(HomeView.AT + Vector3(-3.3, 0, 1.6), HomeView.AT + Vector3(-4.64, 0.7, 1.6))
 	await tap(KEY_E)
-	check(main.ui._shop.visible and main.ui._tab == GameUI.HOUSE_TAB, "el catálogo de muebles")
+	check(main.ui._shop.visible, "el portátil de casa")
+	await press_button("Mi casa")
 	await press_button("Comprar  " + Sim.euros(Sim.HOME.bed.cost))
-	check(s.home.size() == 1, "comprar algo del catálogo")
+	check(s.stored("bed").size() == 1, "comprar la cama")
+	await press_button("Colocar (1)")
+	check(not main.ui.busy() and main._placing.get("k", "") == "bed", "llevarla en la mano")
+	await stand_at(HomeView.AT + Vector3(0, 0, 0), HomeView.AT + Vector3(-1.5, 0, -2.2))
+	await tap(KEY_R); await tap(KEY_R)
+	check(absf(main._placing.r - PI / 2) < 0.01 and main.home_view._ghost != null and main.home_view._pad.material_override == main.home_view._ok, "girarla con R")
+	await tap(KEY_E)
+	var bed: Dictionary = s.furni.filter(func(f: Dictionary) -> bool: return f.k == "bed")[0]
+	await frames(3)
+	check(bed.on and absf(bed.x + 1.5) < 0.2 and main._placing.is_empty() and main.home_view._ghost == null and not main.home_view._mattress.visible, "colocarla donde miras")
+	await stand_at(HomeView.AT + Vector3(1.0, 0, -2.2), HomeView.AT + Vector3(-1.5, 0.5, -2.2))
+	await stand_at(HomeView.AT + Vector3(0.5, 0, -2.2), HomeView.AT + Vector3(-1.5, 0.5, -2.2))
+	await tap(KEY_Q)
+	check(main._placing.get("id", -1) == bed.id, "volver a cogerla")
+	await tap(KEY_Q)
+	check(not bed.on and main._placing.is_empty(), "y guardarla")
+	s.money = 9000000
 	for k: String in Sim.HOME: s.act("furnish", k)
+	s.act("furnish", "sofa")
 	await frames(3)
 	check(main.ui._report.visible, "casa terminada")
 	await press_button("Seguir jugando")
 	await frames(5)
-	check(not main.home_view._mattress.visible and main.home_view._guests.size() == 2 and main.garden._outside.size() == 3, "todo aparece en su sitio")
+	check(main.home_view._guests.size() == 2 and main.garden._outside.size() == 3, "todo aparece en su sitio")
+	s.money = 900000
 	await stand_at(HomeView.AT + HomeView.ENTRY, HomeView.AT + HomeView.EXIT)
 	await tap(KEY_E, 0.5)
 	check(main.where == "" and main.player.position.distance_to(Garden.PORCH) < 2.5, "salir a la calle")
 	await _backyard(s)
+	await _rivals(s)
 	# Menta y jarra especial
 	s.up.flavor = 1; s.herbs[0] = {"growth": 1.0, "stock": 0}
 	await stand_at(Sim.HERBS[0] + Vector3(0, 0, 1.3), Sim.HERBS[0] + Vector3(0, 0.45, 0))
@@ -454,6 +475,53 @@ func _drag(a: Vector3, b: Vector3, steps := 8) -> void:
 	for i in steps: await _mouse_at(a.lerp(b, (i + 1.0) / steps))
 	await _mouse_at(b, -1)
 
+## Los Agrios: resumen, puesto enfrente, duelo con ratón y teclas, y el mapa del móvil.
+func _rivals(s: Sim) -> void:
+	var r := s.rival
+	s.hatch_open = true; s.hands.bags = {}; s.customers.clear()
+	r.begin()
+	await tap(KEY_ESCAPE)
+	if main.ui.busy() and not main.ui._report.visible: await tap(KEY_ESCAPE)
+	await frames(3)
+	check(main.ui._report.visible and find_button("Que vengan") != null, "se presentan los Agrios")
+	await press_button("Que vengan")
+	s.day_t = Sim.DAY_TIME * 0.2
+	await frames(5)
+	check(not main.ui.busy() and main.garden._rival.visible and main.garden._agrios.has("stand"), "su puesto, enfrente")
+	await stand_at(Garden.RIVAL + Vector3(0, 0, -1.9), Garden.RIVAL + Vector3(0, 1.2, -0.45))
+	await tap(KEY_E, 0.5)
+	var g: DuelGame = main.ui.duel
+	check(g.visible and not r.duel.is_empty() and r.duel.kind == "reto" and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED, "retarles")
+	await create_timer(3.2).timeout
+	await click(g._buttons[r.duel.order[0]])
+	check(r.duel.glass.size() == 1, "echar un ingrediente con el ratón")
+	while r.duel.mine == 0:
+		await tap(KEY_1 + Rival.INGREDIENTS.find(r.duel.order[r.duel.glass.size()]))
+	check(r.duel.mine == 1, "y con las teclas, hasta llenar un vaso")
+	r.duel.t = 0.05; r.duel.theirs = 0
+	await frames(8)
+	check(not g.visible and main.ui._report.visible, "resultado")
+	await press_button("Seguir")
+	check(not main.ui.busy() and r.challenged, "y a seguir")
+	s.cellar.up.phone = 1; s.money = 900000
+	await tap(KEY_M)
+	await press_button("Barrio")
+	var had := r.hold[0]
+	await press_button("Invitar  " + Sim.euros(r.gift_cost()))
+	check(r.hold[0] > had and s.money < 900000, "invitar a una zona desde el móvil")
+	main.ui._phone_tab = "Pedidos"
+	await tap(KEY_ESCAPE)
+	r.attack = {"place": 4, "t": 60.0}
+	await frames(4)
+	check(main.garden._agrios.has("attack"), "se ve al que ataca")
+	await stand_at(Cellar.PLACES[4].pos + Vector3(0, 0, -1.7), Cellar.PLACES[4].pos + Vector3(0, 1.3, 0))
+	await tap(KEY_E, 0.5)
+	check(r.duel.get("kind", "") == "defensa", "defender la zona")
+	await press_button("Rendirse")
+	await press_button("Seguir")
+	r.on = false; s.day_t = Sim.DAY_TIME * 0.5
+	await frames(3)
+
 func _backyard(s: Sim) -> void:
 	# Bañarse
 	check(main.garden._pool.visible and not main.garden._pool_lid.visible, "la piscina está en el jardín de atrás")
@@ -495,60 +563,6 @@ func _backyard(s: Sim) -> void:
 	check(not main.ui.busy(), "y a seguir")
 	s.day_t = Sim.DAY_TIME * 0.5
 
-func _over(i: int, press := 0, button := MOUSE_BUTTON_LEFT, held := false) -> void:
-	var v: FactoryView = main.factory_view
-	var p := v.camera.unproject_position(v.to_global(FactoryView.spot(i)))
-	var e: InputEventMouse
-	if press == 0:
-		e = InputEventMouseMotion.new()
-		e.button_mask = MOUSE_BUTTON_MASK_LEFT if held else 0
-	else:
-		e = InputEventMouseButton.new()
-		e.button_index = button; e.pressed = press > 0
-	e.position = p; e.global_position = p
-	Input.parse_input_event(e)
-	await frames(2)
-
-## El taller: comprar, entrar y diseñar desde arriba.
-func _workshop(s: Sim) -> void:
-	await stand_at(Garden.LAPTOP + Vector3(0, -0.76, -1.2), Garden.LAPTOP + Vector3(0, 0.15, 0))
-	await tap(KEY_E)
-	await press_button("Mi casa")
-	await press_button("Comprar\n" + Sim.euros(Sim.WORKSHOP))
-	check(s.workshop and main.garden._shutter.visible, "comprar el taller")
-	await tap(KEY_ESCAPE)
-	await stand_at(Garden.WORKSHOP + Vector3(0, 0, -1.6), Garden.WORKSHOP + Vector3(0, 1.2, -0.2))
-	await tap(KEY_E, 0.5)
-	check(main.where == "factory", "entrar por la persiana")
-	s.store = 6
-	await create_timer(17.0).timeout
-	check(main.factory_view._items.size() >= 2 and s.factory.sold >= 1 and main.factory_view._nodes[Factory.cell(3, 2)] != null, "las cosas corren por las cintas")
-	await stand_at(FactoryView.AT + FactoryView.PANEL * Vector3(1, 0, 1) + Vector3(0, 0, -1.4), FactoryView.AT + FactoryView.PANEL)
-	await tap(KEY_E)
-	await create_timer(1.1).timeout
-	var v: FactoryView = main.factory_view
-	check(v.active() and v.camera.current and v._ui.visible, "ver los planos desde arriba")
-	var f := s.factory
-	await click(v._buttons.cinta)
-	var a := Factory.cell(1, 4)
-	await _over(a); await _over(a, 1)
-	for k in [Factory.cell(2, 4), Factory.cell(3, 4), Factory.cell(3, 5)]: await _over(k, 0, MOUSE_BUTTON_LEFT, true)
-	await _over(Factory.cell(3, 5), -1)
-	check([Factory.cell(1, 4), Factory.cell(2, 4), Factory.cell(3, 4), Factory.cell(3, 5)].map(func(i: int) -> int: return f.cells[i].get("dir", -1)) == [1, 1, 2, 2], "arrastrar dibuja el camino de cintas")
-	await click(v._buttons.prensa)
-	var b := Factory.cell(5, 5)
-	await tap(KEY_R)
-	await _over(b); await _over(b, 1); await _over(b, -1)
-	check(f.cells[b].type == "prensa" and v._ghost != null, "colocar una exprimidora girada")
-	await _over(b, 1, MOUSE_BUTTON_RIGHT); await _over(b, -1, MOUSE_BUTTON_RIGHT)
-	check(f.cells[b].is_empty(), "clic derecho la quita")
-	await tap(KEY_ESCAPE)
-	await create_timer(1.1).timeout
-	check(not v.active() and main.camera.current and not main.ui.busy(), "volver")
-	await stand_at(FactoryView.AT + FactoryView.ENTRY, FactoryView.AT + FactoryView.EXIT)
-	await tap(KEY_E, 0.5)
-	check(main.where == "" and main.player.position.z < -13.0, "salir por detrás de la casa")
-
 func _swipe(from: Vector2, to: Vector2) -> void:
 	for k in 8:
 		var e: InputEventMouse
@@ -586,7 +600,6 @@ func _extras(s: Sim) -> void:
 	await tap(KEY_E); await tap(KEY_ESCAPE)
 	await tap(KEY_V)
 	check(not main.me.visible and main.camera.current and main.hands.visible, "y V vuelve")
-	await _workshop(s)
 	# Subir de nivel pagando
 	s.staff.picker = 2; s.levels.picker = 1; s.money = 900000
 	await stand_at(Garden.LAPTOP + Vector3(0, -0.76, -1.2), Garden.LAPTOP + Vector3(0, 0.15, 0))
@@ -682,7 +695,7 @@ func _extras(s: Sim) -> void:
 	await press_button("Meter todo")
 	check(c.cash == 0 and c.wash.amount > 28000, "meter dinero")
 	await create_timer(3.0).timeout
-	check(s.money > had + 700 and main.cellar_view._bills[0].visible and main.cellar_view._screen.text.begins_with("Quedan"), "y va llegando al banco solo")
+	check(s.money > had + 700 and main.cellar_view._drums[0].visible and int(main.cellar_view._screen.text) > 200, "y va llegando al banco solo")
 	await press_button("Volver")
 	check(not main.ui.busy(), "sin quedarte esperando")
 	main._travel("")

@@ -31,6 +31,7 @@ var sim: Sim
 var sounds: Sounds
 var terminal := TerminalUI.new()
 var pack := PackOpening.new()
+var duel := DuelGame.new()
 
 var _hud: Control
 var _money: Label
@@ -149,6 +150,14 @@ func _ready() -> void:
 	_window(_book, _style(Color("f3e6bf"), 8, 30, 20)).add_child(_book_body)
 	_phone = _full(theme)
 	_build_phone()
+	duel.rival = sim.rival
+	duel.sounds = sounds
+	duel.add.connect(func(k: String) -> void: request.emit("duel_add", k))
+	duel.visibility_changed.connect(func() -> void:
+		_hud.visible = not duel.visible
+		_toasts.visible = not duel.visible)
+	duel.quit.connect(func() -> void: request.emit("duel_quit", null))
+	add_child(duel)
 	pack.sounds = sounds
 	pack.another.connect(func() -> void: request.emit("open_packet", null))
 	pack.closed.connect(func() -> void:
@@ -163,7 +172,7 @@ func _ready() -> void:
 	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_fade)
-	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pick, _wash, _book, pack, _pause]:
+	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pick, _wash, _book, pack, duel, _pause]:
 		c.hide()
 
 
@@ -611,7 +620,7 @@ func phone_open() -> bool:
 func _draw_phone() -> void:
 	var c := sim.cellar
 	var ids := c.orders.map(func(o: Dictionary) -> Array: return [o.id, o.accepted, o.pos == Cellar.PLACES[o.place].pos, c.danger(Cellar.PLACES[o.place].pos) >= 1.0])
-	var now := str([_phone_tab, ids, c.cash, sim.money, c.bags, c.leaves, c.seeds, c.bags_empty, sim.hands, sim.lemons, sim.special, sim.glasses, sim.cups, sim.spray, sim.saplings, sim.store, int(sim.hour() * 6)])
+	var now := str([_phone_tab, sim.rival.hold, sim.rival.target, sim.rival.attack.get("place"), sim.rival.challenged, sim.rival.gifts, ids, c.cash, sim.money, c.bags, c.leaves, c.seeds, c.bags_empty, sim.hands, sim.lemons, sim.special, sim.glasses, sim.cups, sim.spray, sim.saplings, sim.store, int(sim.hour() * 6)])
 	if now != _phone_shown and (_phone_shown == "" or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		_phone_shown = now
 		_phone_timers.clear()
@@ -623,7 +632,7 @@ func _draw_phone() -> void:
 		var tabs := HBoxContainer.new()
 		tabs.add_theme_constant_override("separation", 6)
 		_phone_body.add_child(tabs)
-		for t in ["Pedidos", STOCK_TAB]:
+		for t in ["Pedidos", "Barrio", STOCK_TAB] if sim.rival.on else ["Pedidos", STOCK_TAB]:
 			var b := _button(tabs, t, func() -> void:
 				_phone_tab = t
 				_phone_shown = "")
@@ -639,6 +648,8 @@ func _draw_phone() -> void:
 		scroll.add_child(v)
 		if _phone_tab == "Pedidos":
 			_phone_orders(v)
+		elif _phone_tab == "Barrio":
+			_phone_zones(v)
 		else:
 			_label(v, "Dinero sucio: %s     Bolsitas vacías: %d" % [Sim.euros(c.cash), c.bags_empty], 15, Color("5b3fa0"))
 			for part: Array in _stock():
@@ -646,6 +657,42 @@ func _draw_phone() -> void:
 	for o in c.orders:
 		if _phone_timers.has(o.id):
 			_phone_timers[o.id].text = TerminalUI.clock(o.t)
+
+
+# Quién manda en cada zona del barrio.
+func _phone_zones(v: Node) -> void:
+	var r := sim.rival
+	var b := r.boss()
+	_label(v, "Contra %s" % b.name, 21, Color("8c3b2e"))
+	_wrapped(v, "Descansan %d días. Aprovecha." % r.truce if r.truce > 0 else b.trick + (" ¡Ya acepta el duelo final!" if r.final_ready() else " Con todas las zonas al 70 % aceptará el duelo final."), 15, GREY, 350)
+	for i in Rival.ZONES.size():
+		var hot: bool = r.attack.get("place", -1) == i
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", _style(Color("ffe0d8") if hot else Color.WHITE, 10, 10, 7))
+		v.add_child(card)
+		var body := VBoxContainer.new()
+		body.add_theme_constant_override("separation", 3)
+		card.add_child(body)
+		var h := HBoxContainer.new()
+		body.add_child(h)
+		_label(h, Rival.ZONES[i], 18).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_label(h, "%d %%" % roundi(r.hold[i] * 100), 18, Color("2f8a4a") if r.hold[i] >= Rival.READY - 0.001 else Color("c0392b") if r.hold[i] < 0.3 else INK)
+		var bar := ProgressBar.new()
+		bar.max_value = 1.0
+		bar.step = 0.001
+		bar.value = r.hold[i]
+		bar.show_percentage = false
+		bar.custom_minimum_size.y = 10
+		bar.add_theme_stylebox_override("background", _style(Color("8c3b2e"), 5, 0, 0))
+		bar.add_theme_stylebox_override("fill", _style(Color("f2c230"), 5, 0, 0))
+		body.add_child(bar)
+		var low := HBoxContainer.new()
+		body.add_child(low)
+		_label(low, "¡Están aquí ahora!" if hot else "Hoy irán aquí, desde las 13 h" if r.target == i else "Ya no te compran" if r.hold[i] <= 0.0 else Cellar.PLACES[i].name, 14, Color("c0392b") if hot or r.target == i or r.hold[i] <= 0.0 else GREY).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var g := _button(low, "Invitar  %s" % Sim.euros(r.gift_cost()), func() -> void: request.emit("zone_gift", i))
+		g.add_theme_font_size_override("font_size", 14)
+		g.disabled = sim.money < r.gift_cost() or r.hold[i] >= 1.0
+	_wrapped(v, "Entregar tú en una zona: +6 %. Ganar un duelo: +15 % o +25 %. Tu repartidor no cuenta. Cada invitación del día cuesta el doble que la anterior.", 14, GREY, 350)
 
 
 func _phone_orders(v: Node) -> void:
@@ -719,7 +766,7 @@ func _sold_here(item: String) -> bool:
 
 # Se rehace solo cuando cambia algo, para no quitar un botón a mitad de un clic.
 func _draw_shop() -> void:
-	var now := str([_where, _tab, _selected, _cart, sim.money, sim.price, sim.lemons >= 5, sim.up, sim.staff, sim.levels, sim.cellar.up.helper, sim.boxes.size(), sim.parcels.size(), sim.hands.box, sim.store, sim.shipped, sim.flat, sim.home, sim.workshop, sim.jobs, sim.glasses if _tab == MAIL_TAB else 0, sim.style, sim.styles, sim.closet, sim.wear, sim.today.get("boxes", 0)])
+	var now := str([_where, _tab, _selected, _cart, sim.money, sim.price, sim.lemons >= 5, sim.up, sim.staff, sim.levels, sim.cellar.up.helper, sim.boxes.size(), sim.parcels.size(), sim.hands.box, sim.store, sim.shipped, sim.flat, sim.home, sim.furni.map(func(f: Dictionary) -> bool: return f.on), sim.jobs, sim.glasses if _tab == MAIL_TAB else 0, sim.style, sim.styles, sim.closet, sim.wear, sim.today.get("boxes", 0)])
 	if _tab == HOME:
 		_draw_stock()
 	if now == _shop_shown or (_shop_shown != "" and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
@@ -1100,22 +1147,6 @@ func _draw_house(parent: Node) -> void:
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	else:
 		_label(v, "Una casa bonita da buena fama. Con lo que tienes, no bajará de " + ("%.1f" % sim.fame_floor()).replace(".", ","), 17, GREY)
-	if sim.flat:
-		var shop_ := PanelContainer.new()
-		shop_.add_theme_stylebox_override("panel", _style(Color("e3f1e2") if sim.workshop else Color("fff6d6"), 10, 20, 12))
-		v.add_child(shop_)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 20)
-		shop_.add_child(row)
-		_picture(row, "f_prensa", Vector2(110, 90))
-		var words := VBoxContainer.new()
-		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(words)
-		_label(words, "El taller: tu propia fábrica", 23)
-		_wrapped(words, "Detrás de tu casa. Coloca cintas y máquinas para convertir las cajas de limones en botellas que se venden solas. Viene con una cadena pequeña ya montada.", 16, GREY, 640)
-		var get_ := _button(row, "Ya es tuyo" if sim.workshop else "Comprar\n%s" % Sim.euros(Sim.WORKSHOP), func() -> void: request.emit("workshop", null))
-		get_.disabled = sim.workshop or sim.money < Sim.WORKSHOP
-		get_.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for group: Array in [["Para la casa", "in"], ["Para el jardín", "out"]]:
 		_label(v, group[0] if sim.flat else group[0] + " (cuando te mudes)", 21)
 		var grid := GridContainer.new()
@@ -1218,12 +1249,22 @@ func _house_card(grid: Node, k: String) -> void:
 	var c := VBoxContainer.new()
 	c.add_theme_constant_override("separation", 2)
 	card.add_child(c)
-	_picture(c, d.icon, Vector2(188, 84))
+	_picture(c, "m_" + d.model if d.has("model") else d.icon, Vector2(188, 92))
 	_label(c, d.name, 17)
 	_wrapped(c, d.desc, 13, GREY, 188).size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var b := _button(c, "Ya es tuyo" if got else "Comprar  %s" % Sim.euros(d.cost), func() -> void: request.emit("furnish", k))
-	b.add_theme_font_size_override("font_size", 15)
-	b.disabled = got or sim.money < d.cost or not sim.flat
+	var many: bool = d.place == "in"
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 5)
+	c.add_child(row)
+	var b := _button(row, "Ya es tuyo" if got and not many else "Comprar  %s" % Sim.euros(d.cost), func() -> void: request.emit("furnish", k))
+	b.add_theme_font_size_override("font_size", 14)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.disabled = (got and not many) or sim.money < d.cost or not sim.flat
+	var waiting := sim.stored(k).size()
+	if waiting > 0:
+		var put := _button(row, "Colocar (%d)" % waiting, func() -> void: request.emit("ui_place", k))
+		put.add_theme_font_size_override("font_size", 14)
+		_paint(put, Color("2f8a4a"), Color.WHITE)
 
 
 func _draw_home(p: Node) -> void:
@@ -1339,6 +1380,23 @@ func open_flat(day: int) -> void:
 
 
 ## La casa, terminada.
+func open_rival(b: Dictionary) -> void:
+	_story("Los Agrios", "Esta mañana hay otro puesto de limonada enfrente de tu casa.\n\n%s: «%s»\n\nQuieren quedarse con el barrio, zona a zona. Donde manden ellos vendrá menos gente y te pagarán peor. Cada día atacarán una zona: ve allí y gánales un duelo de limonada.\n\nEn el móvil, en Barrio, ves cómo va todo." % [b.name, b.say], "Que vengan")
+
+
+func open_duel(d: Dictionary) -> void:
+	var text := "Tú: %d vasos\n%s: %d vasos\n\n" % [d.mine, d.boss, d.theirs]
+	if d.has("prize"):
+		if d.ending:
+			_story("El barrio es tuyo", text + "Don Agrio deja el delantal sobre la mesa.\n\n«Tu abuelo me ganó en el 74. Pensé que contigo sería más fácil.»\n\nTe paga la deuda de familia: %s. Dicen que sus primos vienen de camino, y que son más rápidos." % Sim.euros(d.prize), "Brindar con limonada")
+		else:
+			_story("¡Has echado a %s!" % d.boss, text + "Se va calle abajo sin mirar atrás. Los vecinos te han juntado %s.\n\nTienes dos días de calma. Después vendrá %s." % [Sim.euros(d.prize), d.next], "Seguir")
+	elif d.kind == "final":
+		_story("Casi lo echas" if d.win else "Aguanta el tirón", text + "Has perdido un poco de terreno en todo el barrio. Mañana puedes volver a retarle.", "Volveré")
+	else:
+		_story("¡Duelo ganado!" if d.win else "Duelo perdido", text + "En %s ahora te compra el %d %% de la gente." % [d.zone, roundi(d.hold * 100)], "Seguir")
+
+
 func open_party(d: Dictionary) -> void:
 	var how := "¡La fiesta del año!" if d.fun > 0.85 else "¡Menuda fiesta!" if d.fun > 0.6 else "No ha estado mal" if d.fun > 0.3 else "Un poco sosa..."
 	_story(how, "Peticiones atendidas: %d\nInvitados que se cansaron de esperar: %d\n\nPropinas: %s%s\n\n%s" % [d.given, d.missed, Sim.euros(d.tips), "\nY una multa por ruido." if d.fined else "", "Mañana todo el barrio hablará de ti: sube tu fama." if d.fun > 0.3 else "Otro día saldrá mejor."], "Recoger los vasos")
@@ -1719,14 +1777,14 @@ func open_pause() -> void:
 
 
 func close_all() -> void:
-	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pick, _wash, _book, pack, _pause]:
+	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pick, _wash, _book, pack, duel, _pause]:
 		c.hide()
 	_waiting = ""
 	_hud.show()
 
 
 func busy() -> bool:
-	return packing or _shop.visible or _dad.visible or _note.visible or _report.visible or terminal.visible or _phone.visible or _pick.visible or _wash.visible or _book.visible or pack.visible or _pause.visible
+	return packing or _shop.visible or _dad.visible or _note.visible or _report.visible or terminal.visible or _phone.visible or _pick.visible or _wash.visible or _book.visible or pack.visible or duel.visible or _pause.visible
 
 
 func paused() -> bool:

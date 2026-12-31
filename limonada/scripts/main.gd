@@ -21,7 +21,8 @@ var save_path := TRIAL_PATH if trial else SAVE_PATH
 var cellar_view := CellarView.new()
 var home_view := HomeView.new()
 var pack_game := PackGame.new()
-var factory_view := FactoryView.new()
+var _after := Callable()  # pantalla que espera a que cierres la de ahora
+var _placing := {}  # mueble que llevas: {id, k, x, y, z, r}
 var me := Person.create("jugador")  # tu personaje, para verte por fuera
 var outside_view := false
 var _far_cam := Camera3D.new()
@@ -33,10 +34,10 @@ var hands := Hands.new()
 var player := CharacterBody3D.new()
 var camera := Camera3D.new()
 var pack_pick := ""
-var where := ""  # "" en la calle, "cellar" en el sótano, "home" en tu casa, "factory" en el taller
+var where := ""  # "" en la calle, "cellar" en el sótano, "home" en tu casa
 var inside: bool:
 	get: return where != ""
-var _envs := {"": null, "cellar": CellarView.environment(), "home": HomeView.environment(), "factory": FactoryView.environment()}
+var _envs := {"": null, "cellar": CellarView.environment(), "home": HomeView.environment()}
 var _job := {}  # acción en marcha: {thing, t, time, anim}
 var _released := true  # hay que soltar la tecla antes de repetir
 var _press := 0  # pasos hechos al exprimir a mano
@@ -66,11 +67,6 @@ func _ready() -> void:
 	pack_game.done.connect(func(plant: String, n: int, clean: bool) -> void: _act("pack_many", [plant, n, clean]))
 	pack_game.closed.connect(_leave_table)
 	add_child(pack_game)
-	factory_view.sim = sim
-	factory_view.sounds = sounds
-	factory_view.ask = _act
-	factory_view.closed.connect(_leave_table)
-	add_child(factory_view)
 	add_child(me)
 	me.hide()
 	ui.sim = sim
@@ -168,6 +164,10 @@ func _unhandled_input(e: InputEvent) -> void:
 		else:
 			ui.open_pause()
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif not _placing.is_empty() and not ui.busy() and ((e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_R) or (e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN])):
+		var back: bool = e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_WHEEL_DOWN
+		_placing.r = wrapf(_placing.r + (-1.0 if back else 1.0) * (PI / 4 if e is InputEventKey else PI / 12), -PI, PI)
+		sounds.play("soltar", 1.2)
 	elif e is InputEventMouseButton and e.pressed and not ui.busy() and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -209,15 +209,12 @@ func _travel(to: String) -> void:
 		"cellar":
 			player.position = CellarView.AT + CellarView.ENTRY
 			player.rotation.y = 0.9
-		"factory":
-			player.position = FactoryView.AT + FactoryView.ENTRY
-			player.rotation.y = 0.0
 		"home":
 			player.position = HomeView.AT + HomeView.ENTRY
 			player.rotation.y = 0.55
 		_:
-			player.position = Garden.HATCH + Vector3(-0.2, 0.02, 1.35) if from == "cellar" else Garden.WORKSHOP + Vector3(0, 0.02, -1.3) if from == "factory" else Vector3(3.6, 0.02, -2.9)
-			player.rotation.y = PI if from != "factory" else 0.0
+			player.position = Garden.HATCH + Vector3(-0.2, 0.02, 1.35) if from == "cellar" else Vector3(3.6, 0.02, -2.9)
+			player.rotation.y = PI
 	camera.rotation.x = -0.1
 	camera.environment = _envs[to]
 	for sun: Node3D in get_tree().get_nodes_in_group("sol"):
@@ -238,16 +235,6 @@ func _sit_at_table() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
-# Ver el taller desde arriba y mover sus piezas.
-func _design() -> void:
-	_set_view(false)
-	ui.packing = true
-	ui.prompt("")
-	hands.hide()
-	factory_view.open(camera)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-
-
 func _leave_table() -> void:
 	ui.packing = false
 	cellar_view.playing = false
@@ -260,10 +247,12 @@ func _resume() -> void:
 	if pack_game.active():
 		pack_game.close()
 		return
-	if factory_view.active():
-		factory_view.close()
-		return
 	ui.close_all()
+	if _after.is_valid():
+		var next := _after
+		_after = Callable()
+		_open(next)
+		return
 	garden.talking = false
 	_released = false
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -320,8 +309,6 @@ func _process(dt: float) -> void:
 		cellar_view.update(dt)
 	elif where == "home":
 		home_view.update(dt)
-	elif where == "factory":
-		factory_view.update(dt)
 	# Lo que marca el móvil: peligro en el sitio del comprador más cercano.
 	ui.signal_level = _phone_signal()
 	if _intro == null:
@@ -345,7 +332,7 @@ func _things() -> Array[Dictionary]:
 		out.append({"key": "start", "pos": Sim.STAND + Vector3(0, 0.8, 0), "action": "start", "arg": null, "label": "Empezar tu negocio", "time": 0.3})
 		return out
 	if inside:
-		return _cellar_things() if where == "cellar" else _home_things() if where == "home" else _factory_things()
+		return _cellar_things() if where == "cellar" else _home_things()
 	if not sim.hands.box.is_empty():
 		return _box_things()
 	for b: Dictionary in sim.boxes:
@@ -394,8 +381,6 @@ func _things() -> Array[Dictionary]:
 		out.append({"key": "shop_" + k, "pos": Sim.shop_point(k, Vector3(0, 1.3, -1.0)), "action": "ui_shop", "arg": k, "label": "Comprar en %s" % Sim.SHOPS[k].name, "time": 0.0})
 	if sim.flat and sim.home.has("pool"):
 		out.append_array(_party_things())
-	if sim.workshop:
-		out.append({"key": "workshop", "pos": Garden.WORKSHOP + Vector3(0, 1.2, -0.2), "action": "factory", "arg": null, "label": "Entrar en el taller", "time": 0.2})
 	if sim.flat:
 		out.append({"key": "home", "pos": Garden.PORCH + Vector3(0, 1.0, -0.3), "action": "enter", "arg": null, "label": "Entrar en tu casa", "time": 0.2})
 	else:
@@ -413,6 +398,14 @@ func _things() -> Array[Dictionary]:
 		for i in Garden.TAPES.size():
 			if not sim.cellar.tapes.has(i) and (i != 1 or sim.shed_open):
 				out.append(_tape_thing(i, Garden.TAPES[i]))
+	var r := sim.rival
+	if r.on and sim.party == null:
+		if not r.attack.is_empty():
+			out.append({"key": "attack", "pos": Cellar.PLACES[r.attack.place].pos + Vector3(0, 1.3, 0), "action": "duel_start", "arg": "defensa", "label": "Defender %s: duelo de limonada" % Rival.ZONES[r.attack.place], "time": 0.3})
+		if r.truce == 0 and not sim.is_night():
+			var last := r.final_ready()
+			out.append({"key": "rival", "pos": Garden.RIVAL + Vector3(0, 1.2, -0.45), "action": "" if r.challenged else "duel_start", "arg": "final" if last else "reto",
+				"label": "«Mañana más, si te atreves»" if r.challenged else "Duelo final contra %s" % r.boss().name if last else "Retar a %s por %s" % [r.boss().name, Rival.ZONES[r.hold.find(r.hold.min())]], "time": 0.3})
 	for o in sim.cellar.orders:
 		if o.accepted and not o.has("runner"):
 			var have: int = sim.hands.bags.get(o.plant, 0)
@@ -497,17 +490,106 @@ func _jar_things() -> Array[Dictionary]:
 	return [item] as Array[Dictionary]
 
 
-func _factory_things() -> Array[Dictionary]:
-	return [{"key": "plans", "pos": FactoryView.AT + FactoryView.PANEL, "action": "ui_design", "arg": null, "label": "Diseñar la fábrica", "time": 0.0},
-		{"key": "leave", "pos": FactoryView.AT + FactoryView.EXIT, "action": "leave", "arg": null, "label": "Salir", "time": 0.2}] as Array[Dictionary]
-
-
 func _home_things() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	out.append({"key": "bed", "pos": HomeView.AT + HomeView.BED, "action": "ui_bed" if sim.can_sleep() else "", "arg": null, "label": "Dormir y terminar el día" if sim.can_sleep() else "Puedes acostarte a partir de las 18:00", "time": 0.5})
-	out.append({"key": "catalog", "pos": HomeView.AT + HomeView.CATALOG, "action": "ui_catalog", "arg": null, "label": "Comprar muebles", "time": 0.0})
+	var bed := false
+	for f: Dictionary in sim.furni:
+		if not f.on:
+			continue
+		var d: Dictionary = Sim.HOME[f.k]
+		var tall: float = {"rug": 0.05, "coffee": 0.35, "bed": 0.5, "lamp": 1.2, "books": 1.2, "fridge": 1.1, "arcade": 1.2}.get(f.k, 0.7)
+		var it := {"key": "f%d" % f.id, "furni": f.id, "pos": HomeView.AT + Vector3(f.x, f.y + (0.0 if d.has("wall") else tall), f.z), "action": "", "arg": null, "label": d.name, "time": 0.0}
+		match f.k:
+			"bed":
+				bed = true
+				it.merge(_bed_offer(), true)
+			"desk": it.merge({"action": "ui_net", "label": "Usar el portátil"}, true)
+			"lamp", "tv", "neon", "arcade", "fish": it.merge({"action": "light", "arg": f.id, "label": ("Apagar: " if f.lit else "Encender: ") + d.name}, true)
+		it.label += "      [%s] mover" % Keys.label("alt")
+		out.append(it)
+	if not bed:
+		var it := {"key": "bed", "pos": HomeView.AT + HomeView.MATTRESS + Vector3(0, 0.2, 0), "arg": null, "time": 0.5}
+		it.merge(_bed_offer())
+		out.append(it)
 	out.append({"key": "leave", "pos": HomeView.AT + HomeView.EXIT, "action": "leave", "arg": null, "label": "Salir", "time": 0.2})
 	return out
+
+
+func _bed_offer() -> Dictionary:
+	return {"action": "ui_bed" if sim.can_sleep() else "", "label": "Dormir y terminar el día" if sim.can_sleep() else "Puedes acostarte a partir de las 18:00", "time": 0.5}
+
+
+# ------------------------------------------------------- Colocar muebles ---
+
+func _start_placing(id: int) -> void:
+	var f := sim._piece(id)
+	if f.is_empty():
+		return
+	_placing = f.duplicate()
+	home_view.ghost_id = id
+	_job = {}
+	_released = false
+
+
+func _stop_placing() -> void:
+	_placing = {}
+	home_view.ghost_id = -1
+	home_view.hide_ghost()
+	_released = false
+	ui.prompt("")
+
+
+# El mueble va donde miras. Los de pared se pegan a la pared que tienes delante.
+func _place_furniture() -> void:
+	var d: Dictionary = Sim.HOME[_placing.k]
+	var eye := camera.global_position - HomeView.AT
+	var look := -camera.global_basis.z
+	if d.has("wall"):
+		var best := INF
+		for w: Array in [[Vector3(0, 0, -Sim.ROOM.y / 2), 0.0], [Vector3(0, 0, Sim.ROOM.y / 2), PI], [Vector3(-Sim.ROOM.x / 2, 0, 0), PI / 2], [Vector3(Sim.ROOM.x / 2, 0, 0), -PI / 2]]:
+			var n := Vector3(0, 0, 1).rotated(Vector3.UP, w[1])
+			var into := look.dot(n)
+			if into < -0.001:
+				var far: float = (w[0] - eye).dot(n) / into
+				if far < best:
+					best = far
+					var p: Vector3 = eye + look * far + n * 0.05
+					_placing.merge({"x": p.x, "y": clampf(p.y, 0.5, 2.35), "z": p.z, "r": w[1]}, true)
+	else:
+		# Hasta cuatro metros: si miras alto, se queda a esa distancia.
+		var far := minf(4.0, eye.y / maxf(0.05, -look.y)) if look.y < 0.0 else 4.0
+		var p := eye + look * far
+		var flat := Vector2(look.x, look.z).normalized() * clampf(Vector2(p.x - eye.x, p.z - eye.z).length(), 0.9, 4.0)
+		var lim := Sim.ROOM / 2
+		_placing.x = snappedf(clampf(eye.x + flat.x, -lim.x, lim.x), 0.05)
+		_placing.z = snappedf(clampf(eye.z + flat.y, -lim.y, lim.y), 0.05)
+		_placing.y = 0.0
+		_hug_walls(d)
+	var ok := sim.fits(_placing.k, Vector2(_placing.x, _placing.z), _placing.r, _placing.id)
+	home_view.show_ghost(_placing, ok)
+	ui.prompt("%s      [R] girar      [%s] guardar" % ["Colocar: " + d.name if ok else "Aquí no cabe", Keys.label("alt")], "use" if ok else "")
+	if not Input.is_action_pressed("use"):
+		_released = true
+	if Input.is_action_just_pressed("alt"):
+		sim.act("store", _placing.id)
+		ui.toast("Guardado: %s. Lo tienes en el portátil, en Mi casa" % d.name)
+		_stop_placing()
+	elif ok and _released and Input.is_action_just_pressed("use"):
+		_act("place", [_placing.id, float(_placing.x), float(_placing.y), float(_placing.z), float(_placing.r)])
+		sounds.play("caja")
+		_stop_placing()
+
+
+# Si sobresale un poco por la pared, se arrima él solo.
+func _hug_walls(d: Dictionary) -> void:
+	var push := Vector2.ZERO
+	for c in Sim._corners(Vector2(_placing.x, _placing.z), d.size, _placing.r):
+		var lim := Sim.ROOM / 2 - Vector2(0.03, 0.03)
+		for a in 2:
+			if c[a] > lim[a]: push[a] = minf(push[a], lim[a] - c[a])
+			elif c[a] < -lim[a]: push[a] = maxf(push[a], -lim[a] - c[a])
+	_placing.x += push.x
+	_placing.z += push.y
 
 
 func _cellar_things() -> Array[Dictionary]:
@@ -587,6 +669,14 @@ func looked_at() -> Dictionary:
 
 # Una pulsación, una acción: hay que soltar la tecla para repetir.
 func _interact(dt: float) -> void:
+	if not _placing.is_empty():
+		if where != "home":
+			_stop_placing()
+		elif not ui.busy():
+			_place_furniture()
+			return
+		else:
+			home_view.hide_ghost()
 	if ui.busy():
 		_job = {}
 		ui.prompt("")
@@ -655,10 +745,6 @@ func _finish(t: Dictionary) -> void:
 			_open(func() -> void:
 				ui.open_shop("net")
 				ui.show_tab(GameUI.MAIL_TAB))
-		"ui_catalog":
-			_open(func() -> void:
-				ui.open_shop("net")
-				ui.show_tab(GameUI.HOUSE_TAB))
 		"ui_book": _open(ui.open_book)
 		"ui_pack": _sit_at_table()
 		"ui_wash": _open(ui.open_wash)
@@ -668,8 +754,6 @@ func _finish(t: Dictionary) -> void:
 		"ui_bed": _act("sleep", "home")
 		"down": _travel("cellar")
 		"enter": _travel("home")
-		"factory": _travel("factory")
-		"ui_design": _design()
 		"up", "leave": _travel("")
 		_:
 			_act(t.action, t.arg)
@@ -711,6 +795,8 @@ func _alt(t: Dictionary) -> void:
 	elif not sim.hands.box.is_empty():
 		var at := player.position - player.basis.z * 0.9
 		_act("drop_box", Vector3(at.x, 0, at.z))
+	elif t.has("furni"):
+		_start_placing(t.furni)
 	elif t.has("pot"):
 		_pick_pot(t.pot)
 	elif t.get("key", "") == "jar" and sim.special.left > 0 and sim.hands.bags.has(sim.special.plant):
@@ -800,6 +886,14 @@ func _in_front(pos: Vector3, reach: float) -> bool:
 ## En multijugador, un amigo enviaría esta acción al anfitrión en vez de
 ## aplicarla en su ordenador.
 func _act(action: String, arg: Variant) -> void:
+	if action == "ui_place":  # desde el portátil: sacar un mueble guardado
+		var waiting := sim.stored(arg)
+		if where != "home":
+			ui.toast("Entra en tu casa para colocarlo")
+		elif not waiting.is_empty():
+			_resume()
+			_start_placing(waiting[0].id)
+		return
 	var problem := sim.act(action, arg)
 	if problem != "":
 		ui.toast(problem, Color("ffd0c4"))
@@ -828,7 +922,7 @@ func _on_event(kind: String, data: Dictionary) -> void:
 			sounds.play("mensaje")
 			ui.toast({"calor": "¡Ola de calor! Viene mucha más gente", "turistas": "¡Un autobús de turistas! Se acercan 6 clientes y pagan lo que sea", "vip": "Viene alguien muerto de sed: paga cuatro veces más", "lluvia": "Empieza a llover: menos clientes, pero el huerto se riega solo"}[data.kind], Color("ffe9a8"), 6.0)
 		"furnish":
-			ui.toast("Ya lo tienes: %s" % data.name, good)
+			ui.toast("Comprado: %s. Pulsa Colocar para ponerlo donde quieras" % data.name if Sim.HOME[data.item].place == "in" else "Ya lo tienes: %s" % data.name, good, 5.0)
 			if data.all:
 				ui.open_finished()
 			_save()
@@ -878,13 +972,23 @@ func _on_event(kind: String, data: Dictionary) -> void:
 		"washed":
 			ui.toast("Blanqueo terminado: %s en tu cuenta" % Sim.euros(data.amount), good, 5.0)
 			_save()
-		"workshop":
-			ui.toast("¡Ya tienes taller! La persiana está detrás de tu casa", good, 8.0)
-			_save()
 		"trained":
 			ui.toast("%s: ahora nivel %d" % [data.who, data.level], good)
 			_save()
 		"party": ui.toast("¡Empieza la fiesta! Mira qué pide cada uno y llévaselo", good, 7.0)
+		"rival": _after = func() -> void: ui.open_rival(data)  # cuando cierres el resumen del día
+		"rival_plan": ui.toast("Los Agrios irán hoy a por %s" % data.name, bad, 8.0)
+		"rival_attack": ui.toast("¡Los Agrios están en %s! %s" % [data.name, data.place], bad, 10.0)
+		"rival_took": ui.toast("Nadie ha defendido %s: -25 %%" % data.name, bad, 7.0)
+		"zone_lost": ui.toast("En %s ya no te compra nadie. Recupérala" % data.name, bad, 8.0)
+		"zone_gift": ui.toast("Limonada gratis en %s: +12 %%" % data.name, good)
+		"duel":
+			_open(func() -> void: ui.duel.start())
+		"duel_add", "duel_mine", "duel_spill", "duel_theirs": ui.duel.note(kind, data)
+		"duel_end":
+			sounds.play("logro" if data.win else "no")
+			ui.open_duel(data)
+			_save()
 		"party_noise": ui.toast("¡Los vecinos han llamado a la policía! Baja la música", bad, 7.0)
 		"party_safe": ui.toast("Ha pasado de largo. Ya puedes subirla otra vez", good, 5.0)
 		"party_fined": ui.toast("Multa por ruido: %s" % Sim.euros(data.fine), bad, 6.0)

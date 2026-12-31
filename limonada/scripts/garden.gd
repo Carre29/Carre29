@@ -10,6 +10,7 @@ const SHED_DOOR := SHED + Vector3(-1.8, 0, 0.75)
 # Dos estanterías para cajas de limones: pared del fondo y pared derecha.
 const STORE_RACKS: Array[Vector3] = [SHED + Vector3(1.48, 0, 1.0), SHED + Vector3(0.35, 0, 1.88)]
 const STORE_AT := SHED + Vector3(1.1, 1.0, 1.5)
+const RIVAL := Vector3(-3.0, 0, 19.3)  # puesto de los Agrios, enfrente
 const JAR := Vector3(0.45, 0, 7.35)  # mesita de la limonada especial
 const PORCH := Vector3(3.6, 0.16, -4.75)
 const FRUIT_AT: Array[Vector3] = [Vector3(0.12, 1.08, 0.64), Vector3(-0.52, 1.30, 0.42), Vector3(0.62, 1.34, 0.26), Vector3(0.24, 1.60, 0.52), Vector3(-0.64, 1.02, 0.10)]
@@ -63,11 +64,12 @@ var _pool_lid: Node3D
 var _duck: Node3D
 var _party_lights: Array[OmniLight3D] = []
 var _guests := {}
+var _rival: Node3D
+var _agrios := {}  # stand y attack: {node, level, icon}
 var _runner: Person
 var _style_now := ""
 var _tapes: Array[Node3D] = []
 var _mail: Sprite3D
-var _shutter: Node3D
 
 
 func _ready() -> void:
@@ -80,12 +82,6 @@ func _ready() -> void:
 	_make_rain()
 	_make_jar()
 	_make_pool()
-	_shutter = Node3D.new()
-	_shutter.position = WORKSHOP
-	_shutter.rotation.y = PI
-	add_child(_shutter)
-	Props.make("props/persiana", _shutter)
-	Scenery._poster(_shutter, Vector3(0, 1.75, 0.10), 0.0, "TALLER", Color(0.12, 0.30, 0.55), Color(0.97, 0.94, 0.84), 44)
 	_mail = icon(self, MAILBOX + Vector3(0, 1.75, 0), 0.40)
 	for at in TAPES:
 		_tapes.append(make_tape(self, at))
@@ -360,7 +356,6 @@ func _make_jar() -> void:
 
 
 # Lo que se compra para el jardín: [modelo, sitio, giro, tamaño, hueco].
-const WORKSHOP := Vector3(0.6, 0, -12.62)  # persiana en la parte de atrás de la casa
 const MAILBOX := Vector3(9.4, 0, 7.05)
 const POOL := Rect2(-4.0, -22.8, 8.0, 4.6)  # en metros, x y z
 const POOL_DEEP := -1.25
@@ -468,6 +463,54 @@ func _make_pool() -> void:
 
 
 # Invitados: bailan, piden con un icono y, si les das una flor, se les nota.
+# Los Agrios: su puesto enfrente de tu casa y, si atacan, uno de ellos con su nevera.
+func _draw_rival(dt: float, now: float) -> void:
+	var r := sim.rival
+	var here: bool = r.on and r.truce == 0
+	if here and _rival == null:
+		_rival = Node3D.new()
+		_rival.position = RIVAL
+		add_child(_rival)
+		Props.make("props/puesto_agrio", _rival, Vector3.ZERO, PI)
+		var sign := Props.label(_rival, "LOS AGRIOS", Vector3(0, 0.60, -0.425), 60, Color(0.93, 0.80, 0.35), false)
+		sign.rotation.y = PI
+		sign.pixel_size = 0.0036
+		Props.wall(_rival, Vector3(2.2, 2, 0.9), Vector3(0, 1, 0))
+	if _rival:
+		_rival.visible = here
+		_rival.process_mode = Node.PROCESS_MODE_INHERIT if here else Node.PROCESS_MODE_DISABLED
+	var spots := {}
+	if here and not sim.is_night():
+		spots.stand = [RIVAL + Vector3(0, 0, 0.75), PI]
+	if not r.attack.is_empty():
+		spots.attack = [Cellar.PLACES[r.attack.place].pos, Cellar.PLACES[r.attack.place].face]
+	for k: String in ["stand", "attack"]:
+		var who: Dictionary = _agrios.get(k, {})
+		if not who.is_empty() and (not spots.has(k) or who.level != r.level):
+			who.node.queue_free()
+			_agrios.erase(k)
+			who = {}
+		if not spots.has(k):
+			continue
+		if who.is_empty():
+			var p := Person.create(r.boss().look)
+			p.position = spots[k][0]
+			add_child(p)
+			p.dress(r.boss().wear)
+			who = {"node": p, "level": r.level}
+			_agrios[k] = who
+			if k == "attack":
+				Props.make("props/nevera_agria", p, Vector3(0.75, 0, 0.1))
+				who.icon = icon(p, Vector3(0, 2.5, 0), 0.5)
+				who.icon.texture = load("res://assets/ui/i_aviso.png")
+		var n: Person = who.node
+		n.say.position.y = 2.95 if k == "stand" else n.say.position.y
+		var turn := int(now / 6.0) % 4
+		n.gesture = "talk" if turn == 0 else ""
+		n.say.text = (r.boss().say if k == "stand" else "¡Limonada de verdad, a mitad de precio!") if turn == 0 else ""
+		n.move(spots[k][0], dt, spots[k][1])
+
+
 func _draw_party(dt: float, now: float) -> void:
 	var on: bool = sim.home.has("pool")
 	_pool.visible = on
@@ -602,7 +645,7 @@ func update(dt: float) -> void:
 	_juicer.rotation.z = sin(now * 50) * 0.008 if sim.juicer_running() else 0.0
 	_draw_home()
 	_draw_party(dt, now)
-	_shutter.visible = sim.workshop
+	_draw_rival(dt, now)
 	show_icon(_mail, "carta" if sim.jobs.any(func(j: Dictionary) -> bool: return not j.accepted) else "", now)
 	_draw_shelf()
 	_draw_security(now)

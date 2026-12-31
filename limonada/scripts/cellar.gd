@@ -136,6 +136,7 @@ var tapes := {}
 var safe_open := false  # y con ella, la regadera dorada
 var machines := {"packer": true, "cutter": true, "runner": true}  # encendidas o apagadas
 var story := {}  # pasos hechos de cada cliente de STORY
+var rival: Rival = null  # quién manda en cada zona
 var stats := {"planted": 0, "picked": 0, "packed": 0, "failed": 0, "caught": 0, "laundered": 0}
 var pots: Array = []
 
@@ -247,11 +248,11 @@ func _new_order() -> void:
 	var plant: String = known[rng.randi() % known.size()]
 	var qty := rng.randi_range(1, clampi(1 + delivered / 3, 1, 4))
 	# Cada comprador, en un sitio distinto. Las primeras entregas, en los más tranquilos.
-	var free := range(3 if delivered < 2 else PLACES.size()).filter(func(i: int) -> bool: return not _busy(i))
+	var free := range(3 if delivered < 2 else PLACES.size()).filter(func(i: int) -> bool: return not _busy(i) and not (rival and rival.closed(i)))
 	if free.is_empty():
 		return
 	var place: int = free[0] if delivered < 2 else free[rng.randi() % free.size()]
-	var pay := int(PLANTS[plant].price * qty * PLACES[place].pay * _bonus() * rng.randf_range(0.95, 1.25) / 50.0) * 50
+	var pay := int(PLANTS[plant].price * qty * PLACES[place].pay * (rival.pay(place) if rival else 1.0) * _bonus() * rng.randf_range(0.95, 1.25) / 50.0) * 50
 	orders.append({"id": _next_id, "plant": plant, "qty": qty, "place": place, "pay": pay,
 		"accepted": false, "t": OFFER_TIME, "pos": PLACES[place].from, "look": rng.randi()})
 	_next_id += 1
@@ -534,7 +535,7 @@ func pay_helpers(sim: Sim) -> Dictionary:
 
 func _busy(place: int) -> bool:
 	var here := func(o: Dictionary) -> bool: return o.place == place
-	return orders.any(here) or leaving.any(here)
+	return orders.any(here) or leaving.any(here) or (rival != null and rival.attack.get("place", -1) == place)
 
 
 func _tick_cop(dt: float) -> void:
@@ -939,6 +940,8 @@ func _deliver(id: Variant, sim: Sim) -> String:
 	cash += pay
 	delivered += 1
 	sim.today.dirty += pay
+	if rival and rival.on:
+		rival.change(o.place, Rival.DELIVERY)
 	event.emit("delivered", {"amount": pay})
 	if STORY.has(o.get("who", "")):
 		_story_step(o.who, sim)
