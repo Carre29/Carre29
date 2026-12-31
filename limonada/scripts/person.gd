@@ -16,6 +16,8 @@ var _mood := {"happy": 0.0, "angry": 0.0}
 var _mood_to := ""
 var _cup: Node3D
 var _glow: OmniLight3D
+var _clothes := {}
+var _worn := {}
 var lift := 0.0  # altura extra (hay plantas que hacen flotar)
 var calm := 1.0  # velocidad de los gestos
 
@@ -67,6 +69,27 @@ func hold_cup(what := "vaso") -> void:
 			_cup = Props.make("props/" + what, at, Vector3(0, 0.07, 0.03))
 			_cup.rotation.x = PI / 2
 			return
+
+
+## Ropa puesta: lo que ya no va se quita. wear = {sitio: clave}.
+func dress(wear: Dictionary) -> void:
+	var sk: Skeleton3D = find_children("*", "Skeleton3D", true, false)[0]
+	for slot: String in ["head", "face", "body"]:
+		var k: String = wear.get(slot, "")
+		if _worn.get(slot, "") == k:
+			continue
+		_worn[slot] = k
+		if _clothes.has(slot):
+			_clothes[slot].queue_free()
+			_clothes.erase(slot)
+		if k == "":
+			continue
+		var at := BoneAttachment3D.new()
+		at.bone_name = "spine02" if slot == "body" else "head"
+		sk.add_child(at)
+		var fit: Array = {"head": [Vector3(0, 0.345, 0.0), 1.06], "face": [Vector3(0, 0.205, 0.165), 1.05], "body": [Vector3(0, -0.02, 0.0), 1.02]}[slot]
+		Props.make("props/g_" + k, at, fit[0], 0.0, fit[1])
+		_clothes[slot] = at
 
 
 ## Brilla como una bombilla (Sol de Limón).

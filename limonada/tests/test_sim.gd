@@ -154,6 +154,7 @@ func _initialize() -> void:
 	s.staff.picker = 1; s.herbs[0].stock = 0; run(s, Sim.HERB_GROW + 25)
 	check(s.herbs[0].stock > 0, "el jardinero también la recoge")
 	special_tests()
+	extras_tests()
 	# Día y noche
 	s = ready_sim(3); s.price = 100; s.lemons = 200; s.cups = 200; s.up.juicer = 1; s.staff.seller = 1; s.money = 9000; s._next_happening = 1e9
 	run(s, Sim.DAY_TIME + 30)
@@ -243,7 +244,7 @@ func _initialize() -> void:
 	var t := Sim.new(7)
 	check(t.from_dict(bytes_to_var(var_to_bytes(s.to_dict()))), "carga")
 	check(t.to_dict() == s.to_dict(), "carga idéntica")
-	check(not Sim.new().from_dict({}) and not Sim.new().from_dict({"version": 9}), "rechaza basura")
+	check(not Sim.new().from_dict({}) and not Sim.new().from_dict({"version": 10}), "rechaza basura")
 	var old := s.to_dict(); old.version = 3; old.erase("cellar")
 	check(t.from_dict(old) and t.cellar.seeds == {"azul": 2}, "carga partidas de antes del sótano")
 	old = s.to_dict(); old.version = 6; old.family = 2; old.hatch_open = true; old.up.erase("flavor")
@@ -322,7 +323,7 @@ func cellar_tests() -> void:
 	check(s.act("deliver", id) != "", "no se entrega sin aceptar")
 	check(s.act("accept", id) == "" and s.act("accept", id) != "" and s.act("reject", id) != "", "aceptar")
 	run(s, 15)
-	var pay: int = c.orders[0].pay
+	var pay: int = c.pay_for(c.orders[0])
 	check(s.act("deliver", id) != "", "con las bolsas en la estantería no se entrega")
 	check(s.act("take_bag", "oro") != "" and s.act("take_bag", 4) != "", "coger bolsas que no hay")
 	for i in c.orders[0].qty: s.act("take_bag", "azul")
@@ -382,7 +383,7 @@ func special_tests() -> void:
 	check(s.act("special_load", "azul") != "" and s.act("special_load", "globo") == "" and s.special.left == 10, "no se mezclan")
 	var one := {"id": 1, "pos": Vector3(Sim.STAND.x, 0, Sim.QUEUE_Z), "dir": 1.0, "state": "queue", "patience": 1.0, "say": "", "say_t": 0.0, "max_price": 500, "look": 1, "price": 200, "vip": false, "mood": "", "cup": false, "t": 0.0}
 	s.customers.assign([one]); s.glasses = 5; var m := s.money
-	check(s.act("serve") == "" and s.money == m + 200 + Sim.special_extra("globo") and s.special.left == 9 and one.fx == "globo", "se cobra más y se nota")
+	check(s.act("serve") == "" and s.money == m + 200 + s.special_extra("globo") and s.special.left == 9 and one.fx == "globo", "se cobra más y se nota")
 	s.act("special_toggle")
 	s.customers.assign([one.duplicate()]); s.customers[0].merge({"state": "queue", "fx": ""}, true); m = s.money
 	check(not s.special.on and s.act("serve") == "" and s.money == m + 200, "escondida no se sirve")
@@ -430,7 +431,7 @@ func special_tests() -> void:
 	check(o.qty >= 8 and s.act("accept", o.id) == "", "el mayorista pide mucho (%d)" % o.qty)
 	c.bags = {o.plant: 50}; run(s, 15)
 	c.cop = {}
-	check(s.act("take_bag", [o.plant, o.qty]) == "" and s.act("deliver", o.id) == "" and c.cash == o.pay, "y se le entrega de una vez")
+	check(s.act("take_bag", [o.plant, o.qty]) == "" and s.act("deliver", o.id) == "" and c.cash == c.pay_for(o), "y se le entrega de una vez")
 	# Historias, de principio a fin
 	s = ready_sim(8); s.stats.squeezed = 0; s.hatch_open = true; c = s.cellar; c.delivered = 5
 	c.known = Cellar.PLANTS.keys().filter(func(k: String) -> bool: return k != "sol")
@@ -452,6 +453,73 @@ func special_tests() -> void:
 			c.known.append("sol")
 		if c.friend("abuelo"): break
 	check(seen.size() == 13 and seen[-1].who == "abuelo" and c.pages().size() == 4 and c._bonus() > 1.4, "los cinco vecinos, y vuelve el abuelo (%d encargos)" % seen.size())
+
+func extras_tests() -> void:
+	var s := ready_sim(21); s.stats.squeezed = 0; s.hatch_open = true; s._next_happening = 1e9
+	var c := s.cellar; c.cash = 900000; c.delivered = 9; c.leaves = {}; c.bags = {}
+	# Calidad: agua y poda
+	for care in [[false, false, 0], [true, false, 1], [true, true, 2]]:
+		c.quality = {}; s.hands.leaves = {}; c.pots[0].merge({"plant": "azul", "growth": 0.0, "water": 1.0, "dry": 0.0, "trim": false}, true)
+		check(s.act("pot_trim", 0) != "", "no se poda un brote")
+		var guard := 0
+		while c.pots[0].growth < 1.0 and guard < 4000:
+			guard += 1; s.tick(0.1)
+			if care[0] or c.pots[0].dry > 15.0: c.pots[0].water = 1.0
+			if care[1] and c.pots[0].growth > 0.5: s.act("pot_trim", 0)
+		check(s.act("pot_pick", 0) == "" and is_equal_approx(c.quality.azul, care[2]), "calidad %d" % care[2])
+	check(is_equal_approx(c.worth("azul"), 1.5) and Cellar.grade_name(2.0) == "perfecta", "la perfecta vale un 50 % más")
+	c._blend("azul", {"dry": 99.0, "trim": false}, s)
+	check(is_equal_approx(c.quality.azul, 1.0), "mezclar buena y mala hace la media")
+	# Sobres
+	check(s.act("open_packet") != "" and s.act("market_cart", {"packet": 40}) == "" and c.packets == 40, "comprar sobres")
+	var got := []; s.event.connect(func(k: String, d: Dictionary) -> void:
+		if k == "packet": got.append(d.cards))
+	for i in 40: s.act("open_packet")
+	check(got.size() == 40 and got.all(func(x: Array) -> bool: return x.size() == 3) and c.shiny.size() >= 3 and not c.shiny.has("sol") and not c.seeds.has("sol"), "40 sobres: %d brillantes" % c.shiny.size())
+	var worst := 0; var run_ := 0
+	for x: Array in got:
+		run_ += 1
+		if x.any(func(y: Dictionary) -> bool: return y.kind == "shiny"): run_ = 0
+		worst = maxi(worst, run_)
+	check(worst < Cellar.SHINY_SURE, "nunca pasan %d sobres sin brillante (%d)" % [Cellar.SHINY_SURE, worst])
+	# Lavadora
+	check(s.act("wash_load") != "" and s.act("market_cart", {"washer": 1}) == "" and s.act("wash_load") == "" and c.wash.amount == Cellar.WASH_MAX and s.act("wash_load") != "" and s.act("wash_count", 0) != "", "poner la lavadora")
+	run(s, Cellar.WASH_TIME + Cellar.WASH_DRY + 1)
+	var m := s.money
+	check(c.wash.state == "ready" and s.act("wash_count", 0) == "" and s.money == m + 20000 and c.wash.state == "", "contar sin fallos: todo limpio")
+	s.act("wash_load"); run(s, 40); m = s.money
+	check(s.act("wash_count", 2) == "" and s.money == m + 18800, "dos billetes mal puestos: se pierde algo")
+	# Cintas y caja fuerte
+	check(s.act("safe") != "" and s.act("tape", 9) != "", "la caja fuerte está cerrada")
+	for i in 5: check(s.act("tape", i) == "" and s.act("tape", i) != "", "cinta %d" % (i + 1))
+	var dirty := c.cash
+	check(s.act("safe") == "" and c.cash == dirty + Cellar.SAFE_CASH and c.safe_open and s.act("safe") != "", "abrir la caja fuerte")
+	c.pots[0].merge({"plant": "azul", "growth": 0.1, "water": 1.0}, true); run(s, Cellar.DRY_TIME)
+	check(c.pots[0].water > 0.4, "con la regadera dorada el agua dura el doble")
+	# Estilos y ropa
+	s.money = 100
+	check(s.act("style", "retro") != "" and s.act("wear", "limon") != "" and s.act("wear", "nada") != "", "sin dinero no hay estilo")
+	s.money = 900000; var top := s.top_price()
+	check(s.act("style", "retro") == "" and is_equal_approx(s.top_price(), top * 1.15) and s.money == 900000 - 15000, "el estilo retro sube lo que pagan")
+	check(s.act("style", "playa") == "" and s.style == "playa" and s.act("style", "retro") == "" and s.money == 900000 - 27000, "cambiar de estilo es gratis una vez comprado")
+	var plain := s.special_extra("azul"); s.act("style", "magico")
+	check(s.special_extra("azul") > plain, "el bosque mágico mejora la especial")
+	for k: String in Sim.CLOTHES: check(s.act("wear", k) == "", "comprar " + k)
+	check(s.wear == {"head": "corona", "face": "gafas", "body": "limon", "hand": "bate"} and s.act("wear", "corona") == "" and s.wear.head == "", "una cosa en cada sitio, y se quita")
+	check(s.act("splash", ["plot", 0]) != "", "sin pistola no se riega de lejos")
+	s.act("wear", "pistola_agua"); s.plots[0].water = 0.1
+	check(s.act("splash", ["plot", 0]) == "" and s.plots[0].water == 1.0 and s.act("splash", ["plot", 99]) != "" and s.act("splash", null) != "", "la pistola riega")
+	s.customers.assign([{"id": 5, "pos": Vector3(Sim.STAND.x, 0, Sim.QUEUE_Z), "dir": 1.0, "state": "queue", "patience": 0.3, "say": "", "say_t": 0.0, "max_price": 500, "look": 1, "price": 200, "vip": false, "mood": "", "cup": false, "t": 0.0}])
+	s.act("splash", ["client", 5]); s.customers[0].say_t = 0.0; s.act("splash", ["client", 5])
+	check(is_equal_approx(s.customers[0].patience, 0.65) and s.customers[0].say.begins_with("¡Eh"), "refresca una vez; la segunda, se queja")
+	var t := Sim.new(3)
+	check(t.from_dict(bytes_to_var(var_to_bytes(s.to_dict()))) and t.to_dict() == s.to_dict(), "todo lo nuevo se guarda")
+	var old := s.to_dict(); old.version = 9
+	for k in ["style", "styles", "closet", "wear"]: old.erase(k)
+	for k in ["quality", "packets", "packs_dry", "shiny", "wash", "tapes", "safe_open"]: old.cellar.erase(k)
+	for p: Dictionary in old.cellar.pots: p.erase("dry"); p.erase("trim")
+	t = Sim.new(3)
+	check(t.from_dict(old) and t.wear.head == "" and t.cellar.pots[0].has("trim") and t.money == s.money, "carga partidas de la versión 11")
 
 ## Jugador que solo atiende el sótano: ¿cuánto se tarda en completar el álbum?
 func cellar_bot(seed_value: int) -> void:

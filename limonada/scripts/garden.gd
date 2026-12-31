@@ -57,6 +57,9 @@ var _jar_table: Node3D
 var _jar: Node3D
 var _jar_icon: Sprite3D
 var _outside := {}
+var _style: Node3D
+var _style_now := ""
+var _tapes: Array[Node3D] = []
 
 
 func _ready() -> void:
@@ -68,6 +71,8 @@ func _ready() -> void:
 	_make_shed()
 	_make_rain()
 	_make_jar()
+	for at in TAPES:
+		_tapes.append(make_tape(self, at))
 	for i in 3:
 		var bed := Node3D.new()
 		bed.position = Sim.HERBS[i]
@@ -339,6 +344,9 @@ func _make_jar() -> void:
 
 
 # Lo que se compra para el jardín: [modelo, sitio, giro, tamaño, hueco].
+const STYLE_AT := Vector3(-1.35, 0, 7.85)
+# Las cuatro cintas de arriba; la quinta está en el sótano.
+const TAPES: Array[Vector3] = [Vector3(-3.35, 0.02, 7.55), SHED + Vector3(1.4, 0.72, -1.8), Vector3(17.8, 0.02, 0.12), Vector3(16.42, 0.02, 19.3)]
 const YARD := {
 	"gnome": ["gnomo", Vector3(5.3, 0, 1.6), 0.3, 1.0, Vector3.ZERO],
 	"bbq": ["barbacoa", Vector3(8.7, 0, 3.0), -0.6, 1.0, Vector3(0.9, 1.2, 0.9)],
@@ -347,7 +355,31 @@ const YARD := {
 }
 
 
+## Cinta de casete con un destello, para que se vea al pasar cerca.
+static func make_tape(parent: Node3D, at: Vector3) -> Node3D:
+	var n := Node3D.new()
+	n.position = at
+	parent.add_child(n)
+	Props.make("props/cinta", n, Vector3.ZERO, at.x * 2.0, 1.7)
+	var l := OmniLight3D.new()
+	l.light_color = Color(0.45, 0.85, 1.0)
+	l.light_energy = 0.9
+	l.omni_range = 0.9
+	l.position.y = 0.25
+	n.add_child(l)
+	return n
+
+
 func _draw_home() -> void:
+	if _style_now != sim.style:
+		_style_now = sim.style
+		if _style:
+			_style.queue_free()
+			_style = null
+		if sim.style != "":
+			_style = Props.make("props/e_" + sim.style, self, STYLE_AT)
+	for i in _tapes.size():
+		_tapes[i].visible = sim.hatch_open and not sim.cellar.tapes.has(i)
 	if _moved != int(sim.flat):
 		_moved = int(sim.flat)
 		for g: String in ["mudado", "sin_mudar"]:
@@ -564,6 +596,7 @@ func _draw_people(dt: float) -> void:
 		if c.cup:
 			who.hold_cup()
 		who.set_mood(c.mood)
+		who.lift = _flight(c)
 		var fx: String = c.get("fx", "")
 		if fx != "" and c.state in ["react", "leave"]:
 			# Ha tomado la especial: se le nota toda la calle abajo.
@@ -582,8 +615,14 @@ func _draw_people(dt: float) -> void:
 			_thief.position = t.pos
 			add_child(_thief)
 		_thief.gesture = {"steal": "pick", "down": "fall"}.get(t.state, "")
+		_thief.lift = _flight(t)
 		_thief.set_mood("angry" if t.state in ["down", "flee"] else "")
 		_thief.move(t.pos, dt, PI if t.state == "steal" else NAN, "run" if t.state == "flee" else "walk")
+
+
+# Con el bate de goma salen por los aires y luego caen.
+static func _flight(who: Dictionary) -> float:
+	return 2.6 * sin(PI * clampf((2.3 - who.t) / 1.3, 0.0, 1.0)) if who.state == "down" and who.get("fly", false) else 0.0
 
 
 func _drop_missing(list: Dictionary, seen: Dictionary) -> void:

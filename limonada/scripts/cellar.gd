@@ -24,6 +24,8 @@ const PLANTS := {
 const MARKET := {
 	"bags": {"name": "10 bolsitas", "cost": [300], "stock": true},
 	"pot": {"name": "Otra maceta", "cost": [1500, 2500, 4000, 6000, 9000, 13000]},
+	"packet": {"name": "Sobre de semillas sorpresa", "cost": [1500], "stock": true},
+	"washer": {"name": "Lavadora de billetes", "cost": [18000], "cred": 5},
 	"room": {"name": "Ampliar el sótano (8 macetas)", "cost": [30000, 50000]},
 	"helper": {"name": "Ayudante (30 € al día)", "cost": [15000, 25000, 40000], "cred": 6},
 	"packer": {"name": "Embolsadora automática", "cost": [12000], "cred": 4},
@@ -71,6 +73,31 @@ const STORY_AFTER := 3  # entregas
 const STORY_PAY := 1.6
 const HELP_TIME := 2.2
 const HELP_WAGE := 3000
+# Calidad: 0 normal, 1 buena, 2 perfecta. Un punto por no dejarla seca y otro por podarla.
+const QUALITY_PAY := 0.25
+const DRY_LIMIT := 10.0  # segundos sin agua que aguanta sin perder calidad
+const TRIM_FROM := 0.35
+const TRIM_TO := 0.9
+# Sobres: probabilidad de cada una de las tres cartas.
+const SHINY_CHANCE := 0.05
+const NEW_CHANCE := 0.12
+const SHINY_SURE := 12  # sobres sin brillante, como mucho
+const SHINY_PAY := 1.1
+# Lavadora de billetes: lavar, secar y luego contarlos a mano.
+const WASH_MAX := 20000
+const WASH_MIN := 1000
+const WASH_TIME := 20.0
+const WASH_DRY := 12.0
+const WASH_SLIP := 0.03  # lo que se pierde por cada billete mal puesto
+# Cintas del abuelo: dónde están, qué cuentan y una pista. Cada una esconde un número de la caja fuerte.
+const TAPES := [
+	{"name": "Cinta 1", "hint": "«Me sentaba a verlos pasar, y lo que se caía, se quedaba debajo.»", "text": "«Probando, probando. Hoy he vendido mi primera limonada. A un señor que solo quería preguntar la hora.»"},
+	{"name": "Cinta 2", "hint": "«Encima de lo azul, donde guardo lo que no quiero que tu abuela encuentre.»", "text": "«Le he dicho a tu abuela que en el trastero hay humedades. Lleva doce años sin entrar. Funciona de maravilla.»"},
+	{"name": "Cinta 3", "hint": "«Detrás de La Regadera. Allí me fiaban el abono y la compañía.»", "text": "«Hoy he flotado por primera vez. He roto una lámpara. Le he echado la culpa al gato. No tenemos gato.»"},
+	{"name": "Cinta 4", "hint": "«Cruzando la calle, junto a lo rojo que nunca apaga nada.»", "text": "«El policía nuevo me ha preguntado qué llevo en la bolsa. Le he dicho que la compra. Me ha pedido la receta.»"},
+	{"name": "Cinta 5", "hint": "«Abajo, detrás de la escalera. El último escalón guarda el último número.»", "text": "«Si escuchas esto es que has bajado hasta el final. Detrás del cuadro hay algo para ti. Riega con cariño.»"},
+]
+const SAFE_CASH := 50000
 const PACKER_TIME := 2.5
 const CUTTER_TIME := 3.0
 const HELP_KEEP := 4  # hojas de cada planta que ni ayudantes ni máquina embolsan, para cruces
@@ -100,7 +127,14 @@ var leaves := {}
 var bags := {}
 var known: Array = ["azul"]
 var delivered := 0
-var up := {"pot": 0, "lamp": 0, "drip": 0, "phone": 0, "room": 0, "helper": 0, "sack": 0, "packer": 0, "cutter": 0}
+var up := {"pot": 0, "lamp": 0, "drip": 0, "phone": 0, "room": 0, "helper": 0, "sack": 0, "packer": 0, "cutter": 0, "washer": 0}
+var quality := {}  # calidad media de lo que tienes de cada planta
+var packets := 0
+var packs_dry := 0  # sobres seguidos sin brillante
+var shiny := {}  # plantas brillantes encontradas
+var wash := {"state": "", "t": 0.0, "amount": 0}
+var tapes := {}
+var safe_open := false  # y con ella, la regadera dorada
 var machines := {"packer": true, "cutter": true}  # encendidas o apagadas
 var story := {}  # pasos hechos de cada cliente de STORY
 var stats := {"planted": 0, "picked": 0, "packed": 0, "failed": 0, "caught": 0, "laundered": 0}
@@ -124,7 +158,7 @@ var cutter := {"pot": -1, "t": 0.0}  # maceta a la que va el dron
 func _init(random: RandomNumberGenerator = null) -> void:
 	rng = random if random else RandomNumberGenerator.new()
 	for i in 24:
-		pots.append({"plant": "", "growth": 0.0, "water": 0.0, "want": ""})
+		pots.append({"plant": "", "growth": 0.0, "water": 0.0, "want": "", "dry": 0.0, "trim": false})
 	for i in 3:
 		helpers.append({"kind": "", "pot": -1, "plant": "", "t": 0.0})
 
@@ -158,7 +192,9 @@ func tick(dt: float, tempting := false) -> void:
 	for p: Dictionary in pots:
 		if p.plant == "" or p.growth >= 1.0:
 			continue
-		p.water = 1.0 if up.drip > 0 else maxf(0.0, p.water - dt / DRY_TIME)
+		p.water = 1.0 if up.drip > 0 else maxf(0.0, p.water - dt / (DRY_TIME * (2.0 if safe_open else 1.0)))
+		if p.water <= 0.0 and p.growth > 0.0:
+			p.dry += dt
 		if p.water > 0.0:
 			p.growth = minf(1.0, p.growth + dt * (1.5 if up.lamp > 0 else 1.0) * (1.25 if friend("fermin") else 1.0) / PLANTS[p.plant].grow)
 	_tick_orders(dt)
@@ -167,6 +203,7 @@ func tick(dt: float, tempting := false) -> void:
 	for i: int in up.helper:
 		_tick_helper(helpers[i], dt)
 	_tick_machines(dt)
+	_tick_wash(dt)
 	for l in leaving:
 		l.t -= dt
 		if l.t <= 0.0:
@@ -321,11 +358,47 @@ func _tick_machines(dt: float) -> void:
 				break
 
 
+func _tick_wash(dt: float) -> void:
+	if wash.state in ["wash", "dry"]:
+		wash.t -= dt
+		if wash.t <= 0.0:
+			wash.state = "dry" if wash.state == "wash" else "ready"
+			wash.t = WASH_DRY
+			if wash.state == "ready":
+				event.emit("washed", {"amount": wash.amount})
+
+
+## 0, 1 o 2 según cómo se ha cuidado la planta.
+static func grade(p: Dictionary) -> int:
+	return int(p.dry < DRY_LIMIT) + int(p.trim)
+
+
+static func grade_name(q: float) -> String:
+	return "perfecta" if q > 1.6 else "buena" if q > 0.6 else "normal"
+
+
+# La calidad es la media de todo lo que tienes de esa planta: mezclar baja o sube el nivel.
+func _blend(plant: String, p: Dictionary, sim: Sim) -> void:
+	var had: int = leaves.get(plant, 0) + bags.get(plant, 0) + (sim.hands.leaves.get(plant, 0) + sim.hands.bags.get(plant, 0) if sim else 0)
+	quality[plant] = (quality.get(plant, 0.0) * had + grade(p) * YIELD) / (had + YIELD)
+
+
+## Cuánto se multiplica el precio de una planta por su calidad y por tenerla brillante.
+func worth(plant: String) -> float:
+	return (1.0 + QUALITY_PAY * quality.get(plant, 0.0)) * (SHINY_PAY if shiny.has(plant) else 1.0)
+
+
+## Lo que pagará de verdad ese pedido con lo que tienes.
+func pay_for(o: Dictionary) -> int:
+	return int(o.pay * worth(o.plant) / 50.0) * 50
+
+
 func _harvest_to_rack(p: Dictionary) -> void:
+	_blend(p.plant, p, null)
 	_add(leaves, p.plant, YIELD)
 	stats.picked += 1
 	_learn(p.plant)
-	p.merge({"plant": "", "growth": 0.0, "water": 0.0}, true)
+	p.merge({"plant": "", "growth": 0.0, "water": 0.0, "dry": 0.0, "trim": false}, true)
 
 
 func _help_job() -> Dictionary:
@@ -384,7 +457,7 @@ func _help(h: Dictionary) -> void:
 						cash -= PLANTS[h.plant].seed
 						_add(seeds, h.plant, 1)
 				_add(seeds, h.plant, -1)
-				p.merge({"plant": h.plant, "growth": 0.0, "water": 1.0}, true)
+				p.merge({"plant": h.plant, "growth": 0.0, "water": 1.0, "dry": 0.0, "trim": false}, true)
 				stats.planted += 1
 		"pack":
 			var n := mini(3, mini(leaves.get(h.plant, 0) - HELP_KEEP, bags_empty))
@@ -467,6 +540,8 @@ func pot_option(i: int, seed_pick: String) -> Dictionary:
 		return {"action": "pot_pick", "label": "Cosechar %s" % PLANTS[p.plant].name, "time": 0.8}
 	if p.water < 0.5:
 		return {"action": "pot_water", "label": "Regar", "time": 0.8}
+	if not p.trim and p.growth > TRIM_FROM and p.growth < TRIM_TO:
+		return {"action": "pot_trim", "label": "Podar (sube la calidad)", "time": 1.0}
 	return {"action": "", "label": "%s, %d %%" % [PLANTS[p.plant].name, int(p.growth * 100)], "time": 0.0}
 
 
@@ -479,7 +554,7 @@ func act(action: String, arg: Variant, sim: Sim) -> String:
 			if pots[arg[0]].plant != "" or seeds.get(arg[1], 0) < 1:
 				return "Ahora no se puede"
 			_add(seeds, arg[1], -1)
-			pots[arg[0]].merge({"plant": arg[1], "growth": 0.0, "water": 0.0, "want": arg[1]}, true)
+			pots[arg[0]].merge({"plant": arg[1], "growth": 0.0, "water": 0.0, "want": arg[1], "dry": 0.0, "trim": false}, true)
 			stats.planted += 1
 			event.emit("plant", {})
 		"pot_want":
@@ -491,17 +566,54 @@ func act(action: String, arg: Variant, sim: Sim) -> String:
 				return "Ahora no se puede"
 			pots[arg].water = 1.0
 			event.emit("water", {})
+		"pot_trim":
+			if not _pot_ok(arg) or pots[arg].plant == "" or pots[arg].trim or pots[arg].growth <= TRIM_FROM or pots[arg].growth >= 1.0:
+				return "Ahora no se puede podar"
+			pots[arg].trim = true
+			event.emit("trim", {})
+		"open_packet":
+			return _open_packet()
+		"wash_load":
+			if up.washer < 1 or wash.state != "":
+				return "La lavadora está ocupada"
+			if cash < WASH_MIN:
+				return "Hace falta un mínimo de %s en dinero sucio" % Sim.euros(WASH_MIN)
+			wash = {"state": "wash", "t": WASH_TIME, "amount": mini(cash, WASH_MAX)}
+			cash -= wash.amount
+			event.emit("wash", {})
+		"wash_count":
+			if wash.state != "ready" or not arg is int or arg < 0:
+				return "Todavía no están secos"
+			var clean := int(wash.amount * (1.0 - WASH_SLIP * mini(arg, 5)))
+			wash = {"state": "", "t": 0.0, "amount": 0}
+			sim._earn(clean)
+			sim.today.laundered += clean
+			stats.laundered += clean
+			event.emit("counted", {"amount": clean, "slips": arg})
+		"tape":
+			if not arg is int or arg < 0 or arg >= TAPES.size() or tapes.has(arg):
+				return "Aquí no hay nada"
+			tapes[arg] = true
+			event.emit("tape", {"i": arg, "found": tapes.size()})
+		"safe":
+			if safe_open or tapes.size() < TAPES.size():
+				return "Faltan números"
+			safe_open = true
+			cash += SAFE_CASH
+			event.emit("safe", {})
 		"pot_pick":
 			if not _pot_ok(arg) or pots[arg].plant == "" or pots[arg].growth < 1.0:
 				return "Todavía no está lista"
 			var plant: String = pots[arg].plant
 			if _count(sim.hands.leaves) + YIELD > LEAF_CARRY:
 				return "No te caben más hojas: guárdalas en la estantería"
+			var got := grade(pots[arg])
+			_blend(plant, pots[arg], sim)
 			_add(sim.hands.leaves, plant, YIELD)
-			pots[arg].merge({"plant": "", "growth": 0.0, "water": 0.0}, true)
+			pots[arg].merge({"plant": "", "growth": 0.0, "water": 0.0, "dry": 0.0, "trim": false}, true)
 			stats.picked += 1
 			_learn(plant)
-			event.emit("harvest", {})
+			event.emit("harvest", {"grade": got})
 		"pack":
 			if not arg is String or leaf_total(arg, sim) < 1:
 				return "No tienes nada que embolsar"
@@ -649,6 +761,31 @@ func _cross(arg: Variant, quiet := false) -> String:
 	return ""
 
 
+# Tres cartas: semillas corrientes, una planta que no conoces o una brillante.
+func _open_packet() -> String:
+	if packets < 1:
+		return "No tienes sobres"
+	packets -= 1
+	packs_dry += 1
+	var cards := []
+	var all: Array = PLANTS.keys().filter(func(k: String) -> bool: return not PLANTS[k].has("secret"))
+	var plain := all.filter(func(k: String) -> bool: return known.has(k) or seed_for_sale(k))
+	for i in 3:
+		var no_shiny := all.filter(func(k: String) -> bool: return not shiny.has(k))
+		var fresh := all.filter(func(k: String) -> bool: return not known.has(k) and not seeds.has(k))
+		var card := {"plant": plain[rng.randi() % plain.size()], "n": rng.randi_range(1, 2), "kind": ""}
+		if not no_shiny.is_empty() and (rng.randf() < SHINY_CHANCE or (i == 2 and packs_dry >= SHINY_SURE)):
+			card = {"plant": no_shiny[rng.randi() % no_shiny.size()], "n": 2, "kind": "shiny"}
+			shiny[card.plant] = true
+			packs_dry = 0
+		elif not fresh.is_empty() and rng.randf() < NEW_CHANCE:
+			card = {"plant": fresh[rng.randi() % fresh.size()], "n": 1, "kind": "new"}
+		_add(seeds, card.plant, card.n)
+		cards.append(card)
+	event.emit("packet", {"cards": cards})
+	return ""
+
+
 func seed_for_sale(plant: String) -> bool:
 	return PLANTS[plant].has("seed") and delivered >= PLANTS[plant].cred
 
@@ -693,6 +830,8 @@ func _market(item: Variant, sim: Sim, quiet := false) -> String:
 		_add(seeds, item.trim_prefix("seed:"), 1)
 	elif item == "bags":
 		bags_empty += 10
+	elif item == "packet":
+		packets += 1
 	else:
 		up[item] += 1
 	if not quiet:
@@ -749,10 +888,11 @@ func _deliver(id: Variant, sim: Sim) -> String:
 		stats.caught += 1
 		event.emit("caught", {"fine": fine})
 		return ""
-	cash += o.pay
+	var pay := pay_for(o)
+	cash += pay
 	delivered += 1
-	sim.today.dirty += o.pay
-	event.emit("delivered", {"amount": o.pay})
+	sim.today.dirty += pay
+	event.emit("delivered", {"amount": pay})
 	if STORY.has(o.get("who", "")):
 		_story_step(o.who, sim)
 	return ""
@@ -840,7 +980,7 @@ func goal(sim: Sim) -> String:
 
 # --------------------------------------------------------------- Guardado ---
 
-const SAVED: Array[String] = ["cash", "bags_empty", "seeds", "leaves", "bags", "known", "delivered", "up", "stats", "pots", "story", "machines"]
+const SAVED: Array[String] = ["cash", "bags_empty", "seeds", "leaves", "bags", "known", "delivered", "up", "stats", "pots", "story", "machines", "quality", "packets", "packs_dry", "shiny", "wash", "tapes", "safe_open"]
 
 
 func to_dict() -> Dictionary:

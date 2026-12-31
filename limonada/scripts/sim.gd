@@ -6,7 +6,7 @@ extends RefCounted
 
 signal event(kind: String, data: Dictionary)
 
-const SAVE_VERSION := 9
+const SAVE_VERSION := 10
 
 # --- Equilibrio ---
 const DAY_TIME := 900.0  # segundos con la calle abierta, de 9 a 21 h
@@ -63,6 +63,23 @@ const HOME := {
 	"bbq": {"name": "Barbacoa", "desc": "Los domingos, en tu casa.", "cost": 7000, "place": "out", "icon": "barbacoa"},
 	"pool": {"name": "Piscina", "desc": "Con flotador incluido.", "cost": 30000, "place": "out", "icon": "piscina"},
 	"car": {"name": "Coche", "desc": "Para presumir en la puerta.", "cost": 60000, "place": "out", "icon": "coche2"},
+}
+# Estilo del puesto: solo uno a la vez, y cada uno atrae de una manera.
+const STYLES := {
+	"playa": {"name": "Playa", "desc": "Sombrilla y arena. La gente espera más tranquila: un 40 % más de paciencia.", "cost": 12000},
+	"retro": {"name": "Retro", "desc": "Con gramola. Se sienten generosos: pagan hasta un 15 % más.", "cost": 15000},
+	"fiesta": {"name": "Fiesta", "desc": "Globos por todas partes. Viene un 25 % más de gente.", "cost": 15000},
+	"magico": {"name": "Bosque mágico", "desc": "Setas gigantes. La limonada especial se paga un 30 % mejor.", "cost": 20000},
+}
+# Ropa y juguetes. slot: cabeza, cara, cuerpo o mano. Solo una cosa en cada sitio.
+const CLOTHES := {
+	"gorra": {"name": "Gorra de limón", "desc": "Uniforme oficial.", "cost": 1500, "slot": "head"},
+	"paja": {"name": "Sombrero de paja", "desc": "De persona que madruga.", "cost": 2500, "slot": "head"},
+	"corona": {"name": "Corona", "desc": "Rey de la limonada. Humildad ante todo.", "cost": 40000, "slot": "head"},
+	"gafas": {"name": "Gafas de fiesta", "desc": "No se ve nada, pero mola.", "cost": 3000, "slot": "face"},
+	"limon": {"name": "Traje de limón", "desc": "Llama tanto la atención que viene un 10 % más de gente.", "cost": 9000, "slot": "body"},
+	"pistola_agua": {"name": "Pistola de agua", "desc": "Riega de lejos y moja a quien quieras. Con la tecla de la patada.", "cost": 6000, "slot": "hand"},
+	"bate": {"name": "Bate de goma", "desc": "Como la patada, pero salen volando.", "cost": 8000, "slot": "hand"},
 }
 const HOME_FAME := 0.2  # fama mínima que da cada cosa de la casa
 const SLEEP_FROM := 18.0  # hora a la que ya puedes terminar el día
@@ -157,6 +174,10 @@ var up := {"plot": 0, "plot2": 0, "can": 0, "sign": 0, "juicer": 0, "fence": 0, 
 var stats := {"harvested": 0, "squeezed": 0, "served": 0, "lost": 0, "earned": 0, "watered": 0, "planted": 0, "stolen": 0, "kicked": 0}
 var plots: Array[Dictionary] = []
 var herbs: Array = []  # bancales de sabores: {growth, stock}; stock son limonadas con sabor
+var style := ""  # estilo puesto ahora
+var styles := {}  # estilos comprados
+var closet := {}  # ropa y juguetes comprados
+var wear := {"head": "", "face": "", "body": "", "hand": ""}
 var staff := {"picker": 0, "seller": 0}  # cuántos hay de cada
 # Lo que lleva el jugador. Con más jugadores habrá uno por persona.
 var hands := {"lemons": 0, "box": {}, "bags": {}, "leaves": {}}
@@ -250,7 +271,7 @@ func _tick_plot(i: int, dt: float) -> void:
 	if up.sprinkler > 0:
 		p.water = 1.0
 	else:
-		p.water = maxf(0.0, p.water - dt / (DRY_TIME * (1 + up.can)))
+		p.water = maxf(0.0, p.water - dt / (DRY_TIME * (1 + up.can) * (2.0 if cellar.safe_open else 1.0)))
 	p.protect = maxf(0.0, p.protect - dt)
 	var speed := 1.0 if p.water > 0.0 else 0.0
 	if p.bugs > 0.0:
@@ -322,6 +343,10 @@ func start_happening(kind: String) -> void:
 	event.emit("happening", {"kind": kind})
 
 
+func _retro() -> float:
+	return 1.15 if style == "retro" else 1.0
+
+
 ## Sabores que hay ahora mismo en la limonada.
 func flavors() -> int:
 	return range(up.flavor).filter(func(i: int) -> bool: return herbs[i].stock > 0).size()
@@ -338,17 +363,17 @@ func _pick_herb(i: Variant) -> String:
 
 ## Lo más que puede llegar a pagar alguien ahora mismo.
 func top_price() -> float:
-	return HIGH_PRICE * (1.0 + 0.05 * rep) * (1.0 + 0.2 * flavors())
+	return HIGH_PRICE * (1.0 + 0.05 * rep) * (1.0 + 0.2 * flavors()) * _retro()
 
 
 ## Qué parte de la gente estaría dispuesta a pagar el precio actual (0 a 1).
 func demand() -> float:
-	var low: float = LOW_PRICE * (1.0 + 0.05 * rep) * (1.0 + 0.2 * flavors())
+	var low: float = LOW_PRICE * (1.0 + 0.05 * rep) * (1.0 + 0.2 * flavors()) * _retro()
 	return clampf((top_price() - price) / (top_price() - low), 0.0, 1.0)
 
 
 func _add_customer(side: float, behind := 0.0, generous := 1.0) -> void:
-	var k: float = (1.0 + 0.05 * rep) * (1.0 + 0.2 * flavors()) * generous
+	var k: float = (1.0 + 0.05 * rep) * (1.0 + 0.2 * flavors()) * _retro() * generous
 	customers.append({"id": _next_id, "pos": Vector3((STREET_X + behind) * side, 0, WALK_Z), "dir": -side,
 		"state": "walk", "patience": 1.0, "say": "", "say_t": 0.0, "mood": "", "cup": false, "t": 0.0, "price": 0, "vip": false,
 		"max_price": int(rng.randf_range(LOW_PRICE, HIGH_PRICE) * k), "look": rng.randi()})
@@ -370,7 +395,7 @@ func _tick_customers(dt: float) -> void:
 	if stats.squeezed > 0 and day_t < DAY_TIME - 8.0:
 		_next_customer -= dt
 	if _next_customer <= 0.0:
-		var pace: float = CROWD[up.sign] * (1.0 + 0.1 * rep) * (HAPPENINGS[happening.kind][1] if not happening.is_empty() else 1.0) * (SPECIAL_CROWD if special.on else 1.0)
+		var pace: float = CROWD[up.sign] * (1.0 + 0.1 * rep) * (HAPPENINGS[happening.kind][1] if not happening.is_empty() else 1.0) * (SPECIAL_CROWD if special.on else 1.0) * (1.25 if style == "fiesta" else 1.0) * (1.1 if wear.body == "limon" else 1.0)
 		_next_customer = CUSTOMER_EVERY / pace * rng.randf_range(0.6, 1.4) * lerpf(2.4, 1.0, practice())
 		var side := 1.0 if rng.randf() < 0.5 else -1.0
 		_add_customer(side)
@@ -388,7 +413,7 @@ func _tick_customers(dt: float) -> void:
 			"queue":
 				c.pos = c.pos.move_toward(Vector3(STAND.x + slot * 1.1, 0, QUEUE_Z), WALK_SPEED * dt)
 				slot += 1
-				c.patience -= dt / (PATIENCE * lerpf(2.0, 1.0, practice()))
+				c.patience -= dt / (PATIENCE * lerpf(2.0, 1.0, practice()) * (1.4 if style == "playa" else 1.0))
 				if c.patience <= 0.0:
 					_react(c, "¡Me voy!", "angry")
 					rep = maxf(fame_floor(), rep - 0.1)
@@ -532,6 +557,7 @@ func _kick_customer(id: Variant) -> String:
 		if id is int and c.id == id and c.state != "down":
 			c.state = "down"
 			c.t = 2.3
+			c.fly = wear.hand == "bate"
 			c.say = "¡Ay!"
 			c.say_t = 2.0
 			c.mood = "angry"
@@ -552,6 +578,7 @@ func _shoo() -> String:
 	event.emit("kicked", {"n": thief.loot, "look": thief.look})
 	thief.loot = 0
 	thief.state = "down"
+	thief.fly = wear.hand == "bate"
 	thief.t = 2.3
 	return ""
 
@@ -1043,6 +1070,12 @@ func act(action: String, arg: Variant = null) -> String:
 			event.emit("flat", {"day": day})
 		"herb":
 			return _pick_herb(arg)
+		"style":
+			return _choose_style(arg)
+		"wear":
+			return _wear(arg)
+		"splash":
+			return _splash(arg)
 		"special_load":
 			return _load_special(arg)
 		"special_toggle":
@@ -1220,6 +1253,69 @@ func _serve() -> String:
 	return ""
 
 
+# La primera vez se compra; después se pone o se quita gratis.
+func _choose_style(k: Variant) -> String:
+	if not k is String or not STYLES.has(k):
+		return "Ese estilo no existe"
+	if not styles.has(k):
+		if money < STYLES[k].cost:
+			return "Te faltan %s" % euros(STYLES[k].cost - money)
+		money -= STYLES[k].cost
+		today.spent += STYLES[k].cost
+		styles[k] = true
+		style = k
+	else:
+		style = "" if style == k else k
+	event.emit("style", {})
+	return ""
+
+
+func _wear(k: Variant) -> String:
+	if not k is String or not CLOTHES.has(k):
+		return "Eso no existe"
+	var d: Dictionary = CLOTHES[k]
+	if not closet.has(k):
+		if money < d.cost:
+			return "Te faltan %s" % euros(d.cost - money)
+		money -= d.cost
+		today.spent += d.cost
+		closet[k] = true
+		wear[d.slot] = k
+	else:
+		wear[d.slot] = "" if wear[d.slot] == k else k
+	event.emit("wear", {})
+	return ""
+
+
+# Pistola de agua: [qué, cuál]. Riega de lejos y refresca (o fastidia) a la gente.
+func _splash(arg: Variant) -> String:
+	if wear.hand != "pistola_agua" or not (arg is Array and arg.size() == 2 and arg[1] is int):
+		return "Ahora no"
+	match arg[0]:
+		"plot":
+			if arg[1] < 0 or arg[1] >= plots.size() or not plots[arg[1]].planted:
+				return "Ahora no"
+			plots[arg[1]].water = 1.0
+		"pot":
+			if not hatch_open or arg[1] < 0 or arg[1] >= cellar.pot_count() or cellar.pots[arg[1]].plant == "":
+				return "Ahora no"
+			cellar.pots[arg[1]].water = 1.0
+		"client":
+			for c in customers:
+				if c.id == arg[1] and c.say_t <= 0.0 and c.state in ["walk", "queue", "leave"]:
+					# A quien espera al sol le viene bien, pero solo una vez.
+					if c.state == "queue" and not c.get("wet", false):
+						c.patience = minf(1.0, c.patience + 0.35)
+						c.say = "¡Qué fresquito!"
+					else:
+						c.say = "¡Eh, que me mojas!"
+					c.wet = true
+					c.say_t = 2.0
+		_:
+			return "Ahora no"
+	return ""
+
+
 # Una bolsa de las que llevas da para varias limonadas especiales.
 func _load_special(plant: Variant) -> String:
 	if cellar.delivered < SPECIAL_AFTER:
@@ -1237,8 +1333,8 @@ func _load_special(plant: Variant) -> String:
 
 
 ## Lo que paga de más cada cliente por la especial.
-static func special_extra(plant: String) -> int:
-	return Cellar.PLANTS[plant].price / 40 * 10
+func special_extra(plant: String) -> int:
+	return int(Cellar.PLANTS[plant].price * cellar.worth(plant) * (1.3 if style == "magico" else 1.0) / 40.0) * 10
 
 
 # Si la policía pasa por delante con la jarra a la vista, adiós jarra.
@@ -1349,7 +1445,7 @@ static func euros(cents: int) -> String:
 
 # --------------------------------------------------------------- Guardado ---
 
-const SAVED: Array[String] = ["herbs", "home", "special", "rug_moved", "store", "flat", "shipped", "started", "time", "day", "day_t", "today", "money", "price", "lemons", "cups", "glasses", "spray",
+const SAVED: Array[String] = ["style", "styles", "closet", "wear", "herbs", "home", "special", "rug_moved", "store", "flat", "shipped", "started", "time", "day", "day_t", "today", "money", "price", "lemons", "cups", "glasses", "spray",
 	"saplings", "rep", "family", "has_key", "shed_open", "hatch_open", "up", "stats", "plots", "staff", "hands", "boxes", "parcels"]
 
 
@@ -1376,6 +1472,8 @@ func _migrate(old: Dictionary) -> Dictionary:
 	d.plots = old.get("plots", plots).duplicate(true)
 	for i in range(d.plots.size(), PLOTS.size()):
 		d.plots.append(plots[i].duplicate())
+	if old.get("version") == 9:
+		return d
 	if old.get("version") == 8:
 		return _from_two_places(d, old)
 	if old.get("flat", false):
@@ -1418,7 +1516,7 @@ func _from_two_places(d: Dictionary, old: Dictionary) -> Dictionary:
 
 ## Devuelve false, sin tocar nada, si los datos no son de una partida válida.
 func from_dict(d: Dictionary) -> bool:
-	if d.get("version") in [3, 4, 5, 6, 7, 8]:
+	if d.get("version") in [3, 4, 5, 6, 7, 8, 9]:
 		d = _migrate(d)
 	if d.get("version") != SAVE_VERSION or not cellar.valid(d.get("cellar")):
 		return false

@@ -387,9 +387,10 @@ func _run() -> void:
 	await frames(3)
 	await press_button("Guardar la página")
 	check(not main.ui.busy(), "leer la página del diario y seguir")
+	await _extras(s)
 	# Sótano ampliado con ayudantes y el abuelo
 	s.cellar.up.merge({"pot": 6, "room": 2, "helper": 3}, true); s.cellar.story = {"abuelo": 1}; s.cellar.seeds = {"azul": 30}
-	for i in 24: s.cellar.pots[i] = {"plant": "", "growth": 0.0, "water": 0.0, "want": "azul"}
+	for i in 24: s.cellar.pots[i] = {"plant": "", "growth": 0.0, "water": 0.0, "want": "azul", "dry": 0.0, "trim": false}
 	main._travel("cellar")
 	await create_timer(6.0).timeout
 	s.cellar.up.merge({"packer": 1, "cutter": 1}, true); s.cellar.pots[23].merge({"plant": "azul", "growth": 1.0}, true); s.cellar.pots[22].want = ""
@@ -416,7 +417,7 @@ func _run() -> void:
 	quit(1 if fails else 0)
 
 func _mouse_at(at: Vector3, press := 0) -> void:
-	var g: PackGame = main.pack_game
+	var g: PackGame = main.count_game if main.count_game.active() else main.pack_game
 	var p := g.camera.unproject_position(g.to_global(at))
 	var e: InputEventMouse
 	if press == 0:
@@ -432,6 +433,88 @@ func _drag(a: Vector3, b: Vector3, steps := 8) -> void:
 	await _mouse_at(a); await _mouse_at(a, 1)
 	for i in steps: await _mouse_at(a.lerp(b, (i + 1.0) / steps))
 	await _mouse_at(b, -1)
+
+func _extras(s: Sim) -> void:
+	var c := s.cellar
+	var V := CellarView
+	s.hands.bags = {}; s.hands.leaves = {}; s.money = 900000; s.customers.clear(); s.thief = {}; s.special.on = false
+	# Estilo y ropa
+	await stand_at(Garden.LAPTOP + Vector3(0, -0.76, -1.2), Garden.LAPTOP + Vector3(0, 0.15, 0))
+	await tap(KEY_E)
+	await press_button("Estilo")
+	await press_button("Comprar  " + Sim.euros(Sim.STYLES.playa.cost))
+	check(s.style == "playa" and main.garden._style != null, "poner el estilo playa")
+	var list: ScrollContainer = main.ui._shop_body.find_children("*", "ScrollContainer", true, false)[0]
+	list.scroll_vertical = 220
+	await frames(4)
+	await press_button("Comprar  " + Sim.euros(Sim.CLOTHES.corona.cost))
+	await frames(4)
+	check(s.wear.head == "corona" and main.ui._shop_body.find_children("*", "ScrollContainer", true, false)[0].scroll_vertical > 150, "comprar la corona, y la lista no vuelve arriba")
+	for k in ["limon", "gafas"]: s.act("wear", k)
+	await tap(KEY_ESCAPE)
+	await tap(KEY_V)
+	check(main.me.visible and main._far_cam.current and not main.hands.visible and main.me._clothes.size() == 3, "V te enseña por fuera, vestido")
+	await tap(KEY_E); await tap(KEY_ESCAPE)
+	await tap(KEY_V)
+	check(not main.me.visible and main.camera.current and main.hands.visible, "y V vuelve")
+	# Pistola y bate
+	s.act("wear", "pistola_agua"); s.plots[0].merge({"planted": true, "growth": 1.0, "water": 0.1}, true); s.up.sprinkler = 0
+	await stand_at(Sim.PLOTS[0] + Vector3(0, 0, 3.0), Sim.PLOTS[0] + Vector3(0, 1, 0))
+	key(KEY_F, true); await create_timer(0.4).timeout
+	check(main.hands.squirting and s.plots[0].water > 0.9, "la pistola de agua riega de lejos")
+	key(KEY_F, false); await frames(4)
+	check(not main.hands.squirting, "y para al soltar")
+	s.act("wear", "bate")
+	s.customers.assign([{"id": 960, "pos": Vector3(-1, 0, 9.65), "dir": 0.0, "state": "walk", "patience": 1.0, "say": "", "say_t": 0.0, "max_price": 1, "look": 1, "price": 0, "vip": false, "mood": "", "cup": false, "t": 0.0}])
+	await stand_at(Vector3(-1, 0, 8.4), Vector3(-1, 1.2, 9.65))
+	await tap(KEY_F, 0.9)
+	check(s.customers[0].state == "down" and main.garden._people[960].position.y > 0.8, "con el bate salen volando")
+	# Cinta
+	s.customers.clear(); c.tapes = {}
+	await stand_at(Garden.TAPES[0] + Vector3(0.2, 0, 1.4), Garden.TAPES[0] + Vector3(0, 0.12, 0))
+	await tap(KEY_E, 0.6)
+	check(c.tapes.has(0) and main.ui._report.visible, "encontrar una cinta")
+	await frames(3)
+	await press_button("Guardar la cinta")
+	for i in 5: c.tapes[i] = true
+	main._travel("cellar")
+	await stand_at(V.AT + V.SAFE * Vector3(1, 0, 1) + Vector3(0, 0, -1.5), V.AT + V.SAFE)
+	await tap(KEY_E, 1.7)
+	check(c.safe_open and main.ui._report.visible, "abrir la caja fuerte")
+	await frames(3)
+	await press_button("Llevártela")
+	# Sobres
+	c.packets = 1
+	await stand_at(V.AT + V.DESK + Vector3(-1.1, 0, 0), V.AT + V.DESK + Vector3(0, 1.15, 0))
+	await tap(KEY_E)
+	await press_button("Sobres")
+	await press_button("¡Abrir!")
+	await frames(3)
+	check(main.ui._pick.visible and c.packets == 0, "abrir un sobre")
+	for i in 3: await press_button("?")
+	await create_timer(0.5).timeout
+	await press_button("Guardar las semillas")
+	check(not main.ui._pick.visible and main.ui.terminal.visible, "girar las tres cartas")
+	await tap(KEY_ESCAPE)
+	# Lavadora
+	c.up.washer = 1; c.cash = 5000; c.wash = {"state": "", "t": 0.0, "amount": 0}
+	await stand_at(V.AT + V.WASHER + Vector3(-1.5, 0, 0), V.AT + V.WASHER + Vector3(0, 0.75, 0))
+	await tap(KEY_E, 1.0)
+	check(c.wash.state == "wash" and c.cash == 0, "poner una lavadora")
+	c.wash.merge({"state": "ready"}, true); var had := s.money
+	await frames(3)
+	await tap(KEY_E)
+	await create_timer(1.8).timeout
+	var g: CountGame = main.count_game
+	check(g.active() and g._flowers.size() == CountGame.BILLS, "los billetes, en la mesa")
+	var wrong: String = "10" if g._flowers[8].value != "10" else "20"
+	await _drag(g._flowers[8].node.position, g._piles[wrong].at)
+	check(g._misses == 1 and g._flowers[8].bag < 0, "al montón equivocado no vale")
+	await create_timer(0.5).timeout
+	for i in range(CountGame.BILLS - 1, -1, -1): await _drag(g._flowers[i].node.position, g._piles[g._flowers[i].value].at)
+	await create_timer(2.2).timeout
+	check(not g.active() and s.money == had + 4850 and main.camera.current and not main.ui.busy(), "contados: 48,50 € limpios")
+	main._travel("")
 
 ## Minijuego de la mesa, con el ratón de verdad.
 func _pack(s: Sim) -> void:
@@ -575,7 +658,7 @@ func _cellar(s: Sim) -> void:
 	var spot: Vector3 = Cellar.PLACES[0].pos
 	await stand_at(spot + Vector3(0, 0, 1.6), spot + Vector3(0, 1.3, 0))
 	await tap(KEY_E, 0.8)
-	check(c.delivered == 1 and c.cash == 900, "entregar el pedido")
+	check(c.delivered == 1 and c.cash == int(900 * c.worth("azul") / 50.0) * 50, "entregar el pedido")
 	var who: Person = main.garden._buyers[700]
 	await create_timer(4.0).timeout
 	check(who.position.y > 0.2 and who._cup != null, "Nube Azul: el comprador flota (%.2f m)" % who.position.y)

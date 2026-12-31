@@ -2,9 +2,9 @@ class_name Keys
 ## Controles: valores de fábrica, cambios del jugador y nombre de cada tecla.
 
 const DEFAULTS := {"fwd": KEY_W, "back": KEY_S, "left": KEY_A, "right": KEY_D, "jump": KEY_SPACE, "run": KEY_SHIFT,
-	"use": KEY_E, "kick": KEY_F, "alt": KEY_Q, "bag": KEY_TAB, "phone": KEY_M, "book": KEY_B}
+	"use": KEY_E, "kick": KEY_F, "alt": KEY_Q, "bag": KEY_TAB, "phone": KEY_M, "book": KEY_B, "view": KEY_V}
 const NAMES := {"fwd": "Adelante", "back": "Atrás", "left": "Izquierda", "right": "Derecha", "jump": "Saltar", "run": "Correr",
-	"use": "Usar", "kick": "Patada", "alt": "Soltar caja / elegir planta", "bag": "Lo que llevas", "phone": "Móvil", "book": "Libro del abuelo"}
+	"use": "Usar", "kick": "Patada o juguete", "alt": "Soltar caja / elegir planta", "bag": "Lo que llevas", "phone": "Móvil", "book": "Libro del abuelo", "view": "Verte por fuera"}
 
 static var bound := {}
 

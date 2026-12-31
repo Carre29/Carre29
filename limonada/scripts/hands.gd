@@ -15,6 +15,8 @@ var _leg: Node3D
 var _held: Array[Node3D] = []  # hojas o bolsas que llevas
 var _held_what := ""
 var _kick_t := 9.0
+var _toys := {}
+var squirting := false
 
 
 func _ready() -> void:
@@ -41,6 +43,16 @@ func _ready() -> void:
 	_leg = Props.make("props/pierna", self, Vector3(0.12, -1.2, -0.2))
 	_leg.hide()
 	_arm.hide()
+	for k: String in ["bate", "pistola_agua"]:
+		_toys[k] = Props.make("props/" + k, self, Vector3(0.30, -0.30, -0.55), 0.0, 1.0)
+		_toys[k].hide()
+	_drops.squirt = Garden.drops(self, Vector3(0.24, -0.20, -0.85), false, Color(0.55, 0.85, 1.0, 0.9))
+	_drops.squirt.local_coords = false
+	_drops.squirt.amount = 160
+	_drops.squirt.direction = Vector3(0, 0.12, -1)
+	_drops.squirt.spread = 4
+	_drops.squirt.initial_velocity_min = 8.0
+	_drops.squirt.initial_velocity_max = 9.5
 
 
 func kick() -> void:
@@ -54,7 +66,15 @@ func kicking() -> bool:
 ## action y t (0 a 1): qué se está haciendo y cuánto lleva.
 func update(dt: float, action: String, t: float, sim: Sim) -> void:
 	_kick_t += dt
-	_leg.visible = kicking()
+	var toy: String = sim.wear.hand
+	_leg.visible = kicking() and toy != "bate"
+	_toys.pistola_agua.visible = toy == "pistola_agua" and (squirting or action == "")  and sim.hands.box.is_empty()
+	_toys.bate.visible = toy == "bate" and (kicking() or action == "") and sim.hands.box.is_empty()
+	_toys.pistola_agua.position = Vector3(0.24, -0.26 + (0.006 * sin(_kick_t * 60.0) if squirting else 0.0), -0.52)
+	# El bate se lleva apoyado y cruza la pantalla al golpear.
+	var swing := smoothstep(0.0, 0.35, _kick_t / 0.55) - smoothstep(0.55, 1.0, _kick_t / 0.55) if kicking() else 0.0
+	_toys.bate.position = Vector3(0.40, -0.46, -0.55).lerp(Vector3(-0.10, -0.22, -0.75), swing)
+	_toys.bate.rotation = Vector3(-0.5, 0, -0.35).lerp(Vector3(-1.25, 0.4, 1.35), swing)
 	if kicking():
 		var k := _kick_t / 0.55
 		var out := sin(minf(1.0, k * 1.6) * PI * 0.5) if k < 0.62 else cos((k - 0.62) / 0.38 * PI * 0.5)
@@ -65,11 +85,12 @@ func update(dt: float, action: String, t: float, sim: Sim) -> void:
 	_box.visible = not sim.hands.box.is_empty() and not _lemon_box.visible
 	for d: CPUParticles3D in _drops.values():
 		d.emitting = false
+	_drops.squirt.emitting = squirting
 	# Al servir o entregar es la otra persona quien coge las cosas.
 	_arm.visible = action not in ["", "serve", "deliver"]
 	if not _arm.visible:
 		return
-	var tool: String = {"pot_water": "water", "pot_pick": "harvest", "pot_plant": "seed", "drop_lemons": "harvest"}.get(action, action)
+	var tool: String = {"pot_water": "water", "pot_pick": "harvest", "pot_plant": "seed", "pot_trim": "cut", "drop_lemons": "harvest"}.get(action, action)
 	for k: String in _tools:
 		_tools[k].visible = k == tool
 	var pos := Vector3(0.24, -0.27, -0.55)

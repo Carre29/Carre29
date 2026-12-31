@@ -8,7 +8,7 @@ signal closed
 const GREEN := Color("8dffb0")
 const DIM := Color("4f9a6a")
 const BACK := Color("07130c")
-const TABS: Array[String] = ["Pedidos", "Comprar", "Cruces"]
+const TABS: Array[String] = ["Pedidos", "Comprar", "Cruces", "Sobres"]
 
 var sim: Sim
 var _tabs := {}
@@ -113,7 +113,7 @@ func refresh() -> void:
 	for t: String in _tabs:
 		_tabs[t].text = "[ %s ]" % t if t == _tab else t
 	var ids := c.orders.map(func(o: Dictionary) -> Array: return [o.id, o.accepted, o.pos == Cellar.PLACES[o.place].pos])
-	var now := str([_tab, ids, c.cash, sim.money, c.seeds, c.leaves, c.bags, c.bags_empty, c.known, c.up, c.delivered, _mix, _cart])
+	var now := str([_tab, ids, c.cash, sim.money, c.seeds, c.leaves, c.bags, c.bags_empty, c.known, c.up, c.delivered, _mix, _cart, c.packets, c.shiny])
 	if now != _drawn and (_drawn == "" or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		_drawn = now
 		_timers.clear()
@@ -125,6 +125,7 @@ func refresh() -> void:
 			"Pedidos": _orders(c)
 			"Comprar": _shop(c)
 			"Cruces": _cross(c)
+			"Sobres": _packs(c)
 	for o in c.orders:
 		if _timers.has(o.id):
 			_timers[o.id].text = clock(o.t)
@@ -177,7 +178,7 @@ func _orders(c: Cellar) -> void:
 		var h := _card(_body)
 		_icon(h, o.plant)
 		var who: String = o.get("who", "")
-		_text(h, "%d × %s   %s" % [o.qty, Cellar.PLANTS[o.plant].name, Sim.euros(o.pay)], (Cellar.who_name(who) + ". " if who != "" else "") + Cellar.PLACES[o.place].name)
+		_text(h, "%d × %s   %s" % [o.qty, Cellar.PLANTS[o.plant].name, Sim.euros(c.pay_for(o))], (Cellar.who_name(who) + ". " if who != "" else "") + Cellar.PLACES[o.place].name)
 		_timers[o.id] = _label(h, clock(o.t), 20, DIM)
 		if o.accepted:
 			_label(h, "Te espera" if o.pos == Cellar.PLACES[o.place].pos else "De camino", 19)
@@ -205,9 +206,9 @@ func _shop(c: Cellar) -> void:
 			_text(h, "Semilla: ???", "Haz %d entregas" % Cellar.PLANTS[k].cred)
 	for k: String in Cellar.MARKET:
 		var h := _card(grid)
-		_picture(h, {"bags": "bolsa", "pot": "maceta", "lamp": "foco", "drip": "can", "phone": "movil", "room": "sala", "helper": "ayudante", "packer": "embolsadora", "cutter": "dron", "sack": "mochila"}[k], 60)
+		_picture(h, {"bags": "bolsa", "pot": "maceta", "lamp": "foco", "drip": "can", "phone": "movil", "room": "sala", "helper": "ayudante", "packer": "embolsadora", "packet": "sobre", "washer": "lavadora", "cutter": "dron", "sack": "mochila"}[k], 60)
 		var levels: int = Cellar.MARKET[k].cost.size()
-		_text(h, Cellar.MARKET[k].name, "Tienes: %d" % c.bags_empty if k == "bags" else "%d de %d" % [c.up[k], levels] if levels > 1 else "")
+		_text(h, Cellar.MARKET[k].name, "Tienes: %d" % (c.bags_empty if k == "bags" else c.packets) if Cellar.MARKET[k].has("stock") else "%d de %d" % [c.up[k], levels] if levels > 1 else "")
 		_buy(h, c, k)
 
 
@@ -316,3 +317,30 @@ func _pick(k: String) -> void:
 		if _mix.size() > 2:
 			_mix.pop_front()
 	refresh()
+
+
+func _packs(c: Cellar) -> void:
+	var h := _card(_body)
+	_picture(h, "sobre", 90)
+	_text(h, "Sobres por abrir: %d" % c.packets, "Tres cartas: semillas, a veces de plantas que no conoces, y con suerte una BRILLANTE.")
+	var buy := _button(h, "Comprar uno (%s)" % Sim.euros(Cellar.MARKET.packet.cost[0]), func() -> void: request.emit("market", "packet"))
+	buy.disabled = c.cash + sim.money < Cellar.MARKET.packet.cost[0]
+	var open_ := _button(h, "¡Abrir!", func() -> void: request.emit("open_packet", null))
+	open_.disabled = c.packets < 1
+	for b in [buy, open_]:
+		b.size_flags_vertical = SIZE_SHRINK_CENTER
+	_label(_body, "Brillantes: %d de %d.  Cada una hace que esa planta se pague un 10 %% más, para siempre." % [c.shiny.size(), Cellar.PLANTS.size() - 1], 18)
+	var grid := GridContainer.new()
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	_body.add_child(grid)
+	for k: String in Cellar.PLANTS:
+		if Cellar.PLANTS[k].has("secret"):
+			continue
+		var card := _card(grid)
+		var v := VBoxContainer.new()
+		v.custom_minimum_size.x = 150
+		card.add_child(v)
+		_icon(v, k, 84, not c.shiny.has(k))
+		_label(v, Cellar.PLANTS[k].name if c.shiny.has(k) else "???", 16, Color("ffe27a") if c.shiny.has(k) else DIM).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

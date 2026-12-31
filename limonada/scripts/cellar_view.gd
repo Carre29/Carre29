@@ -14,6 +14,9 @@ const POTS: Array[Vector3] = [Vector3(-1.9, 0, -2.3), Vector3(-0.6, 0, -2.3), Ve
 const ROOM := 4.7  # largo de cada ampliación
 const PACKER := Vector3(-0.45, 0, 3.12)
 const DOCK := Vector3(3.3, 0.98, 3.05)  # el dron duerme encima del bidón
+const WASHER := Vector3(4.02, 0, 1.45)
+const TAPE := Vector3(4.2, 0.02, -3.32)
+const SAFE := Vector3(-0.4, 1.8, 3.46)
 const BOOK := Vector3(2.55, 0, 0.55)
 const PACK := Vector3(-1.7, 0, 2.95)
 const CROSS := Vector3(0.8, 0, 2.95)
@@ -38,6 +41,10 @@ var _packer: Node3D
 var _packed: Node3D  # bolsa que sale por la cinta
 var _drone: Node3D
 var _clutter: Node3D  # báscula y caja de la mesa de embolsar
+var _washer: Node3D
+var _washer_light: OmniLight3D
+var _tape: Node3D
+var _picture: Node3D
 var playing := false  # el minijuego usa la mesa: se quita lo de adorno
 var _extra_lights: Array[Node3D] = []
 
@@ -87,7 +94,19 @@ func _room() -> void:
 	_clutter = Props.make("props/mesa_bolsas_cosas", self, PACK, PI)
 	_make_racks()
 	Props.make("props/silla", self, Vector3(3.1, 0, -0.55), PI / 2 + 0.3)
-	Props.make("props/cuadro2", self, Vector3(-0.4, 1.8, 3.46), PI)
+	# La caja fuerte del abuelo, detrás de un cuadro que se abre como una puerta.
+	Props.make("props/caja_fuerte", self, SAFE + Vector3(0, 0, 0.02), PI, 0.85)
+	_picture = Node3D.new()
+	_picture.position = SAFE + Vector3(0.32, 0, -0.10)
+	add_child(_picture)
+	Props.make("props/cuadro2", _picture, Vector3(-0.32, 0, 0), PI, 1.1)
+	_washer = Props.make("props/lavadora", self, WASHER, -PI / 2)
+	_washer_light = OmniLight3D.new()
+	_washer_light.light_color = Color(0.4, 0.8, 1.0)
+	_washer_light.omni_range = 1.4
+	_washer_light.position = WASHER + Vector3(-0.6, 0.5, 0)
+	add_child(_washer_light)
+	_tape = Garden.make_tape(self, TAPE)
 	for at: Array in [[Vector3(-0.4, 2.62, 1.9), 2.6, 7.5], [Vector3(3.3, 2.62, -0.8), 1.15, 6.0]]:
 		Props.make("props/lampara_techo", self, at[0])
 		var o := OmniLight3D.new()
@@ -244,6 +263,14 @@ func _draw_crew(dt: float) -> void:
 
 func _draw_machines(dt: float) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
+	_washer.visible = cellar.up.washer > 0
+	var busy: bool = cellar.wash.state in ["wash", "dry"]
+	_washer.position = WASHER + (Vector3(sin(now * 47.0), 0, cos(now * 39.0)) * 0.006 if busy else Vector3.ZERO)
+	_washer_light.visible = _washer.visible and cellar.wash.state != ""
+	_washer_light.light_energy = 0.7 + 0.3 * sin(now * 5.0) if busy else 1.2
+	_washer_light.light_color = Color(0.4, 0.8, 1.0) if cellar.wash.state == "wash" else Color(1.0, 0.65, 0.3) if busy else Color(0.4, 1.0, 0.5)
+	_tape.visible = not cellar.tapes.has(4)
+	_picture.rotation.y = lerp_angle(_picture.rotation.y, -2.2 if cellar.safe_open else -0.10 if not cellar.tapes.is_empty() else 0.0, minf(1.0, dt * 3))
 	_packer.visible = cellar.up.packer > 0
 	var on := cellar.packer_t > 0.0
 	_packer.position.x = PACKER.x + (sin(now * 55.0) * 0.003 if on else 0.0)
@@ -333,4 +360,4 @@ func update(dt := 0.0) -> void:
 				Props.make("props/" + show, v.holder, Vector3.ZERO, i * 1.3)
 		var grown: float = clampf((p.growth - 0.22) / 0.78, 0.0, 1.0)
 		v.holder.scale = Vector3.ONE * (lerpf(0.7, 1.5, p.growth / 0.22) if show == "p_brote" else lerpf(0.35, 1.0, grown))
-		Garden.show_icon(v.status, "" if p.plant == "" else "listo" if p.growth >= 1.0 else "agua" if p.water <= 0.0 else "", Time.get_ticks_msec() / 1000.0 + i)
+		Garden.show_icon(v.status, "" if p.plant == "" else "listo" if p.growth >= 1.0 else "agua" if p.water <= 0.0 else "podar" if not p.trim and p.growth > Cellar.TRIM_FROM and p.growth < Cellar.TRIM_TO else "", Time.get_ticks_msec() / 1000.0 + i)

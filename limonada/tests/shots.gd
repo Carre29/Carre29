@@ -163,8 +163,31 @@ func _run() -> void:
 			"s_cruces": main.ui.open_terminal("Cruces"); await frames(3)
 			"s_grande":
 				s.cellar.up.merge({"pot": 6, "room": 2, "helper": 3}, true); s.cellar.story = {"abuelo": 1}; s.cellar.known.append("opera"); s.cellar.seeds = {}
-				for i in 24: s.cellar.pots[i] = {"plant": ["azul", "verde", "roja", "globo", "opera", "sol"][i / 4], "growth": 0.6 + 0.07 * (i % 6), "water": 1.0, "want": "azul"}
+				for i in 24: s.cellar.pots[i] = {"plant": ["azul", "verde", "roja", "globo", "opera", "sol"][i / 4], "growth": 0.6 + 0.07 * (i % 6), "water": 1.0, "want": "azul", "dry": 0.0, "trim": true}
 				view(CellarView.AT + Vector3(2.0, 0, -0.6), CellarView.AT + Vector3(-1.0, 1.0, -7.0)); await frames(120)
+			"yo":
+				s.style = "playa"; s.wear = {"head": "corona", "face": "gafas", "body": "limon", "hand": ""}; s.customers.clear()
+				view(Vector3(0.8, 0, 9.9), Vector3(2.0, 1.2, 7.0)); main._set_view(true); await frames(30)
+				var cam: Camera3D = main._far_cam
+				main.me.rotation.y = 0.5
+				await frames(2)
+			"ropa1", "ropa2", "ropa3":
+				s.wear = {"ropa1": {"head": "gorra", "face": "", "body": "", "hand": ""}, "ropa2": {"head": "paja", "face": "gafas", "body": "", "hand": ""}, "ropa3": {"head": "corona", "face": "gafas", "body": "limon", "hand": ""}}[n]
+				s.customers.clear(); view(Vector3(-1.0, 0, 11.0), Vector3(-1.0, 1.3, 9.0)); main.me.dress(s.wear); main.me.show(); main.me.position = Vector3(-1.0, 0, 9.2); main.me.rotation.y = 0.35; await frames(6)
+			"st_playa", "st_retro", "st_fiesta", "st_magico": s.style = n.trim_prefix("st_"); view(Vector3(0.2, 0, 12.2), Vector3(0.4, 1.2, 7.4)); await frames(10)
+			"agua": s.wear.hand = "pistola_agua"; view(Vector3(-1.4, 0, 7.6), Vector3(-1.7, 0.9, 4.6)); main.hands.squirting = true; Input.action_press("kick"); await frames(30)
+			"bate": s.wear.hand = "bate"; view(Vector3(-1, 0, 8.0), Vector3(-1, 1.2, 12)); main.hands.kick(); await frames(14)
+			"tabestilo": s.styles = {"playa": true}; s.style = "playa"; s.closet = {"gorra": true}; main.ui.open_shop("net"); main.ui.show_tab(GameUI.FUN_TAB)
+			"cinta": s.hatch_open = true; view(Garden.TAPES[0] + Vector3(0.3, 0, 1.3), Garden.TAPES[0] + Vector3(0, 0.12, 0)); await frames(10)
+			"s_sobres": s.cellar.packets = 3; s.cellar.shiny = {"roja": true, "globo": true}; main.ui.open_terminal("Sobres"); await frames(3)
+			"s_cartas":
+				main.ui.open_packet([{"plant": "azul", "n": 2, "kind": ""}, {"plant": "globo", "n": 2, "kind": "shiny"}, {"plant": "pluma", "n": 1, "kind": "new"}]); await frames(4)
+				var cards: Array = main.ui._pick_body.get_child(1).get_children()
+				for i in 2: cards[i + 1].pressed.emit()
+				await frames(40)
+			"s_billetes": s.cellar.up.washer = 1; s.cellar.wash = {"state": "ready", "t": 0.0, "amount": 9000}; view(CellarView.AT + Vector3(2.5, 0, 1.4), CellarView.AT + CellarView.WASHER + Vector3(0, 0.75, 0)); main._sit_at_table(main.count_game); await frames(90)
+			"s_lavadora": s.cellar.up.washer = 1; s.cellar.wash = {"state": "wash", "t": 9.0, "amount": 9000}; view(CellarView.AT + Vector3(2.2, 0, 0.9), CellarView.AT + CellarView.WASHER + Vector3(0, 0.6, 0)); await frames(10)
+			"s_caja": s.cellar.tapes = {0: true, 1: true}; s.cellar.safe_open = true; view(CellarView.AT + Vector3(-0.3, 0, 1.7), CellarView.AT + CellarView.SAFE); await frames(90)
 			"s_flores", "s_llenar", "s_sellar":
 				s.cellar.leaves = {"azul": 12, "verde": 7, "roja": 9, "globo": 4, "opera": 3, "oro": 14, "karaoke": 2, "siesta": 5}; s.cellar.bags_empty = 34; s.hands.leaves = {}
 				view(CellarView.AT + CellarView.PACK + Vector3(0, 0, -1.1), CellarView.AT + CellarView.PACK + Vector3(0, 0.95, 0))
@@ -207,7 +230,7 @@ func _cellar_ready() -> void:
 	c.stats.planted = 3
 	var plants := ["azul", "globo", "roja", "oro", "verde", "opera"]
 	for i in 6:
-		c.pots[i] = {"plant": plants[i], "growth": [1.0, 0.95, 0.8, 1.0, 0.7, 0.1][i], "water": 0.0 if i == 4 else 1.0, "want": plants[i]}
+		c.pots[i] = {"plant": plants[i], "growth": [1.0, 0.95, 0.8, 1.0, 0.7, 0.1][i], "water": 0.0 if i == 4 else 1.0, "want": plants[i], "dry": 0.0, "trim": i % 2 == 0}
 
 func _crowd() -> void:
 	if not s.customers.is_empty():
