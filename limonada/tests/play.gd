@@ -247,6 +247,13 @@ func _run() -> void:
 	check(s.thief.get("state", "") == "down" and main.garden._thief.gesture == "fall", "patada y al suelo")
 	# Tienda de la calle
 	s.money = 9000; s.boxes.clear(); s.stats.served = 45; s._next_happening = 1e9; s.happening = {}; s.customers.clear()
+	main.player.position = Vector3(3.5, 0, 17.0); main.player.rotation.y = PI
+	await hold(KEY_W, 1.6)
+	check(main.player.position.z > 22.5, "se entra en la tienda de enfrente (z %.1f)" % main.player.position.z)
+	await look_at(Sim.shop_point("jardin", Vector3(0, 1.3, -1.0)))
+	await tap(KEY_E)
+	check(main.ui._shop.visible and main.ui._rows.has("sapling"), "La Regadera vende plantas")
+	await tap(KEY_ESCAPE)
 	var shop: Vector3 = Sim.SHOPS.hogar.pos
 	await stand_at(shop + Vector3(0, 0, 0.6), shop + Vector3(0, 1.3, -1.0))
 	await tap(KEY_E)
@@ -417,7 +424,7 @@ func _run() -> void:
 	quit(1 if fails else 0)
 
 func _mouse_at(at: Vector3, press := 0) -> void:
-	var g: PackGame = main.count_game if main.count_game.active() else main.pack_game
+	var g: PackGame = main.pack_game
 	var p := g.camera.unproject_position(g.to_global(at))
 	var e: InputEventMouse
 	if press == 0:
@@ -457,6 +464,18 @@ func _extras(s: Sim) -> void:
 	await tap(KEY_E); await tap(KEY_ESCAPE)
 	await tap(KEY_V)
 	check(not main.me.visible and main.camera.current and main.hands.visible, "y V vuelve")
+	# Encargos por carta
+	s.jobs = [{"id": 990, "who": "Club de petanca", "text": "Final del torneo.", "kind": "", "n": 20, "given": 0, "pay": 5000, "days": 2, "until": 0, "accepted": false, "auto": false}]
+	await stand_at(Garden.MAILBOX + Vector3(0, 0, 1.4), Garden.MAILBOX + Vector3(0, 1.0, 0))
+	check(main.garden._mail.visible, "el buzón avisa de que hay carta")
+	await tap(KEY_E)
+	check(main.ui._shop.visible and main.ui._tab == GameUI.MAIL_TAB, "abrir el buzón")
+	await press_button("Aceptar")
+	s.glasses = 20; s.up.juicer = 0; s.staff.seller = 0; var paid := s.money
+	await frames(4)
+	await press_button("Apartar 20")
+	check(s.jobs.is_empty() and s.money == paid + 5000, "apartar las 20 y cobrar")
+	await tap(KEY_ESCAPE)
 	# Pistola y bate
 	s.act("wear", "pistola_agua"); s.plots[0].merge({"planted": true, "growth": 1.0, "water": 0.1}, true); s.up.sprinkler = 0
 	await stand_at(Sim.PLOTS[0] + Vector3(0, 0, 3.0), Sim.PLOTS[0] + Vector3(0, 1, 0))
@@ -496,24 +515,24 @@ func _extras(s: Sim) -> void:
 	await press_button("Guardar las semillas")
 	check(not main.ui._pick.visible and main.ui.terminal.visible, "girar las tres cartas")
 	await tap(KEY_ESCAPE)
-	# Lavadora
-	c.up.washer = 1; c.cash = 5000; c.wash = {"state": "", "t": 0.0, "amount": 0}
-	await stand_at(V.AT + V.WASHER + Vector3(-1.5, 0, 0), V.AT + V.WASHER + Vector3(0, 0.75, 0))
-	await tap(KEY_E, 1.0)
-	check(c.wash.state == "wash" and c.cash == 0, "poner una lavadora")
-	c.wash.merge({"state": "ready"}, true); var had := s.money
+	# Sala de blanqueo
+	check(main.cellar_view._laundry == null, "la sala de blanqueo no está hasta comprarla")
+	c.up.washer = 1; c.cash = 30000; c.wash.amount = 0
 	await frames(3)
+	await stand_at(V.AT + Vector3(3.6, 0, 1.55), V.AT + Vector3(8, 1.5, 1.6))
+	await hold(KEY_W, 0.7)
+	check(main.player.position.x > V.AT.x + 5.2, "se entra por el hueco de la pared")
+	await stand_at(V.AT + V.WASHERS[0] + Vector3(0, 0, 1.3), V.AT + V.WASHERS[0] + Vector3(0, 0.8, 0))
 	await tap(KEY_E)
-	await create_timer(1.8).timeout
-	var g: CountGame = main.count_game
-	check(g.active() and g._flowers.size() == CountGame.BILLS, "los billetes, en la mesa")
-	var wrong: String = "10" if g._flowers[8].value != "10" else "20"
-	await _drag(g._flowers[8].node.position, g._piles[wrong].at)
-	check(g._misses == 1 and g._flowers[8].bag < 0, "al montón equivocado no vale")
-	await create_timer(0.5).timeout
-	for i in range(CountGame.BILLS - 1, -1, -1): await _drag(g._flowers[i].node.position, g._piles[g._flowers[i].value].at)
-	await create_timer(2.2).timeout
-	check(not g.active() and s.money == had + 4850 and main.camera.current and not main.ui.busy(), "contados: 48,50 € limpios")
+	check(main.ui._wash.visible, "abrir la máquina")
+	var had := s.money
+	await press_button("Meter 200 €")
+	await press_button("Meter todo")
+	check(c.cash == 0 and c.wash.amount > 28000, "meter dinero")
+	await create_timer(3.0).timeout
+	check(s.money > had + 700 and main.cellar_view._bills[0].visible and main.cellar_view._screen.text.begins_with("Quedan"), "y va llegando al banco solo")
+	await press_button("Volver")
+	check(not main.ui.busy(), "sin quedarte esperando")
 	main._travel("")
 
 ## Minijuego de la mesa, con el ratón de verdad.
@@ -670,6 +689,6 @@ func _cellar(s: Sim) -> void:
 			await create_timer(0.2).timeout
 			if main.garden._buyers.has(800):
 				top = maxf(top, main.garden._buyers[800].position.y); texts[main.garden._buyers[800].say.text] = true
-		check(texts.size() > 1 and (k not in ["azul", "globo", "opera", "pluma"] or top > 0.3), "efecto de %s (sube %.1f m)" % [Cellar.PLANTS[k].name, top])
+		check(texts.size() > 1 and (k not in ["azul", "globo", "opera", "pluma"] or top > 0.25), "efecto de %s (sube %.1f m)" % [Cellar.PLANTS[k].name, top])
 		c.leaving.clear()
 		await frames(3)

@@ -25,7 +25,7 @@ const MARKET := {
 	"bags": {"name": "10 bolsitas", "cost": [300], "stock": true},
 	"pot": {"name": "Otra maceta", "cost": [1500, 2500, 4000, 6000, 9000, 13000]},
 	"packet": {"name": "Sobre de semillas sorpresa", "cost": [1500], "stock": true},
-	"washer": {"name": "Lavadora de billetes", "cost": [18000], "cred": 5},
+	"washer": {"name": "Sala de blanqueo", "cost": [18000, 25000, 40000], "cred": 5},
 	"room": {"name": "Ampliar el sótano (8 macetas)", "cost": [30000, 50000]},
 	"helper": {"name": "Ayudante (30 € al día)", "cost": [15000, 25000, 40000], "cred": 6},
 	"packer": {"name": "Embolsadora automática", "cost": [12000], "cred": 4},
@@ -39,10 +39,10 @@ const MARKET := {
 const PLACES := [
 	{"name": "Detrás de la casa", "pos": Vector3(-2.0, 0, -14.2), "from": Vector3(-20, 0, -14.2), "pay": 1.0, "face": 0.0},
 	{"name": "Junto al seto", "pos": Vector3(9.2, 0, -9.0), "from": Vector3(9.2, 0, -21), "pay": 1.15, "face": -PI / 2},
-	{"name": "Detrás de las tiendas", "pos": Vector3(21.0, 0, -2.2), "from": Vector3(21.0, 0, -21), "pay": 1.2, "face": 0.0},
+	{"name": "Detrás de Hogar y Vasos", "pos": Vector3(32.3, 0, -2.0), "from": Vector3(32.3, 0, -21), "pay": 1.2, "face": 0.0},
 	{"name": "Al lado del coche naranja", "pos": Vector3(-8.6, 0, 9.95), "from": Vector3(-22, 0, 9.95), "pay": 1.5, "face": PI},
-	{"name": "Al otro lado de la calle", "pos": Vector3(1.0, 0, 19.7), "from": Vector3(-23, 0, 19.7), "pay": 1.4, "face": PI},
-	{"name": "En la farola de las tiendas", "pos": Vector3(30.6, 0, 9.3), "from": Vector3(51, 0, 9.3), "pay": 1.6, "face": PI},
+	{"name": "Al otro lado de la calle", "pos": Vector3(-8.0, 0, 19.7), "from": Vector3(-23, 0, 19.7), "pay": 1.4, "face": PI},
+	{"name": "En la farola de Hogar y Vasos", "pos": Vector3(30.6, 0, 9.3), "from": Vector3(51, 0, 9.3), "pay": 1.6, "face": PI},
 ]
 # Clientes con historia. steps: [planta, cuántas, lo que te dicen]. Al acabar, un favor y una página del diario.
 const STORY := {
@@ -83,17 +83,13 @@ const SHINY_CHANCE := 0.05
 const NEW_CHANCE := 0.12
 const SHINY_SURE := 12  # sobres sin brillante, como mucho
 const SHINY_PAY := 1.1
-# Lavadora de billetes: lavar, secar y luego contarlos a mano.
-const WASH_MAX := 20000
-const WASH_MIN := 1000
-const WASH_TIME := 20.0
-const WASH_DRY := 12.0
-const WASH_SLIP := 0.03  # lo que se pierde por cada billete mal puesto
+# Sala de blanqueo: cada máquina limpia esto por segundo, sola, mientras quede dinero dentro.
+const WASH_SPEED := 300
 # Cintas del abuelo: dónde están, qué cuentan y una pista. Cada una esconde un número de la caja fuerte.
 const TAPES := [
 	{"name": "Cinta 1", "hint": "«Me sentaba a verlos pasar, y lo que se caía, se quedaba debajo.»", "text": "«Probando, probando. Hoy he vendido mi primera limonada. A un señor que solo quería preguntar la hora.»"},
 	{"name": "Cinta 2", "hint": "«Encima de lo azul, donde guardo lo que no quiero que tu abuela encuentre.»", "text": "«Le he dicho a tu abuela que en el trastero hay humedades. Lleva doce años sin entrar. Funciona de maravilla.»"},
-	{"name": "Cinta 3", "hint": "«Detrás de La Regadera. Allí me fiaban el abono y la compañía.»", "text": "«Hoy he flotado por primera vez. He roto una lámpara. Le he echado la culpa al gato. No tenemos gato.»"},
+	{"name": "Cinta 3", "hint": "«Detrás de Hogar y Vasos. Allí me fiaban los vasos y la compañía.»", "text": "«Hoy he flotado por primera vez. He roto una lámpara. Le he echado la culpa al gato. No tenemos gato.»"},
 	{"name": "Cinta 4", "hint": "«Cruzando la calle, junto a lo rojo que nunca apaga nada.»", "text": "«El policía nuevo me ha preguntado qué llevo en la bolsa. Le he dicho que la compra. Me ha pedido la receta.»"},
 	{"name": "Cinta 5", "hint": "«Abajo, detrás de la escalera. El último escalón guarda el último número.»", "text": "«Si escuchas esto es que has bajado hasta el final. Detrás del cuadro hay algo para ti. Riega con cariño.»"},
 ]
@@ -132,7 +128,7 @@ var quality := {}  # calidad media de lo que tienes de cada planta
 var packets := 0
 var packs_dry := 0  # sobres seguidos sin brillante
 var shiny := {}  # plantas brillantes encontradas
-var wash := {"state": "", "t": 0.0, "amount": 0}
+var wash := {"amount": 0, "t": 0.0, "done": 0}  # céntimos dentro, resto y lo limpiado en esta tanda
 var tapes := {}
 var safe_open := false  # y con ella, la regadera dorada
 var machines := {"packer": true, "cutter": true}  # encendidas o apagadas
@@ -203,7 +199,6 @@ func tick(dt: float, tempting := false) -> void:
 	for i: int in up.helper:
 		_tick_helper(helpers[i], dt)
 	_tick_machines(dt)
-	_tick_wash(dt)
 	for l in leaving:
 		l.t -= dt
 		if l.t <= 0.0:
@@ -358,14 +353,27 @@ func _tick_machines(dt: float) -> void:
 				break
 
 
-func _tick_wash(dt: float) -> void:
-	if wash.state in ["wash", "dry"]:
-		wash.t -= dt
-		if wash.t <= 0.0:
-			wash.state = "dry" if wash.state == "wash" else "ready"
-			wash.t = WASH_DRY
-			if wash.state == "ready":
-				event.emit("washed", {"amount": wash.amount})
+## Lo que sale limpio en este rato, en céntimos. Sim lo ingresa en el banco.
+func wash_step(dt: float) -> int:
+	if wash.amount <= 0:
+		return 0
+	wash.t += dt * WASH_SPEED * up.washer
+	# De euro en euro, para que se vea subir el saldo.
+	var out := mini(wash.amount, int(wash.t / 100.0) * 100)
+	if out <= 0:
+		return 0
+	wash.t -= out
+	return _wash_out(out)
+
+
+func _wash_out(out: int) -> int:
+	wash.amount -= out
+	wash.done += out
+	stats.laundered += out
+	if wash.amount <= 0:
+		event.emit("washed", {"amount": wash.done})
+		wash.merge({"t": 0.0, "done": 0}, true)
+	return out
 
 
 ## 0, 1 o 2 según cómo se ha cuidado la planta.
@@ -573,23 +581,16 @@ func act(action: String, arg: Variant, sim: Sim) -> String:
 			event.emit("trim", {})
 		"open_packet":
 			return _open_packet()
-		"wash_load":
-			if up.washer < 1 or wash.state != "":
-				return "La lavadora está ocupada"
-			if cash < WASH_MIN:
-				return "Hace falta un mínimo de %s en dinero sucio" % Sim.euros(WASH_MIN)
-			wash = {"state": "wash", "t": WASH_TIME, "amount": mini(cash, WASH_MAX)}
-			cash -= wash.amount
-			event.emit("wash", {})
-		"wash_count":
-			if wash.state != "ready" or not arg is int or arg < 0:
-				return "Todavía no están secos"
-			var clean := int(wash.amount * (1.0 - WASH_SLIP * mini(arg, 5)))
-			wash = {"state": "", "t": 0.0, "amount": 0}
-			sim._earn(clean)
-			sim.today.laundered += clean
-			stats.laundered += clean
-			event.emit("counted", {"amount": clean, "slips": arg})
+		"wash":
+			# arg: céntimos que metes; si pides de más, entra todo lo que tengas.
+			if up.washer < 1:
+				return "Todavía no tienes sala de blanqueo"
+			if not arg is int or arg < 1 or cash < 1:
+				return "No tienes dinero sucio"
+			var put := mini(arg, cash)
+			cash -= put
+			wash.amount += put
+			event.emit("wash", {"amount": put})
 		"tape":
 			if not arg is int or arg < 0 or arg >= TAPES.size() or tapes.has(arg):
 				return "Aquí no hay nada"

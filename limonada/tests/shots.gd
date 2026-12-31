@@ -91,7 +91,7 @@ func _run() -> void:
 				view(Vector3(3.2, 0, 6.6), Vector3(3.3, 1.35, 8.8))
 				await frames(24)
 			"calle": view(Vector3(26.0, 0, 9.3), Vector3(40, 1.6, 5.0))
-			"tienda": view(Sim.SHOPS.jardin.pos + Vector3(0.8, 0, 2.5), Sim.SHOPS.jardin.pos + Vector3(-0.3, 1.1, -1.8))
+			"tienda": view(Sim.shop_point("jardin", Vector3(0.8, 0, 2.5)), Sim.shop_point("jardin", Vector3(-0.3, 1.1, -1.8)))
 			"trastero": view(Vector3(3.4, 0, 1.0), Garden.HATCH + Vector3(-1.0, 1.0, 0)); s.shed_open = true; await frames(60)
 			"trampilla": s.shed_open = true; view(Garden.SHED_DOOR + Vector3(-0.6, 0, 0.1), Garden.HATCH + Vector3(0, 0.2, 0)); await frames(60)
 			"papa":
@@ -129,7 +129,9 @@ func _run() -> void:
 				await frames(290)
 			"calle2": view(Vector3(9.0, 0, 9.6), Vector3(18, 1.7, 4.5)); await frames(10)
 			"hogar": view(Sim.SHOPS.hogar.pos + Vector3(-0.8, 0, 2.6), Sim.SHOPS.hogar.pos + Vector3(0.4, 1.2, -1.8)); await frames(10)
-			"fachadas": view(Vector3(21, 0, 13.0), Vector3(21, 1.9, 5)); await frames(10)
+			"fachadas": view(Vector3(9.5, 0, 9.6), Vector3(3.0, 2.0, 22)); await frames(10)
+			"acera": view(Vector3(12.5, 0, 12.6), Vector3(24, 1.8, 1)); await frames(10)
+			"desde": view(Vector3(3.6, 0, 3.5), Vector3(3.4, 1.8, 22)); await frames(10)
 			"terreno":
 				s.flat = true; s.up.sprinkler = 1; s.staff.picker = 4; s.up.flavor = 3; s.lemons = 36; s.cellar.delivered = 9; s.special = {"plant": "globo", "left": 9, "on": true}
 				for h in s.herbs: h.growth = 1.0
@@ -177,6 +179,11 @@ func _run() -> void:
 			"st_playa", "st_retro", "st_fiesta", "st_magico": s.style = n.trim_prefix("st_"); view(Vector3(0.2, 0, 12.2), Vector3(0.4, 1.2, 7.4)); await frames(10)
 			"agua": s.wear.hand = "pistola_agua"; view(Vector3(-1.4, 0, 7.6), Vector3(-1.7, 0.9, 4.6)); main.hands.squirting = true; Input.action_press("kick"); await frames(30)
 			"bate": s.wear.hand = "bate"; view(Vector3(-1, 0, 8.0), Vector3(-1, 1.2, 12)); main.hands.kick(); await frames(14)
+			"correo":
+				s.up.flavor = 1; s.glasses = 13
+				s.jobs = [{"id": 1, "who": "Marta y Luis", "text": Sim.LETTERS[0][1], "kind": "", "n": 40, "given": 18, "pay": 12000, "days": 3, "until": 3, "accepted": true, "auto": true}, {"id": 2, "who": "Club de petanca", "text": Sim.LETTERS[2][1], "kind": "0", "n": 20, "given": 0, "pay": 7500, "days": 2, "until": 0, "accepted": false, "auto": false}, {"id": 3, "who": "Cine de verano", "text": Sim.LETTERS[6][1], "kind": "box", "n": 3, "given": 0, "pay": 8500, "days": 1, "until": 0, "accepted": false, "auto": false}]
+				main.ui.open_shop("net"); main.ui.show_tab(GameUI.MAIL_TAB); await frames(3)
+			"buzon": s.jobs = [{"id": 1, "who": "Marta y Luis", "text": "", "kind": "", "n": 40, "given": 18, "pay": 12000, "days": 3, "until": 3, "accepted": true, "auto": true}, {"id": 2, "who": "Club de petanca", "text": "", "kind": "0", "n": 20, "given": 0, "pay": 7500, "days": 2, "until": 0, "accepted": false, "auto": false}]; view(Garden.MAILBOX + Vector3(-0.9, 0, 1.9), Garden.MAILBOX + Vector3(0, 1.1, 0)); await frames(10)
 			"tabestilo": s.styles = {"playa": true}; s.style = "playa"; s.closet = {"gorra": true}; main.ui.open_shop("net"); main.ui.show_tab(GameUI.FUN_TAB)
 			"cinta": s.hatch_open = true; view(Garden.TAPES[0] + Vector3(0.3, 0, 1.3), Garden.TAPES[0] + Vector3(0, 0.12, 0)); await frames(10)
 			"s_sobres": s.cellar.packets = 3; s.cellar.shiny = {"roja": true, "globo": true}; main.ui.open_terminal("Sobres"); await frames(3)
@@ -185,8 +192,14 @@ func _run() -> void:
 				var cards: Array = main.ui._pick_body.get_child(1).get_children()
 				for i in 2: cards[i + 1].pressed.emit()
 				await frames(40)
-			"s_billetes": s.cellar.up.washer = 1; s.cellar.wash = {"state": "ready", "t": 0.0, "amount": 9000}; view(CellarView.AT + Vector3(2.5, 0, 1.4), CellarView.AT + CellarView.WASHER + Vector3(0, 0.75, 0)); main._sit_at_table(main.count_game); await frames(90)
-			"s_lavadora": s.cellar.up.washer = 1; s.cellar.wash = {"state": "wash", "t": 9.0, "amount": 9000}; view(CellarView.AT + Vector3(2.2, 0, 0.9), CellarView.AT + CellarView.WASHER + Vector3(0, 0.6, 0)); await frames(10)
+			"s_sala_b", "s_banco", "s_meter":
+				s.cellar.up.washer = 3; s.cellar.wash = {"amount": 18250, "t": 0.0, "done": 100}
+				await frames(4)
+				if n == "s_banco": view(CellarView.AT + Vector3(6.6, 0, 1.3), CellarView.AT + Vector3(5.7, 1.1, 2.9))
+				else: view(CellarView.AT + Vector3(5.1, 0, 2.05), CellarView.AT + Vector3(7.6, 0.85, 1.1))
+				await frames(20)
+				if n == "s_meter": main.ui.open_wash(); await frames(4)
+			"s_entrada": s.cellar.up.washer = 1; view(CellarView.AT + Vector3(1.6, 0, 1.6), CellarView.AT + Vector3(6, 1.2, 1.5)); await frames(10)
 			"s_caja": s.cellar.tapes = {0: true, 1: true}; s.cellar.safe_open = true; view(CellarView.AT + Vector3(-0.3, 0, 1.7), CellarView.AT + CellarView.SAFE); await frames(90)
 			"s_flores", "s_llenar", "s_sellar":
 				s.cellar.leaves = {"azul": 12, "verde": 7, "roja": 9, "globo": 4, "opera": 3, "oro": 14, "karaoke": 2, "siesta": 5}; s.cellar.bags_empty = 34; s.hands.leaves = {}

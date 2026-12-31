@@ -10,7 +10,7 @@ const GRAVITY := 14.0
 const REACH := 3.2
 # Lo que pone la barra mientras se hace cada cosa.
 const WORK := {"plant": "Plantando", "water": "Regando", "spray": "Echando insecticida", "squash": "Quitando bichos", "harvest": "Recogiendo", "drop_lemons": "Dejando limones",
-	"serve": "Sirviendo", "take_box": "Cogiendo la caja", "unpack": "Poniendo las cosas", "pot_plant": "Plantando", "pot_water": "Regando", "pot_pick": "Cosechando", "pot_trim": "Podando", "wash_load": "Metiendo billetes", "tape": "Cogiendo la cinta", "safe": "Girando la rueda", "pack": "Embolsando",
+	"serve": "Sirviendo", "take_box": "Cogiendo la caja", "unpack": "Poniendo las cosas", "pot_plant": "Plantando", "pot_water": "Regando", "pot_pick": "Cosechando", "pot_trim": "Podando", "tape": "Cogiendo la cinta", "safe": "Girando la rueda", "pack": "Embolsando",
 	"take_bag": "Cogiendo", "store_bags": "Guardando las bolsas", "store_leaves": "Guardando las hojas", "deliver": "Entregando", "shed": "Abriendo", "hatch": "Abriendo", "rug": "Apartando la alfombra", "herb": "Recogiendo", "special_load": "Preparando la jarra", "special_toggle": "Moviendo la jarra", "fill_box": "Llenando la caja", "store_box": "Guardando", "unstore_box": "Cogiendo la caja", "empty_box": "Vaciando", "down": "Bajando", "up": "Subiendo"}
 
 # Partida aparte para probar el sótano sin tocar la normal. Sobrevive al recargar la escena.
@@ -21,7 +21,6 @@ var save_path := TRIAL_PATH if trial else SAVE_PATH
 var cellar_view := CellarView.new()
 var home_view := HomeView.new()
 var pack_game := PackGame.new()
-var count_game := CountGame.new()
 var me := Person.create("jugador")  # tu personaje, para verte por fuera
 var outside_view := false
 var _far_cam := Camera3D.new()
@@ -65,11 +64,6 @@ func _ready() -> void:
 	pack_game.done.connect(func(plant: String, n: int, clean: bool) -> void: _act("pack_many", [plant, n, clean]))
 	pack_game.closed.connect(_leave_table)
 	add_child(pack_game)
-	count_game.sim = sim
-	count_game.sounds = sounds
-	count_game.counted.connect(func(slips: int) -> void: _act("wash_count", slips))
-	count_game.closed.connect(_leave_table)
-	add_child(count_game)
 	add_child(me)
 	me.hide()
 	ui.sim = sim
@@ -224,13 +218,13 @@ func _travel(to: String) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
-func _sit_at_table(game: PackGame = pack_game) -> void:
+func _sit_at_table() -> void:
 	_set_view(false)
 	ui.packing = true
 	cellar_view.playing = true
 	ui.prompt("")
 	hands.hide()
-	game.open(camera)
+	pack_game.open(camera)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
@@ -243,10 +237,9 @@ func _leave_table() -> void:
 
 
 func _resume() -> void:
-	for g: PackGame in [pack_game, count_game]:
-		if g.active():
-			g.close()
-			return
+	if pack_game.active():
+		pack_game.close()
+		return
 	ui.close_all()
 	garden.talking = false
 	_released = false
@@ -357,9 +350,12 @@ func _things() -> Array[Dictionary]:
 			var face := stand.duplicate()
 			face.merge({"key": "client", "pos": sim.queue()[0].pos + Vector3(0, 1.35, 0)}, true)
 			out.append(face)
+	if not sim.jobs.is_empty() or sim.stats.served >= Sim.JOB_AFTER:
+		var letters := sim.jobs.filter(func(j: Dictionary) -> bool: return not j.accepted).size()
+		out.append({"key": "mail", "pos": Garden.MAILBOX + Vector3(0, 1.0, 0), "action": "ui_mail", "arg": null, "label": "Buzón: %s" % ("vacío" if letters == 0 else "1 carta" if letters == 1 else "%d cartas" % letters), "time": 0.0})
 	out.append({"key": "laptop", "pos": Garden.LAPTOP + Vector3(0, 0.15, 0), "action": "ui_net", "arg": null, "label": "Usar el portátil", "time": 0.0})
 	for k: String in Sim.SHOPS:
-		out.append({"key": "shop_" + k, "pos": Sim.SHOPS[k].pos + Vector3(0, 1.3, -1.0), "action": "ui_shop", "arg": k, "label": "Comprar en %s" % Sim.SHOPS[k].name, "time": 0.0})
+		out.append({"key": "shop_" + k, "pos": Sim.shop_point(k, Vector3(0, 1.3, -1.0)), "action": "ui_shop", "arg": k, "label": "Comprar en %s" % Sim.SHOPS[k].name, "time": 0.0})
 	if sim.flat:
 		out.append({"key": "home", "pos": Garden.PORCH + Vector3(0, 1.0, -0.3), "action": "enter", "arg": null, "label": "Entrar en tu casa", "time": 0.2})
 	else:
@@ -479,13 +475,8 @@ func _cellar_things() -> Array[Dictionary]:
 		var all: bool = c.tapes.size() == Cellar.TAPES.size()
 		out.append({"key": "safe", "pos": CellarView.AT + CellarView.SAFE, "action": "safe" if all else "", "arg": null, "label": "Abrir la caja fuerte" if all else "Una caja fuerte. Tienes %d de 5 números" % c.tapes.size(), "time": 1.5})
 	if c.up.washer > 0:
-		var w := {"key": "washer", "pos": CellarView.AT + CellarView.WASHER + Vector3(0, 0.75, 0), "action": "", "arg": null, "label": "", "time": 0.8}
-		match c.wash.state:
-			"": w.merge({"action": "wash_load" if c.cash >= Cellar.WASH_MIN else "", "label": "Lavar %s sucios" % Sim.euros(mini(c.cash, Cellar.WASH_MAX)) if c.cash >= Cellar.WASH_MIN else "Lavadora de billetes: hacen falta %s sucios" % Sim.euros(Cellar.WASH_MIN)}, true)
-			"wash": w.label = "Lavando...  %d s" % ceili(c.wash.t + Cellar.WASH_DRY)
-			"dry": w.label = "Secando...  %d s" % ceili(c.wash.t)
-			"ready": w.merge({"action": "ui_count", "label": "Contar los billetes limpios", "time": 0.0}, true)
-		out.append(w)
+		var on: bool = c.wash.amount > 0
+		out.append({"key": "washer", "pos": CellarView.AT + CellarView.WASHERS[c.up.washer / 2] + Vector3(0, 0.8, 0), "action": "ui_wash", "arg": null, "label": "Meter dinero sucio" + ("      Dentro: %s" % Sim.euros(c.wash.amount) if on else ""), "time": 0.0})
 	for m: Array in [["packer", CellarView.PACKER + Vector3(0, 0.7, 0), "la embolsadora"], ["cutter", CellarView.DOCK + Vector3(0, 0.1, 0), "el dron podador"]]:
 		if c.up[m[0]] > 0:
 			out.append({"key": m[0], "pos": CellarView.AT + m[1], "action": "machine", "arg": m[0], "label": ("Apagar " if c.machines[m[0]] else "Encender ") + m[2], "time": 0.2})
@@ -594,13 +585,17 @@ func _finish(t: Dictionary) -> void:
 			garden.talking = not sim.is_night()
 			sounds.play("puerta")
 			_open(ui.open_dad)
+		"ui_mail":
+			_open(func() -> void:
+				ui.open_shop("net")
+				ui.show_tab(GameUI.MAIL_TAB))
 		"ui_catalog":
 			_open(func() -> void:
 				ui.open_shop("net")
 				ui.show_tab(GameUI.HOUSE_TAB))
 		"ui_book": _open(ui.open_book)
 		"ui_pack": _sit_at_table()
-		"ui_count": _sit_at_table(count_game)
+		"ui_wash": _open(ui.open_wash)
 		"ui_pot": _pick_pot(t.pot)
 		"ui_jar":
 			_open(func() -> void: ui.open_pick("¿De qué hacemos la jarra?", sim.hands.bags.keys().map(func(k: String) -> Array: return [k, "+%s por vaso" % Sim.euros(sim.special_extra(k)), true]), func(k: String) -> void: _act("special_load", k)))
@@ -810,10 +805,14 @@ func _on_event(kind: String, data: Dictionary) -> void:
 		"packet":
 			ui.open_packet(data.cards)
 			_save()
-		"washed": ui.toast("Los billetes ya están secos: toca contarlos", secret, 6.0)
-		"counted":
-			ui.toast("%s limpios%s" % [Sim.euros(data.amount), "" if data.slips > 0 else ". ¡Ni un fallo!"], good)
+		"washed":
+			ui.toast("Blanqueo terminado: %s en tu cuenta" % Sim.euros(data.amount), good, 5.0)
 			_save()
+		"letter": ui.toast("Tienes carta de %s" % data.who, good, 5.0)
+		"job_done":
+			ui.toast("%s ha venido a recoger su encargo: + %s" % [data.who, Sim.euros(data.amount)], good, 6.0)
+			_save()
+		"job_late": ui.toast("No has llegado a tiempo con el encargo de %s. Pierdes fama" % data.who, bad, 6.0)
 		"tape":
 			ui.open_tape(data.i, data.found)
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

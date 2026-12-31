@@ -21,6 +21,7 @@ const HOME := "Mi negocio"
 const HOUSE_TAB := "Mi casa"
 const STOCK_TAB := "Lo que tengo"
 const FUN_TAB := "Estilo"
+const MAIL_TAB := "Correo"
 const SHOP_COLORS := {"net": Color("3f8a5b"), "jardin": Color("2f7d4f"), "hogar": Color("b9483b")}
 
 var sensitivity := 0.5
@@ -95,6 +96,9 @@ var _phone_shown := ""
 var _phone_timers := {}
 var _pick: Control
 var _pick_body: VBoxContainer
+var _wash: Control
+var _wash_body: VBoxContainer
+var _wash_shown := ""
 var _book: Control
 var _book_body: VBoxContainer
 var _book_page := "Plantas"
@@ -132,6 +136,11 @@ func _ready() -> void:
 	_pick_body = VBoxContainer.new()
 	_pick_body.add_theme_constant_override("separation", 14)
 	_window(_pick, _style(PAPER, 16, 24, 18)).add_child(_pick_body)
+	_wash = _full(theme)
+	_wash_body = VBoxContainer.new()
+	_wash_body.custom_minimum_size.x = 620
+	_wash_body.add_theme_constant_override("separation", 14)
+	_window(_wash, _style(PAPER, 16, 28, 20)).add_child(_wash_body)
 	_book = _full(theme)
 	_book_body = VBoxContainer.new()
 	_book_body.add_theme_constant_override("separation", 12)
@@ -145,7 +154,7 @@ func _ready() -> void:
 	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_fade)
-	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pick, _book, _pause]:
+	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pick, _wash, _book, _pause]:
 		c.hide()
 
 
@@ -373,6 +382,8 @@ func refresh(dt := 0.0) -> void:
 	_draw_signal()
 	if _phone.visible:
 		_draw_phone()
+	if _wash.visible:
+		_draw_wash()
 	if _bag.visible:
 		_draw_bag()
 	if terminal.visible:
@@ -402,6 +413,9 @@ func _draw_orders() -> void:
 			fresh += 1
 	if fresh > 0:
 		lines.append("Mensajes: %d" % fresh)
+	for j: Dictionary in sim.jobs:
+		if j.accepted:
+			lines.append("%s: %d de %d%s" % [j.who, j.given, j.n, "  ¡último día!" if sim.day >= j.until else ""])
 	if sim.special.left > 0:
 		lines.append("Jarra especial: %d%s" % [sim.special.left, "" if sim.special.on else " (escondida)"])
 	_orders_box.visible = not lines.is_empty()
@@ -688,7 +702,7 @@ func _sold_here(item: String) -> bool:
 
 # Se rehace solo cuando cambia algo, para no quitar un botón a mitad de un clic.
 func _draw_shop() -> void:
-	var now := str([_where, _tab, _selected, _cart, sim.money, sim.price, sim.lemons >= 5, sim.up, sim.staff, sim.boxes.size(), sim.parcels.size(), sim.hands.box, sim.store, sim.shipped, sim.flat, sim.home, sim.style, sim.styles, sim.closet, sim.wear, sim.today.get("boxes", 0), _stock() if _tab == STOCK_TAB else null])
+	var now := str([_where, _tab, _selected, _cart, sim.money, sim.price, sim.lemons >= 5, sim.up, sim.staff, sim.boxes.size(), sim.parcels.size(), sim.hands.box, sim.store, sim.shipped, sim.flat, sim.home, sim.jobs, sim.glasses if _tab == MAIL_TAB else 0, sim.style, sim.styles, sim.closet, sim.wear, sim.today.get("boxes", 0), _stock() if _tab == STOCK_TAB else null])
 	if now == _shop_shown or (_shop_shown != "" and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		return
 	_shop_shown = now
@@ -719,10 +733,11 @@ func _draw_shop() -> void:
 		if _sold_here(item) and not tabs.has(Sim.SHOP[item].tab):
 			tabs.append(Sim.SHOP[item].tab)
 	if _where == "net":
-		tabs.append_array([STAFF_TAB, HOME, FUN_TAB, HOUSE_TAB, STOCK_TAB])
+		tabs.append_array([STAFF_TAB, HOME, MAIL_TAB, FUN_TAB, HOUSE_TAB, STOCK_TAB])
 	for t in tabs:
-		_tabs[t] = _button(nav, t, show_tab.bind(t))
-		_tabs[t].add_theme_font_size_override("font_size", 17)
+		var fresh := sim.jobs.filter(func(j: Dictionary) -> bool: return not j.accepted).size() if t == MAIL_TAB else 0
+		_tabs[t] = _button(nav, t + (" (%d)" % fresh if fresh > 0 else ""), show_tab.bind(t))
+		_tabs[t].add_theme_font_size_override("font_size", 16)
 		_paint(_tabs[t], Color.WHITE if t == _tab else color, INK if t == _tab else Color.WHITE)
 	if _tab == STAFF_TAB:
 		_draw_staff(_padded(v))
@@ -730,6 +745,8 @@ func _draw_shop() -> void:
 		_draw_home(_padded(v))
 	elif _tab == HOUSE_TAB:
 		_draw_house(v)
+	elif _tab == MAIL_TAB:
+		_draw_mail(v)
 	elif _tab == FUN_TAB:
 		_draw_fun(v)
 	elif _tab == STOCK_TAB:
@@ -991,6 +1008,47 @@ func _draw_house(parent: Node) -> void:
 				_house_card(grid, k)
 
 
+# Encargos: cartas nuevas y los que tienes en marcha.
+func _draw_mail(parent: Node) -> void:
+	var p := _padded(parent)
+	p.add_theme_constant_override("separation", 12)
+	if sim.jobs.is_empty():
+		_label(p, "No hay cartas. Cada mañana puede llegar algún encargo.", 20, GREY)
+	for j: Dictionary in sim.jobs:
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", _style(Color("e3f1e2") if j.accepted else Color("fff6d6"), 10, 18, 12))
+		p.add_child(card)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 18)
+		card.add_child(h)
+		_picture(h, "limones" if j.kind == "box" else "limonada" if j.kind == "" else ["menta", "fresa", "frambuesa"][int(j.kind)], Vector2(76, 76))
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 1)
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(v)
+		_label(v, "%s:  %s" % [j.who, Sim.job_what(j)], 21)
+		_wrapped(v, "«%s»" % j.text, 16, GREY, 560)
+		if j.accepted:
+			var left: int = j.until - sim.day
+			_label(v, "Apartado: %d de %d.  %s" % [j.given, j.n, "Es el último día" if left <= 0 else "Queda 1 día" if left == 1 else "Quedan %d días" % left], 17, Color("c0392b") if left <= 0 else INK)
+		else:
+			_label(v, "Pagan %s.  Tienes %s" % [Sim.euros(j.pay), "hasta mañana" if j.days == 1 else "%d días" % j.days], 17, Color("2f8a4a"))
+		var side := VBoxContainer.new()
+		side.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		side.custom_minimum_size.x = 210
+		h.add_child(side)
+		if j.accepted:
+			var n := sim.job_ready(j)
+			_button(side, "Apartar %d" % n if n > 0 else "Nada que apartar", func() -> void: request.emit("job_give", j.id)).disabled = n < 1
+			var auto := _button(side, "Apartar solas: %s" % ("sí" if j.auto else "no"), func() -> void: request.emit("job_auto", j.id))
+			_paint(auto, Color("2f8a4a") if j.auto else Color("d5d8e0"), Color.WHITE if j.auto else INK)
+			auto.add_theme_font_size_override("font_size", 16)
+		else:
+			_button(side, "Aceptar", func() -> void: request.emit("job_yes", j.id))
+			_paint(_button(side, "No, gracias", func() -> void: request.emit("job_no", j.id)), Color("d5d8e0"), INK)
+	_wrapped(p, "Apartas las limonadas y ellos vienen a recogerlas. Con «Apartar solas», se van guardando las que sobran y siempre quedan %d en la mesa para los clientes." % Sim.JOB_KEEP, 15, GREY, 980)
+
+
 # Estilo del puesto, ropa y juguetes: se compran una vez y se ponen o se quitan.
 func _draw_fun(parent: Node) -> void:
 	var scroll := ScrollContainer.new()
@@ -1212,6 +1270,43 @@ func open_pick(title: String, list: Array, done: Callable) -> void:
 	_pick.show()
 
 
+## Sala de blanqueo: metes dinero y las máquinas hacen el resto.
+func open_wash() -> void:
+	_bag.hide()
+	_wash_shown = ""
+	_wash.show()
+	_draw_wash()
+
+
+func _draw_wash() -> void:
+	var c := sim.cellar
+	var now := str([c.cash, c.wash.amount, sim.money, c.up.washer])
+	if now == _wash_shown or (_wash_shown != "" and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
+		return
+	_wash_shown = now
+	_empty(_wash_body)
+	_label(_wash_body, "Sala de blanqueo", 30).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var speed: int = Cellar.WASH_SPEED * c.up.washer
+	for row: Array in [["Dinero sucio que tienes", Sim.euros(c.cash), Color("7a3fc0")], ["Dentro de las máquinas", Sim.euros(c.wash.amount), INK], ["En el banco, limpio", Sim.euros(sim.money), Color("2f8a4a")]]:
+		var h := HBoxContainer.new()
+		_wash_body.add_child(h)
+		_label(h, row[0], 21).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_label(h, row[1], 25, row[2])
+	var left := ceili(float(c.wash.amount) / speed)
+	_label(_wash_body, "%d máquina%s: %s por minuto.%s" % [c.up.washer, "s" if c.up.washer > 1 else "", Sim.euros(speed * 60), "  Acaban en %d:%02d" % [left / 60, left % 60] if left > 0 else ""], 16, GREY)
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 10)
+	_wash_body.add_child(buttons)
+	for n in [1000, 5000, 20000]:
+		var b := _button(buttons, "Meter %d €" % (n / 100), func() -> void: request.emit("wash", n))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.disabled = c.cash < n
+	var all := _button(buttons, "Meter todo", func() -> void: request.emit("wash", c.cash))
+	all.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	all.disabled = c.cash < 1
+	_paint(_button(_wash_body, "Volver", func() -> void: closed.emit()), Color("d5d8e0"), INK)
+
+
 func open_book() -> void:
 	_bag.hide()
 	_hud.hide()
@@ -1258,7 +1353,7 @@ func _draw_book() -> void:
 				_book_plant(grid, k)
 		"Vecinos": _book_people(v)
 		"Cintas": _book_tapes(v)
-		_: _wrapped(v, "1.  Elige qué va en cada maceta. Riega y espera.\n2.  Calidad: que no se quede sin agua y pódala a media altura (icono de tijeras). La perfecta se paga un 50 % más.\n3.  Cosecha y guarda las hojas en su estantería.\n4.  En la mesa de embolsar, cada hoja llena una bolsita. Si no se te cae ninguna, te ahorras una de cada cinco.\n5.  Guarda las bolsas y coge solo las que pida cada cliente.\n\nCruces: 2 hojas de una planta y 2 de otra dan 2 semillas de una planta nueva.\n\nMáquinas: la embolsadora llena bolsitas sola mientras no falten, y el dron corta las plantas maduras.\n\nAyudante: riega, cosecha, vuelve a plantar lo que hayas elegido, hace los cruces que ya sabes y embolsa. Siempre deja %d hojas de cada planta sin tocar. Las semillas básicas las paga con tu dinero sucio.\n\nLimonada especial: lleva una bolsa a la mesita morada, junto al puesto. Da para %d vasos que se pagan mucho mejor. Si viene la policía, escóndela.\n\nEl mayorista pide muchas bolsas de golpe y paga algo menos. Hace falta la bolsa de deporte." % [Cellar.HELP_KEEP, Sim.SPECIAL_GLASSES], 19, BROWN, 1060)
+		_: _wrapped(v, "1.  Elige qué va en cada maceta. Riega y espera.\n2.  Calidad: que no se quede sin agua y pódala a media altura (icono de tijeras). La perfecta se paga un 50 % más.\n3.  Cosecha y guarda las hojas en su estantería.\n4.  En la mesa de embolsar, cada hoja llena una bolsita. Si no se te cae ninguna, te ahorras una de cada cinco.\n5.  Guarda las bolsas y coge solo las que pida cada cliente.\n\nCruces: 2 hojas de una planta y 2 de otra dan 2 semillas de una planta nueva.\n\nSala de blanqueo: metes el dinero sucio y las máquinas lo mandan limpio a tu cuenta, también de noche.\n\nMáquinas: la embolsadora llena bolsitas sola mientras no falten, y el dron corta las plantas maduras.\n\nAyudante: riega, cosecha, vuelve a plantar lo que hayas elegido, hace los cruces que ya sabes y embolsa. Siempre deja %d hojas de cada planta sin tocar. Las semillas básicas las paga con tu dinero sucio.\n\nLimonada especial: lleva una bolsa a la mesita morada, junto al puesto. Da para %d vasos que se pagan mucho mejor. Si viene la policía, escóndela.\n\nEl mayorista pide muchas bolsas de golpe y paga algo menos. Hace falta la bolsa de deporte." % [Cellar.HELP_KEEP, Sim.SPECIAL_GLASSES], 19, BROWN, 1060)
 
 
 func _paper(parent: Node) -> HBoxContainer:
@@ -1540,14 +1635,14 @@ func open_pause() -> void:
 
 
 func close_all() -> void:
-	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pick, _book, _pause]:
+	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pick, _wash, _book, _pause]:
 		c.hide()
 	_waiting = ""
 	_hud.show()
 
 
 func busy() -> bool:
-	return packing or _shop.visible or _dad.visible or _note.visible or _report.visible or terminal.visible or _phone.visible or _pick.visible or _book.visible or _pause.visible
+	return packing or _shop.visible or _dad.visible or _note.visible or _report.visible or terminal.visible or _phone.visible or _pick.visible or _wash.visible or _book.visible or _pause.visible
 
 
 func paused() -> bool:

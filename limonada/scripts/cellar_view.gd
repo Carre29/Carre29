@@ -14,7 +14,8 @@ const POTS: Array[Vector3] = [Vector3(-1.9, 0, -2.3), Vector3(-0.6, 0, -2.3), Ve
 const ROOM := 4.7  # largo de cada ampliación
 const PACKER := Vector3(-0.45, 0, 3.12)
 const DOCK := Vector3(3.3, 0.98, 3.05)  # el dron duerme encima del bidón
-const WASHER := Vector3(4.02, 0, 1.45)
+const WASHERS: Array[Vector3] = [Vector3(6.2, 0, 0.62), Vector3(7.05, 0, 0.62), Vector3(7.9, 0, 0.62)]
+const BANK := Vector3(5.35, 0, 2.85)
 const TAPE := Vector3(4.2, 0.02, -3.32)
 const SAFE := Vector3(-0.4, 1.8, 3.46)
 const BOOK := Vector3(2.55, 0, 0.55)
@@ -41,8 +42,11 @@ var _packer: Node3D
 var _packed: Node3D  # bolsa que sale por la cinta
 var _drone: Node3D
 var _clutter: Node3D  # báscula y caja de la mesa de embolsar
-var _washer: Node3D
-var _washer_light: OmniLight3D
+var _laundry: Node3D  # sala de blanqueo; no existe hasta que se compra
+var _plug: Node3D  # ladrillos que tapan su puerta
+var _washers: Array[Node3D] = []
+var _bills: Array[Node3D] = []
+var _screen: Label3D
 var _tape: Node3D
 var _picture: Node3D
 var playing := false  # el minijuego usa la mesa: se quita lo de adorno
@@ -65,9 +69,17 @@ func _room() -> void:
 	# Detrás de la escalera siempre hay pared; el resto se abre al ampliar.
 	Props.box(self, Vector3(1.9, 2.9, 0.2), Vector3(3.65, 1.4, -3.6), brick)
 	Props.wall(self, Vector3(1.9, 3, 0.4), Vector3(3.65, 1.5, -3.6))
-	for x in [-4.6, 4.6]:
-		Props.box(self, Vector3(0.2, 2.9, 7.4), Vector3(x, 1.4, 0), brick)
-		Props.wall(self, Vector3(0.4, 3, 7.4), Vector3(x, 1.5, 0))
+	Props.box(self, Vector3(0.2, 2.9, 7.4), Vector3(-4.6, 1.4, 0), brick)
+	Props.wall(self, Vector3(0.4, 3, 7.4), Vector3(-4.6, 1.5, 0))
+	# La pared derecha tiene un hueco para la sala de blanqueo.
+	for z: Array in [[-3.7, 0.95], [2.15, 3.7]]:
+		Props.box(self, Vector3(0.2, 2.9, z[1] - z[0]), Vector3(4.6, 1.4, (z[0] + z[1]) / 2), brick)
+		Props.wall(self, Vector3(0.4, 3, z[1] - z[0]), Vector3(4.6, 1.5, (z[0] + z[1]) / 2))
+	Props.box(self, Vector3(0.2, 0.7, 1.2), Vector3(4.6, 2.5, 1.55), brick)
+	_plug = Node3D.new()
+	add_child(_plug)
+	Props.box(_plug, Vector3(0.2, 2.2, 1.2), Vector3(4.6, 1.05, 1.55), brick)
+	Props.wall(_plug, Vector3(0.4, 3, 1.2), Vector3(4.6, 1.5, 1.55))
 	Props.wall(self, Vector3(12, 1, 10), Vector3(0, -0.5, 0))
 	for x in [-3.0, 0.0, 3.0]:
 		Props.box(self, Vector3(0.16, 0.2, 7.2), Vector3(x, 2.62, 0), Props.mat("T_dark"))
@@ -100,12 +112,6 @@ func _room() -> void:
 	_picture.position = SAFE + Vector3(0.32, 0, -0.10)
 	add_child(_picture)
 	Props.make("props/cuadro2", _picture, Vector3(-0.32, 0, 0), PI, 1.1)
-	_washer = Props.make("props/lavadora", self, WASHER, -PI / 2)
-	_washer_light = OmniLight3D.new()
-	_washer_light.light_color = Color(0.4, 0.8, 1.0)
-	_washer_light.omni_range = 1.4
-	_washer_light.position = WASHER + Vector3(-0.6, 0.5, 0)
-	add_child(_washer_light)
 	_tape = Garden.make_tape(self, TAPE)
 	for at: Array in [[Vector3(-0.4, 2.62, 1.9), 2.6, 7.5], [Vector3(3.3, 2.62, -0.8), 1.15, 6.0]]:
 		Props.make("props/lampara_techo", self, at[0])
@@ -261,14 +267,73 @@ func _draw_crew(dt: float) -> void:
 		_grandpa.move(_grandpa.position, dt, 2.6)
 
 
+# Máquinas a un lado, cinta de billetes al otro y, al final, el banco.
+func _build_laundry() -> void:
+	_plug.free()
+	_laundry = Node3D.new()
+	add_child(_laundry)
+	var tile := Props.color(Color(0.62, 0.74, 0.78))
+	var pale := Props.color(Color(0.84, 0.88, 0.88))
+	Props.box(_laundry, Vector3(4.0, 0.2, 3.3), Vector3(6.6, -0.1, 1.7), tile)
+	Props.box(_laundry, Vector3(4.0, 0.2, 3.3), Vector3(6.6, 2.8, 1.7), Props.mat("T_dark"))
+	Props.wall(_laundry, Vector3(5.0, 1, 4), Vector3(6.6, -0.5, 1.7))
+	for z in [0.1, 3.3]:
+		Props.box(_laundry, Vector3(4.0, 2.9, 0.1), Vector3(6.6, 1.4, z), pale)
+		Props.box(_laundry, Vector3(4.0, 0.12, 0.12), Vector3(6.6, 1.35, z), tile)
+		Props.wall(_laundry, Vector3(4.0, 3, 0.3), Vector3(6.6, 1.5, z))
+	Props.box(_laundry, Vector3(0.1, 2.9, 3.3), Vector3(8.55, 1.4, 1.7), pale)
+	Props.wall(_laundry, Vector3(0.3, 3, 3.3), Vector3(8.55, 1.5, 1.7))
+	Props.wall(_laundry, Vector3(2.6, 2, 0.8), Vector3(7.05, 1, 0.55))
+	Props.wall(_laundry, Vector3(3.3, 2, 0.7), Vector3(6.6, 1, 2.95))
+	for at in WASHERS:
+		_washers.append(Props.make("props/lavadora", _laundry, at))
+	# Cinta transportadora
+	Props.box(_laundry, Vector3(2.5, 0.06, 0.34), Vector3(6.95, 0.86, 2.88), Props.color(Color(0.10, 0.10, 0.12)))
+	for x in [5.9, 6.95, 8.0]:
+		Props.box(_laundry, Vector3(0.07, 0.84, 0.30), Vector3(x, 0.42, 2.88), Props.color(Color(0.45, 0.48, 0.52), 0.4))
+	for i in 7:
+		_bills.append(Props.make("props/billete" + ["10", "20", "50"][i % 3], _laundry, Vector3(8.0 - i * 0.35, 0.895, 2.88), 0.25 * sin(i * 2.1), 1.3))
+	# Ventanilla del banco: el dinero entra por la ranura
+	Props.box(_laundry, Vector3(0.75, 1.9, 0.6), BANK + Vector3(0, 0.95, 0.08), Props.color(Color(0.12, 0.24, 0.42)))
+	Props.box(_laundry, Vector3(0.03, 0.12, 0.42), BANK + Vector3(0.375, 0.92, 0.03), Props.color(Color(0.02, 0.02, 0.03)))
+	Props.box(_laundry, Vector3(0.62, 0.38, 0.03), BANK + Vector3(0, 1.42, -0.22), Props.color(Color(0.03, 0.10, 0.06)))
+	_screen = Props.label(_laundry, "", BANK + Vector3(0, 1.42, -0.245), 30, Color(0.55, 1.0, 0.68), false)
+	_screen.rotation.y = PI
+	_screen.shaded = false
+	_screen.pixel_size = 0.0032
+	var bank := Props.label(_laundry, "BANCO", BANK + Vector3(0, 1.74, -0.225), 44, Color(1.0, 0.86, 0.35), false)
+	bank.rotation.y = PI
+	bank.shaded = false
+	_sign("BLANQUEO", Vector3(4.47, 2.32, 1.55), -PI / 2, Color(0.12, 0.45, 0.50))
+	Props.make("props/lampara_techo", _laundry, Vector3(6.7, 2.7, 1.7))
+	var o := OmniLight3D.new()
+	o.position = Vector3(6.7, 2.0, 1.7)
+	o.light_color = Color(0.90, 0.97, 1.0)
+	o.light_energy = 1.5
+	o.omni_range = 5.0
+	_laundry.add_child(o)
+
+
+func _draw_laundry(now: float, dt: float) -> void:
+	if cellar.up.washer < 1:
+		return
+	if _laundry == null:
+		_build_laundry()
+	var on: bool = cellar.wash.amount > 0
+	for i in _washers.size():
+		_washers[i].visible = i < cellar.up.washer
+		_washers[i].position = WASHERS[i] + (Vector3(sin(now * 47.0 + i), 0, cos(now * 39.0 + i)) * 0.006 if on else Vector3.ZERO)
+	for b in _bills:
+		b.visible = on
+		b.position.x -= dt * 0.35 * (0.6 + 0.4 * cellar.up.washer)
+		if b.position.x < 5.75:
+			b.position.x += 2.45
+	_screen.text = "Quedan\n%s" % Sim.euros(cellar.wash.amount) if on else "Todo limpio"
+
+
 func _draw_machines(dt: float) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
-	_washer.visible = cellar.up.washer > 0
-	var busy: bool = cellar.wash.state in ["wash", "dry"]
-	_washer.position = WASHER + (Vector3(sin(now * 47.0), 0, cos(now * 39.0)) * 0.006 if busy else Vector3.ZERO)
-	_washer_light.visible = _washer.visible and cellar.wash.state != ""
-	_washer_light.light_energy = 0.7 + 0.3 * sin(now * 5.0) if busy else 1.2
-	_washer_light.light_color = Color(0.4, 0.8, 1.0) if cellar.wash.state == "wash" else Color(1.0, 0.65, 0.3) if busy else Color(0.4, 1.0, 0.5)
+	_draw_laundry(now, dt)
 	_tape.visible = not cellar.tapes.has(4)
 	_picture.rotation.y = lerp_angle(_picture.rotation.y, -2.2 if cellar.safe_open else -0.10 if not cellar.tapes.is_empty() else 0.0, minf(1.0, dt * 3))
 	_packer.visible = cellar.up.packer > 0
@@ -292,7 +357,7 @@ func _draw_machines(dt: float) -> void:
 
 
 func _sign(text: String, pos: Vector3, turn: float, back: Color) -> void:
-	var b := Props.box(self, Vector3(0.24 + text.length() * 0.085, 0.27, 0.03), pos, Props.color(back))
+	var b := Props.box(self, Vector3(0.22 + text.length() * 0.112, 0.27, 0.03), pos, Props.color(back))
 	b.rotation.y = turn
 	var l := Props.label(b, text, Vector3(0, 0, 0.018), 44, Color(0.98, 0.96, 0.90), false)
 	l.shaded = false

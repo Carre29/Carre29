@@ -29,18 +29,20 @@ static func build(root: Node3D) -> void:
 	Props.wall(root, Vector3(12.4, 6, 7), Vector3(0, 3, -9))
 	Props.wall(root, Vector3(2.4, 2, 2.2), Vector3(3.6, 1, -4.7))
 	var across := ["casa2", "casa3", "casa4", "casa3", "casa2"]
-	for i in 5:
+	for i in [0, 1, 3, 4]:  # enfrente de casa, en lugar de la del medio, está La Regadera
 		Props.make("props/" + across[i], root, Vector3(-36 + i * 18, 0, 28), PI)
 
 	for x in [-39, 39]:
 		Props.make("props/casa3", root, Vector3(x, 0, -10))
+	Props.make("props/casa2", root, Vector3(18.5, 0, -10))
+	Props.wall(root, Vector3(13.4, 6, 7.4), Vector3(18.5, 3, -10))
 	for k: String in Sim.SHOPS:
 		_shop(root, k)
 	for x in [-58, 58]:
 		Props.make("props/casa2", root, Vector3(x, 0, 14), -PI / 2 if x > 0 else PI / 2)
 	for at: Vector3 in [Vector3(-13.6, 0, -2), Vector3(13.8, 0, -4), Vector3(9, 0, -18), Vector3(-27, 0, 22.6), Vector3(9, 0, 22.6), Vector3(30.8, 0, -5), Vector3(-31, 0, -2)]:
 		Props.make("props/arbol", root, at, at.x, 1.05)
-	for at: Vector3 in [Vector3(-9.5, 0, -16.5), Vector3(0.5, 0, -18), Vector3(-9, 0, 23), Vector3(27, 0, 23), Vector3(-16, 0, -14), Vector3(28.5, 0, -14), Vector3(-45, 0, 23), Vector3(45, 0, 23), Vector3(15, 0, -20), Vector3(-29.5, 0, -14), Vector3(15.5, 0, -11), Vector3(26, 0, -10), Vector3(20, 0, -15)]:
+	for at: Vector3 in [Vector3(-9.5, 0, -16.5), Vector3(0.5, 0, -18), Vector3(-9, 0, 23), Vector3(27, 0, 23), Vector3(-16, 0, -14), Vector3(28.5, 0, -14), Vector3(-45, 0, 23), Vector3(45, 0, 23), Vector3(15, 0, -20), Vector3(-29.5, 0, -14), Vector3(27.6, 0, -9), Vector3(20, 0, -17)]:
 		Props.make("props/pino", root, at, at.x, 1.15)
 	_horizon(root)
 	for at: Vector3 in [Vector3(-7.2, 0, 7.35), Vector3(16, 0, 19.3)]:
@@ -66,7 +68,7 @@ static func build(root: Node3D) -> void:
 		o.visible = false
 		o.add_to_group("farolas")
 		root.add_child(o)
-	Props.make("props/buzon", root, Vector3(9.4, 0, 7.05))
+	Props.make("props/buzon", root, Garden.MAILBOX)
 	Props.make("props/coche1", root, Vector3(-9.5, -0.12, 11.9), PI / 2)
 	Props.make("props/coche2", root, Vector3(13.5, -0.12, 17.1), -PI / 2)
 	Props.make("props/banco", root, Vector3(-3.6, 0, 7.45), 0.0)
@@ -98,7 +100,10 @@ static func _ground(root: Node3D, area: Rect2, top: float) -> void:
 static func _bounds(root: Node3D) -> void:
 	Props.wall(root, Vector3(1, 6, 60), Vector3(-24.5, 3, 0))
 	Props.wall(root, Vector3(1, 6, 60), Vector3(52.5, 3, 0))
-	Props.wall(root, Vector3(90, 6, 1), Vector3(14, 3, 21.4))
+	# Hueco para entrar en la tienda de enfrente
+	var gap: float = Sim.SHOPS.jardin.pos.x
+	Props.wall(root, Vector3(gap - 4.0 + 31.0, 6, 1), Vector3((gap - 4.0 - 31.0) / 2, 3, 21.4))
+	Props.wall(root, Vector3(59.0 - gap - 4.0, 6, 1), Vector3((59.0 + gap + 4.0) / 2, 3, 21.4))
 	Props.wall(root, Vector3(90, 6, 1), Vector3(14, 3, -16.6))
 	Props.wall(root, Vector3(13.4, 6, 7.4), Vector3(-21, 3, -10))
 	Props.wall(root, Vector3(2.4, 2, 1.9), Vector3(42.3, 1, -5.75))
@@ -109,8 +114,13 @@ static func _bounds(root: Node3D) -> void:
 	Props.wall(root, Vector3(4.4, 3, 1.9), Vector3(13.5, 1.5, 17.1))
 
 
-static func _shop(root: Node3D, k: String) -> void:
-	var at: Vector3 = Sim.SHOPS[k].pos
+static func _shop(street: Node3D, k: String) -> void:
+	# Todo se coloca respecto a la tienda, mire hacia donde mire.
+	var root := Node3D.new()
+	root.position = Sim.SHOPS[k].pos
+	root.rotation.y = Sim.SHOPS[k].turn
+	street.add_child(root)
+	var at := Vector3.ZERO
 	Props.make("props/tienda_" + k, root, at)
 	Props.wall(root, Vector3(8, 4, 0.3), at + Vector3(0, 2, -3))
 	Props.wall(root, Vector3(3.6, 3, 0.9), at + Vector3(0, 1.5, -0.9))
@@ -324,7 +334,7 @@ static func _lawn(root: Node3D) -> void:
 
 
 static func _blocked(p: Vector3) -> bool:
-	if (p.x > 12.3 and p.z > 0.2) or p.z > 6.95 or p.z < -15.5 or (absf(p.x) < 6.6 and p.z < -5.4 and p.z > -12.7):
+	if p.z > 6.95 or p.z < -15.5 or (absf(p.x) < 6.6 and p.z < -5.4 and p.z > -12.7):
 		return true
 	if absf(p.x - 3.95) < 1.0 and p.z > -5.4:
 		return true

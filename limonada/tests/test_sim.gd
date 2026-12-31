@@ -154,6 +154,7 @@ func _initialize() -> void:
 	s.staff.picker = 1; s.herbs[0].stock = 0; run(s, Sim.HERB_GROW + 25)
 	check(s.herbs[0].stock > 0, "el jardinero también la recoge")
 	special_tests()
+	job_tests()
 	extras_tests()
 	# Día y noche
 	s = ready_sim(3); s.price = 100; s.lemons = 200; s.cups = 200; s.up.juicer = 1; s.staff.seller = 1; s.money = 9000; s._next_happening = 1e9
@@ -244,7 +245,7 @@ func _initialize() -> void:
 	var t := Sim.new(7)
 	check(t.from_dict(bytes_to_var(var_to_bytes(s.to_dict()))), "carga")
 	check(t.to_dict() == s.to_dict(), "carga idéntica")
-	check(not Sim.new().from_dict({}) and not Sim.new().from_dict({"version": 10}), "rechaza basura")
+	check(not Sim.new().from_dict({}) and not Sim.new().from_dict({"version": 11}), "rechaza basura")
 	var old := s.to_dict(); old.version = 3; old.erase("cellar")
 	check(t.from_dict(old) and t.cellar.seeds == {"azul": 2}, "carga partidas de antes del sótano")
 	old = s.to_dict(); old.version = 6; old.family = 2; old.hatch_open = true; old.up.erase("flavor")
@@ -454,6 +455,38 @@ func special_tests() -> void:
 		if c.friend("abuelo"): break
 	check(seen.size() == 13 and seen[-1].who == "abuelo" and c.pages().size() == 4 and c._bonus() > 1.4, "los cinco vecinos, y vuelve el abuelo (%d encargos)" % seen.size())
 
+func job_tests() -> void:
+	var s := ready_sim(31); s._next_happening = 1e9; s.stats.squeezed = 0; s.stats.served = Sim.JOB_AFTER; s.day_t = Sim.DAY_TIME
+	check(s.act("sleep") == "" and s.jobs.size() >= 1 and s.jobs.size() <= 2, "por la mañana llegan cartas")
+	var j: Dictionary = s.jobs[0]; j.merge({"kind": "", "n": 20, "days": 1, "pay": 5000}, true); s.jobs = [j]
+	check(s.act("job_give", j.id) != "" and s.act("job_yes", 99999) != "" and s.act("job_yes", null) != "" and s.act("job_yes", j.id) == "" and s.act("job_yes", j.id) != "" and s.act("job_no", j.id) != "", "aceptar un encargo")
+	s.glasses = 12; var m := s.money
+	check(s.act("job_give", j.id) == "" and s.glasses == 0 and j.given == 12 and s.act("job_give", j.id) != "", "apartar lo que hay")
+	s.act("job_auto", j.id); s.glasses = 9; s.tick(0.1)
+	check(j.given == 16 and s.glasses == Sim.JOB_KEEP, "apartar solas deja cinco en la mesa")
+	s.glasses = 30; s.tick(0.1)
+	check(s.jobs.is_empty() and s.glasses == 26 and s.money == m + 5000 and s.stats.jobs == 1, "completo: vienen a por él y pagan")
+	# Sabores y cajas
+	s.up.flavor = 1; s.herbs[0].stock = 4; s.glasses = 10
+	s.jobs = [{"id": 700, "who": "x", "text": "", "kind": "0", "n": 20, "given": 0, "pay": 1000, "days": 1, "until": s.day, "accepted": true, "auto": false}]
+	check(s.act("job_give", 700) == "" and s.jobs[0].given == 4 and s.herbs[0].stock == 0 and Sim.job_what(s.jobs[0]) == "20 limonadas de menta", "las de menta gastan menta")
+	var r := s.rep; s.stats.served = 14; s.day_t = Sim.DAY_TIME; s.up.flavor = 0
+	var g := s.glasses
+	check(s.act("sleep") == "" and s.jobs.is_empty() and s.glasses == g + 4 and s.rep < r, "fuera de plazo: pierdes fama, no las limonadas")
+	s.store = 3
+	s.jobs = [{"id": 701, "who": "x", "text": "", "kind": "box", "n": 2, "given": 0, "pay": 6000, "days": 1, "until": s.day, "accepted": true, "auto": false}]
+	check(s.act("job_give", 701) == "" and s.store == 1 and s.jobs.is_empty(), "encargo de cajas")
+	s.stats.served = 400; s.up.flavor = 3; s.shed_open = true
+	for i in 300:
+		s.jobs = []; s._new_job()
+		var o: Dictionary = s.jobs[0]
+		if o.pay < 1000 or o.days < 1 or o.n < 2: check(false, "encargo raro %s" % str(o)); break
+	var t := Sim.new(2)
+	check(t.from_dict(bytes_to_var(var_to_bytes(s.to_dict()))) and t.jobs == s.jobs, "los encargos se guardan")
+	var old := s.to_dict(); old.version = 10; old.erase("jobs")
+	t = Sim.new(2)
+	check(t.from_dict(old) and t.jobs.is_empty(), "carga partidas de la versión 12")
+
 func extras_tests() -> void:
 	var s := ready_sim(21); s.stats.squeezed = 0; s.hatch_open = true; s._next_happening = 1e9
 	var c := s.cellar; c.cash = 900000; c.delivered = 9; c.leaves = {}; c.bags = {}
@@ -482,13 +515,20 @@ func extras_tests() -> void:
 		if x.any(func(y: Dictionary) -> bool: return y.kind == "shiny"): run_ = 0
 		worst = maxi(worst, run_)
 	check(worst < Cellar.SHINY_SURE, "nunca pasan %d sobres sin brillante (%d)" % [Cellar.SHINY_SURE, worst])
-	# Lavadora
-	check(s.act("wash_load") != "" and s.act("market_cart", {"washer": 1}) == "" and s.act("wash_load") == "" and c.wash.amount == Cellar.WASH_MAX and s.act("wash_load") != "" and s.act("wash_count", 0) != "", "poner la lavadora")
-	run(s, Cellar.WASH_TIME + Cellar.WASH_DRY + 1)
-	var m := s.money
-	check(c.wash.state == "ready" and s.act("wash_count", 0) == "" and s.money == m + 20000 and c.wash.state == "", "contar sin fallos: todo limpio")
-	s.act("wash_load"); run(s, 40); m = s.money
-	check(s.act("wash_count", 2) == "" and s.money == m + 18800, "dos billetes mal puestos: se pierde algo")
+	# Sala de blanqueo
+	check(s.act("wash", 1000) != "" and s.act("market_cart", {"washer": 1}) == "", "comprar la sala de blanqueo")
+	c.cash = 30000; var m := s.money
+	check(s.act("wash", 0) != "" and s.act("wash", null) != "" and s.act("wash", 5000) == "" and c.cash == 25000 and c.wash.amount == 5000, "meter 50 €")
+	run(s, 10)
+	check(s.money == m + 3000 and c.wash.amount == 2000, "la máquina lo limpia sola: 30 € en 10 segundos")
+	s.act("wash", 999999)
+	check(c.cash == 0 and c.wash.amount == 27000, "meter todo")
+	c.up.washer = 3; run(s, 31)
+	check(s.money == m + 30000 and c.wash.amount == 0, "tres máquinas van el triple de rápido, sin perder nada")
+	c.cash = 9950; s.act("wash", 9950); m = s.money; s.stats.served = 5; s.day_t = Sim.DAY_TIME
+	check(s.act("sleep") == "" and s.money == m + 9950 and c.wash.amount == 0, "por la noche sigue trabajando")
+	c.cash = 555; s.act("wash", 555); m = s.money; run(s, 3)
+	check(s.money == m + 555, "también los céntimos")
 	# Cintas y caja fuerte
 	check(s.act("safe") != "" and s.act("tape", 9) != "", "la caja fuerte está cerrada")
 	for i in 5: check(s.act("tape", i) == "" and s.act("tape", i) != "", "cinta %d" % (i + 1))

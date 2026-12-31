@@ -60,6 +60,7 @@ var _outside := {}
 var _style: Node3D
 var _style_now := ""
 var _tapes: Array[Node3D] = []
+var _mail: Sprite3D
 
 
 func _ready() -> void:
@@ -71,6 +72,7 @@ func _ready() -> void:
 	_make_shed()
 	_make_rain()
 	_make_jar()
+	_mail = icon(self, MAILBOX + Vector3(0, 1.75, 0), 0.40)
 	for at in TAPES:
 		_tapes.append(make_tape(self, at))
 	for i in 3:
@@ -83,7 +85,7 @@ func _ready() -> void:
 	for k: String in Sim.SHOPS:
 		var p := Person.create("jordi" if k == "jardin" else "marta")
 		add_child(p)
-		p.position = Sim.SHOPS[k].pos + Vector3(0, 0, -1.75)
+		p.position = Sim.shop_point(k, Vector3(0, 0, -1.75))
 		_keepers.append(p)
 
 
@@ -344,9 +346,10 @@ func _make_jar() -> void:
 
 
 # Lo que se compra para el jardín: [modelo, sitio, giro, tamaño, hueco].
+const MAILBOX := Vector3(9.4, 0, 7.05)
 const STYLE_AT := Vector3(-1.35, 0, 7.85)
 # Las cuatro cintas de arriba; la quinta está en el sótano.
-const TAPES: Array[Vector3] = [Vector3(-3.35, 0.02, 7.55), SHED + Vector3(1.4, 0.72, -1.8), Vector3(17.8, 0.02, 0.12), Vector3(16.42, 0.02, 19.3)]
+const TAPES: Array[Vector3] = [Vector3(-3.35, 0.02, 7.55), SHED + Vector3(1.4, 0.72, -1.8), Vector3(30.7, 0.02, 0.12), Vector3(16.42, 0.02, 19.3)]
 const YARD := {
 	"gnome": ["gnomo", Vector3(5.3, 0, 1.6), 0.3, 1.0, Vector3.ZERO],
 	"bbq": ["barbacoa", Vector3(8.7, 0, 3.0), -0.6, 1.0, Vector3(0.9, 1.2, 0.9)],
@@ -455,6 +458,7 @@ func update(dt: float) -> void:
 	_juicer.visible = sim.up.juicer > 0
 	_juicer.rotation.z = sin(now * 50) * 0.008 if sim.juicer_running() else 0.0
 	_draw_home()
+	show_icon(_mail, "carta" if sim.jobs.any(func(j: Dictionary) -> bool: return not j.accepted) else "", now)
 	_draw_shelf()
 	_draw_security(now)
 	_draw_delivery(dt)
@@ -481,8 +485,8 @@ func update(dt: float) -> void:
 	_draw_people(dt)
 	_draw_staff(dt)
 	_draw_secret(dt)
-	for p in _keepers:
-		p.move(p.position, dt, 0.0)
+	for i in _keepers.size():
+		_keepers[i].move(_keepers[i].position, dt, Sim.SHOPS.values()[i].turn)
 
 
 func _draw_shelf() -> void:
