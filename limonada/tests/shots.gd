@@ -166,7 +166,7 @@ func _run() -> void:
 				s.cellar.known = ["azul", "verde", "roja", "globo", "opera"]; s.cellar.seeds = {"azul": 3, "globo": 2}; s.cellar.leaves = {"azul": 4}; s.cellar.delivered = 5; s.cellar.story = {"paquita": 3, "rulo": 1}
 				main.ui._book_page = "Plantas" if n == "libro" else "Vecinos"; main.ui.open_book(); await frames(4)
 			"s_elegir": s.cellar.seeds = {"azul": 3, "globo": 2}; main._pick_pot(5); await frames(4)
-			"s_cruces": main.ui.open_terminal("Semillas"); await frames(3)
+			"s_cruces": main.ui.open_terminal("Cruces"); await frames(3)
 			"s_grande":
 				s.cellar.up.merge({"pot": 6, "room": 2, "helper": 3}, true); s.cellar.story = {"abuelo": 1}; s.cellar.known.append("opera"); s.cellar.seeds = {}
 				for i in 24: s.cellar.pots[i] = {"plant": ["azul", "verde", "roja", "globo", "opera", "sol"][i / 4], "growth": 0.6 + 0.07 * (i % 6), "water": 1.0, "want": "azul", "dry": 0.0, "trim": true}
@@ -207,7 +207,7 @@ func _run() -> void:
 			"buzon": s.jobs = [{"id": 1, "who": "Marta y Luis", "text": "", "kind": "", "n": 40, "given": 18, "pay": 12000, "days": 3, "until": 3, "accepted": true, "auto": true}, {"id": 2, "who": "Club de petanca", "text": "", "kind": "0", "n": 20, "given": 0, "pay": 7500, "days": 2, "until": 0, "accepted": false, "auto": false}]; view(Garden.MAILBOX + Vector3(-0.9, 0, 1.9), Garden.MAILBOX + Vector3(0, 1.1, 0)); await frames(10)
 			"tabestilo": s.styles = {"playa": true}; s.style = "playa"; s.closet = {"gorra": true}; main.ui.open_shop("net"); main.ui.show_tab(GameUI.FUN_TAB)
 			"cinta": s.hatch_open = true; view(Garden.TAPES[0] + Vector3(0.3, 0, 1.3), Garden.TAPES[0] + Vector3(0, 0.12, 0)); await frames(10)
-			"s_sobres": s.cellar.packets = 3; s.cellar.shiny = {"roja": true, "globo": true}; main.ui.open_terminal("Semillas"); await frames(3)
+			"s_sobres": s.cellar.packets = 3; s.cellar.shiny = {"roja": true, "globo": true}; main.ui.open_terminal("Comprar"); await frames(3)
 			"s_cartas":
 				main.ui.open_packet([{"plant": "azul", "n": 2, "kind": ""}, {"plant": "globo", "n": 2, "kind": "shiny"}, {"plant": "pluma", "n": 1, "kind": "new"}]); await frames(4)
 				var cards: Array = main.ui._pick_body.get_child(1).get_children()

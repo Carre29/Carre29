@@ -1,6 +1,6 @@
 class_name TerminalUI
 extends Control
-## El ordenador viejo del sótano: pedidos, mercado negro y cruces.
+## El ordenador viejo del sótano (pedidos y mercado negro) y la mesa de cruces.
 
 signal request(action: String, arg: Variant)
 signal closed
@@ -8,13 +8,15 @@ signal closed
 const GREEN := Color("8dffb0")
 const DIM := Color("4f9a6a")
 const BACK := Color("07130c")
-const TABS: Array[String] = ["Pedidos", "Comprar", "Semillas"]
+const TABS: Array[String] = ["Pedidos", "Comprar"]
+const CROSS := "Cruces"  # pantalla propia de la mesa de cruces
 
 var sim: Sim
 var _tabs := {}
 var _tab := "Pedidos"
 var _body: VBoxContainer
 var _cash: Label
+var _title: Label
 var _drawn := ""
 var _timers := {}
 var _mix: Array[String] = []
@@ -51,6 +53,7 @@ func _ready() -> void:
 	v.add_child(head)
 	for t in TABS:
 		_tabs[t] = _button(head, t, open.bind(t))
+	_title = _label(head, "Mesa de cruces", 24)
 	_cash = _label(head, "", 19)
 	_cash.size_flags_horizontal = SIZE_EXPAND_FILL
 	_cash.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -112,6 +115,8 @@ func refresh() -> void:
 	_cash.text = "Sucio: %s   Limpio: %s  " % [Sim.euros(c.cash), Sim.euros(sim.money)]
 	for t: String in _tabs:
 		_tabs[t].text = "[ %s ]" % t if t == _tab else t
+		_tabs[t].visible = _tab != CROSS
+	_title.visible = _tab == CROSS
 	var ids := c.orders.map(func(o: Dictionary) -> Array: return [o.id, o.accepted, o.pos == Cellar.PLACES[o.place].pos])
 	var now := str([_tab, ids, c.cash, sim.money, c.seeds, c.leaves, c.bags, c.bags_empty, c.known, c.up, c.delivered, _mix, _cart, c.packets, c.shiny])
 	if now != _drawn and (_drawn == "" or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
@@ -124,9 +129,7 @@ func refresh() -> void:
 		match _tab:
 			"Pedidos": _orders(c)
 			"Comprar": _shop(c)
-			"Semillas":
-				_cross(c)
-				_packs(c)
+			CROSS: _cross(c)
 	for o in c.orders:
 		if _timers.has(o.id):
 			_timers[o.id].text = clock(o.t)
@@ -189,9 +192,11 @@ func _orders(c: Cellar) -> void:
 
 
 func _shop(c: Cellar) -> void:
+	if c.packets > 0:
+		_packs(c)
 	# Solo sale lo que se puede comprar hoy, por apartados.
 	var later := 0
-	var groups := [["Semillas", []], ["Material", ["bags", "pot", "phone", "sack"]], ["Máquinas y ayuda", ["helper", "packer", "cutter", "drip", "lamp", "washer", "room"]]]
+	var groups := [["Semillas", []], ["Sobres sorpresa", ["packet"]], ["Material", ["bags", "pot", "phone", "sack"]], ["Máquinas y ayuda", ["helper", "packer", "cutter", "drip", "lamp", "washer", "room"]]]
 	for k: String in Cellar.PLANTS:
 		if c.seed_for_sale(k):
 			groups[0][1].append("seed:" + k)
@@ -215,9 +220,9 @@ func _shop(c: Cellar) -> void:
 				_icon(h, plant, 60)
 				_text(h, Cellar.PLANTS[plant].name, "Tienes: %d" % c.seeds.get(plant, 0))
 			else:
-				_picture(h, {"bags": "bolsa", "pot": "maceta", "lamp": "foco", "drip": "can", "phone": "movil", "room": "sala", "helper": "ayudante", "packer": "embolsadora", "washer": "lavadora", "cutter": "dron", "sack": "mochila"}[k], 60)
+				_picture(h, {"packet": "sobre", "bags": "bolsa", "pot": "maceta", "lamp": "foco", "drip": "can", "phone": "movil", "room": "sala", "helper": "ayudante", "packer": "embolsadora", "washer": "lavadora", "cutter": "dron", "sack": "mochila"}[k], 60)
 				var levels: int = Cellar.MARKET[k].cost.size()
-				_text(h, Cellar.MARKET[k].name, "Tienes: %d" % c.bags_empty if k == "bags" else "%d de %d" % [c.up[k], levels] if levels > 1 else "")
+				_text(h, "Tres semillas al azar" if k == "packet" else Cellar.MARKET[k].name, "Brillantes: %d de %d" % [c.shiny.size(), Cellar.PLANTS.size() - 1] if k == "packet" else "Tienes: %d" % c.bags_empty if k == "bags" else "%d de %d" % [c.up[k], levels] if levels > 1 else "")
 			_buy(h, c, k)
 	if later > 0:
 		_label(_body, "Habrá más cosas cuando hagas más entregas y llenes el sótano de macetas.", 16, DIM)
@@ -324,28 +329,9 @@ func _pick(k: String) -> void:
 	refresh()
 
 
+# Sobres ya comprados, arriba del todo para abrirlos.
 func _packs(c: Cellar) -> void:
 	var h := _card(_body)
-	_picture(h, "sobre", 90)
-	_text(h, "Sobres por abrir: %d" % c.packets, "Tres cartas: semillas, a veces de plantas que no conoces, y con suerte una BRILLANTE.")
-	var buy := _button(h, "Comprar uno (%s)" % Sim.euros(Cellar.MARKET.packet.cost[0]), func() -> void: request.emit("market", "packet"))
-	buy.disabled = c.cash + sim.money < Cellar.MARKET.packet.cost[0]
-	var open_ := _button(h, "¡Abrir!", func() -> void: request.emit("open_packet", null))
-	open_.disabled = c.packets < 1
-	for b in [buy, open_]:
-		b.size_flags_vertical = SIZE_SHRINK_CENTER
-	_label(_body, "Brillantes: %d de %d.  Cada una hace que esa planta se pague un 10 %% más, para siempre." % [c.shiny.size(), Cellar.PLANTS.size() - 1], 18)
-	var grid := GridContainer.new()
-	grid.columns = 5
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
-	_body.add_child(grid)
-	for k: String in Cellar.PLANTS:
-		if Cellar.PLANTS[k].has("secret"):
-			continue
-		var card := _card(grid)
-		var v := VBoxContainer.new()
-		v.custom_minimum_size.x = 150
-		card.add_child(v)
-		_icon(v, k, 84, not c.shiny.has(k))
-		_label(v, Cellar.PLANTS[k].name if c.shiny.has(k) else "???", 16, Color("ffe27a") if c.shiny.has(k) else DIM).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_picture(h, "sobre", 70)
+	_text(h, "Sobres por abrir: %d" % c.packets, "Con suerte sale una BRILLANTE: esa planta se paga un 10 % más, para siempre.")
+	_button(h, "¡Abrir!", func() -> void: request.emit("open_packet", null)).size_flags_vertical = SIZE_SHRINK_CENTER

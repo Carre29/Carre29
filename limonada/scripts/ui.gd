@@ -1447,7 +1447,7 @@ func _draw_book() -> void:
 	scroll.add_child(v)
 	match _book_page:
 		"Plantas":
-			_label(v, "Descubiertas: %d de %d.  Las recetas se apuntan solas la primera vez que cosechas la planta." % [c.known.size(), Cellar.PLANTS.size()], 16, FADED)
+			_label(v, "Descubiertas: %d de %d.  Brillantes: %d.  Las recetas se apuntan solas la primera vez que cosechas la planta." % [c.known.size(), Cellar.PLANTS.size(), c.shiny.size()], 16, FADED)
 			var grid := GridContainer.new()
 			grid.columns = 2
 			grid.add_theme_constant_override("h_separation", 10)

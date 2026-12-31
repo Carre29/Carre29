@@ -586,7 +586,8 @@ func _extras(s: Sim) -> void:
 	c.packets = 1
 	await stand_at(V.AT + V.DESK + Vector3(-1.1, 0, 0), V.AT + V.DESK + Vector3(0, 1.15, 0))
 	await tap(KEY_E)
-	await press_button("Semillas")
+	check(find_button("Hacer 2 semillas") == null and TerminalUI.TABS == ["Pedidos", "Comprar"], "en el ordenador ya no hay cruces")
+	await press_button("Comprar")
 	await _scroll_to("¡Abrir!")
 	await press_button("¡Abrir!")
 	await frames(3)
@@ -689,7 +690,7 @@ func _cellar(s: Sim) -> void:
 	check(s.hands.leaves.is_empty() and c.leaves.size() == 2 and main.hands._held.is_empty(), "guardar las hojas en la estantería")
 	await stand_at(V.AT + V.CROSS + Vector3(0, 0, -1.1), V.AT + V.CROSS + Vector3(0, 1.05, 0))
 	await tap(KEY_E)
-	check(main.ui.terminal.visible, "abrir la mesa de cruces")
+	check(main.ui.terminal.visible and main.ui.terminal._title.visible and not main.ui.terminal._tabs.Comprar.visible, "la mesa de cruces solo hace cruces")
 	await press_button("Elegir")
 	await press_button("Elegir")
 	await press_button("Cruzar")

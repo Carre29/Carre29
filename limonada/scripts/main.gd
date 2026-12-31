@@ -529,7 +529,7 @@ func _cellar_things() -> Array[Dictionary]:
 		if c.leaves.get(k, 0) > 0 and sim.hands.leaves.is_empty():
 			out.append({"key": "leaf_" + k, "pos": CellarView.AT + CellarView.slot(CellarView.LEAF_RACK, k) + Vector3(0, 0.06, 0), "action": "", "arg": null, "label": "Hojas de %s: %d" % [Cellar.PLANTS[k].name, c.leaves[k]], "time": 0.0})
 	out.append({"key": "book", "pos": CellarView.AT + CellarView.BOOK + Vector3(0, 1.05, 0), "action": "ui_book", "arg": null, "label": "Leer el libro del abuelo", "time": 0.0})
-	out.append({"key": "cross", "pos": CellarView.AT + CellarView.CROSS + Vector3(0, 1.05, 0), "action": "ui_terminal", "arg": "Semillas", "label": "Cruzar plantas", "time": 0.0})
+	out.append({"key": "cross", "pos": CellarView.AT + CellarView.CROSS + Vector3(0, 1.05, 0), "action": "ui_terminal", "arg": TerminalUI.CROSS, "label": "Cruzar plantas", "time": 0.0})
 	out.append({"key": "desk", "pos": CellarView.AT + CellarView.DESK + Vector3(0, 1.15, 0), "action": "ui_terminal", "arg": "Pedidos", "label": "Usar el ordenador viejo", "time": 0.0})
 	out.append({"key": "up", "pos": CellarView.AT + CellarView.LADDER + Vector3(0, 1.4, -0.4), "action": "up", "arg": null, "label": "Subir", "time": 0.2})
 	return out
