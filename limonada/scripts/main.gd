@@ -305,6 +305,7 @@ func _process(dt: float) -> void:
 	garden.press_step = _press if _job.is_empty() or _job.anim != "press" else _press + 1
 	garden.update(dt)
 	if where == "cellar":
+		cellar_view.level = sim.levels.helper
 		cellar_view.update(dt)
 	elif where == "home":
 		home_view.update(dt)
@@ -843,6 +844,9 @@ func _on_event(kind: String, data: Dictionary) -> void:
 			_save()
 		"workshop":
 			ui.toast("¡Ya tienes taller! La persiana está detrás de tu casa", good, 8.0)
+			_save()
+		"trained":
+			ui.toast("%s: ahora nivel %d" % [data.who, data.level], good)
 			_save()
 		"letter": ui.toast("Tienes carta de %s" % data.who, good, 5.0)
 		"job_done":

@@ -702,7 +702,7 @@ func _sold_here(item: String) -> bool:
 
 # Se rehace solo cuando cambia algo, para no quitar un botón a mitad de un clic.
 func _draw_shop() -> void:
-	var now := str([_where, _tab, _selected, _cart, sim.money, sim.price, sim.lemons >= 5, sim.up, sim.staff, sim.boxes.size(), sim.parcels.size(), sim.hands.box, sim.store, sim.shipped, sim.flat, sim.home, sim.workshop, sim.jobs, sim.glasses if _tab == MAIL_TAB else 0, sim.style, sim.styles, sim.closet, sim.wear, sim.today.get("boxes", 0), _stock() if _tab == STOCK_TAB else null])
+	var now := str([_where, _tab, _selected, _cart, sim.money, sim.price, sim.lemons >= 5, sim.up, sim.staff, sim.levels, sim.cellar.up.helper, sim.boxes.size(), sim.parcels.size(), sim.hands.box, sim.store, sim.shipped, sim.flat, sim.home, sim.workshop, sim.jobs, sim.glasses if _tab == MAIL_TAB else 0, sim.style, sim.styles, sim.closet, sim.wear, sim.today.get("boxes", 0), _stock() if _tab == STOCK_TAB else null])
 	if now == _shop_shown or (_shop_shown != "" and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		return
 	_shop_shown = now
@@ -776,11 +776,16 @@ func _strip(parent: Node, color: Color, mx: int, my: int) -> HBoxContainer:
 
 
 func _padded(parent: Node) -> VBoxContainer:
+	# Con desplazamiento, por si la lista no cabe.
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parent.add_child(scroll)
 	var m := MarginContainer.new()
-	for side in ["left", "right", "top", "bottom"]:
-		m.add_theme_constant_override("margin_" + side, 32)
-	m.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	parent.add_child(m)
+	for side: Array in [["left", 32], ["right", 32], ["top", 20], ["bottom", 20]]:
+		m.add_theme_constant_override("margin_" + side[0], side[1])
+	m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(m)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 22)
 	m.add_child(v)
@@ -924,11 +929,13 @@ func _checkout() -> void:
 
 
 func _draw_staff(p: Node) -> void:
+	p.add_theme_constant_override("separation", 12)
+	_label(p, "Subir de nivel mejora a todos los de ese oficio, también a los que contrates después. El sueldo no cambia.", 16, GREY)
 	_label(p, "Trabajan de día. Cobran cada noche, cuando terminas el día.", 18, GREY)
 	for k: String in Sim.STAFF:
 		var d: Dictionary = Sim.STAFF[k]
 		var card := PanelContainer.new()
-		card.add_theme_stylebox_override("panel", _style(Color("f0f1ed"), 10, 20, 14))
+		card.add_theme_stylebox_override("panel", _style(Color("f0f1ed"), 10, 20, 10))
 		p.add_child(card)
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 20)
@@ -937,7 +944,8 @@ func _draw_staff(p: Node) -> void:
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(v)
 		_label(v, d.name, 24)
-		_wrapped(v, d.desc, 17, GREY, 620)
+		_level_line(v, k)
+		_wrapped(v, d.desc, 16, GREY, 600)
 		_label(v, "Sueldo: %s al día cada uno" % Sim.euros(d.wage), 17, GREY)
 		if k == "picker":
 			_label(v, "En tu jardín caben cuatro." if sim.flat else "En el jardín de tus padres caben dos. En tu propia casa, cuatro.", 17, GREY)
@@ -949,7 +957,40 @@ func _draw_staff(p: Node) -> void:
 		var b := _button(side, "Contratar por %s" % Sim.euros(d.hire), func() -> void: request.emit("hire", k))
 		b.disabled = sim.money < d.hire or sim.staff[k] >= sim.staff_max(k)
 		if sim.staff[k] > 0:
+			_train_button(side, k)
 			_paint(_button(side, "Despedir a uno", func() -> void: request.emit("fire", k)), Color("d8dbd4"), INK)
+	if sim.cellar.up.helper > 0:
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel", _style(Color("f0f1ed"), 10, 20, 12))
+		p.add_child(card)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 20)
+		card.add_child(h)
+		var v := VBoxContainer.new()
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(v)
+		_label(v, "Ayudante del sótano", 24)
+		_level_line(v, "helper")
+		_label(v, "Se contratan en el ordenador viejo.", 17, GREY)
+		_label(h, "%d de 3" % sim.cellar.up.helper, 22).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var side := VBoxContainer.new()
+		side.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(side)
+		_train_button(side, "helper")
+
+
+func _level_line(v: Node, k: String) -> void:
+	var most: int = Sim.TRAIN[k].size() + 1
+	var extra := roundi((sim.work_speed(k) - 1.0) * 100)
+	_label(v, "Nivel %d de %d%s" % [sim.levels[k], most, ":  un %d %% más rápido" % extra if extra > 0 else ""], 18, Color("7a4a00"))
+
+
+# Pagar para subir de nivel a todos los de un oficio.
+func _train_button(parent: Node, k: String) -> void:
+	var cost := sim.train_cost(k)
+	var b := _button(parent, "Subir a nivel %d  (%s)" % [sim.levels[k] + 1, Sim.euros(cost)] if cost >= 0 else "Nivel máximo", func() -> void: request.emit("train", k))
+	b.disabled = cost < 0 or sim.money < cost
+	_paint(b, Color("5b3fa0"), Color.WHITE)
 
 
 # Terreno, casita y lo que se compra para ella.

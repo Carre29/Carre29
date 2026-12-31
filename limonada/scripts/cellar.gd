@@ -147,6 +147,7 @@ var _next_story := 40.0
 var _next_bulk := 60.0
 var helpers: Array[Dictionary] = []  # {kind, pot, plant, t}: qué hace cada ayudante
 var _no_bags := false
+var helper_speed := 1.0  # según su nivel; lo pone Sim
 var packer_t := 0.0  # cuánto lleva con la bolsa de ahora; 0 si está parada
 var cutter := {"pot": -1, "t": 0.0}  # maceta a la que va el dron
 
@@ -197,7 +198,7 @@ func tick(dt: float, tempting := false) -> void:
 	_tick_story(dt)
 	_tick_bulk(dt)
 	for i: int in up.helper:
-		_tick_helper(helpers[i], dt)
+		_tick_helper(helpers[i], dt * helper_speed)
 	_tick_machines(dt)
 	for l in leaving:
 		l.t -= dt

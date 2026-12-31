@@ -663,6 +663,7 @@ func _draw_staff(dt: float) -> void:
 			add_child(n)
 			_staff[c[0]] = n
 		var who: Person = _staff[c[0]]
+		who.say.text = CellarView._level_text(sim.levels["seller" if c[0] == "seller" else "picker"])
 		who.gesture = "pick" if w.state == "pick" or (w.state == "herb" and w.path.is_empty()) else "serve" if w.state == "serve" else ""
 		who.move(w.pos, dt, PI if w.state == "pick" else 0.0)
 	_drop_missing(_staff, seen)

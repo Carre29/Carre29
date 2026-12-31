@@ -49,6 +49,7 @@ var _bills: Array[Node3D] = []
 var _screen: Label3D
 var _tape: Node3D
 var _picture: Node3D
+var level := 1  # nivel de los ayudantes
 var playing := false  # el minijuego usa la mesa: se quita lo de adorno
 var _extra_lights: Array[Node3D] = []
 
@@ -234,6 +235,10 @@ func _build_rooms(n: int) -> void:
 			_back.add_child(l)
 
 
+static func _level_text(n: int) -> String:
+	return "Nivel %d" % n if n > 1 else ""
+
+
 # Los ayudantes van de maceta en maceta. El abuelo, cuando vuelve, se queda mirando.
 func _draw_crew(dt: float) -> void:
 	while _crew.size() < cellar.up.helper:
@@ -251,7 +256,8 @@ func _draw_crew(dt: float) -> void:
 		elif h.kind != "":
 			to = POTS[h.pot] + Vector3(0.1, 0, 0.75)
 		var who := _crew[i]
-		var step := who.position.move_toward(to, 3.4 * dt)
+		var step := who.position.move_toward(to, 3.4 * cellar.helper_speed * dt)
+		who.say.text = _level_text(level)
 		var there := who.position.distance_to(to) < 0.25
 		who.gesture = "pick" if there and h.kind in ["pick", "plant", "water"] else "serve" if there and h.kind == "pack" else ""
 		# Se mueve por su cuenta: aquí el dibujo manda y las reglas solo dicen adónde.

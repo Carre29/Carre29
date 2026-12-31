@@ -519,6 +519,17 @@ func _extras(s: Sim) -> void:
 	await tap(KEY_V)
 	check(not main.me.visible and main.camera.current and main.hands.visible, "y V vuelve")
 	await _workshop(s)
+	# Subir de nivel pagando
+	s.staff.picker = 2; s.levels.picker = 1; s.money = 900000
+	await stand_at(Garden.LAPTOP + Vector3(0, -0.76, -1.2), Garden.LAPTOP + Vector3(0, 0.15, 0))
+	await tap(KEY_E)
+	await press_button("Personal")
+	await press_button("Subir a nivel 2  (%s)" % Sim.euros(Sim.TRAIN.picker[0]))
+	check(s.levels.picker == 2, "pagar para subir de nivel")
+	await tap(KEY_ESCAPE)
+	await frames(4)
+	check(main.garden._staff.has("picker0") and main.garden._staff.picker0.say.text == "Nivel 2", "y se les ve el nivel")
+	s.staff.picker = 0
 	# Encargos por carta
 	s.jobs = [{"id": 990, "who": "Club de petanca", "text": "Final del torneo.", "kind": "", "n": 20, "given": 0, "pay": 5000, "days": 2, "until": 0, "accepted": false, "auto": false}]
 	await stand_at(Garden.MAILBOX + Vector3(0, 0, 1.4), Garden.MAILBOX + Vector3(0, 1.0, 0))

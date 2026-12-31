@@ -6,7 +6,7 @@ extends RefCounted
 
 signal event(kind: String, data: Dictionary)
 
-const SAVE_VERSION := 12
+const SAVE_VERSION := 13
 
 # --- Equilibrio ---
 const DAY_TIME := 900.0  # segundos con la calle abierta, de 9 a 21 h
@@ -115,6 +115,15 @@ const STAFF := {
 	"seller": {"name": "Vendedora", "desc": "Atiende la cola mientras haya limonada.", "hire": 8000, "wage": 3000},
 }
 
+# Formación: se paga por oficio y mejora a todos los que lo tienen, también a los que vengan.
+const TRAIN := {
+	"picker": [6000, 12000, 20000, 32000],
+	"seller": [5000, 10000, 18000, 28000],
+	"helper": [8000, 15000, 25000, 40000],
+}
+const LEVEL_SPEED := 0.2  # más rápido por nivel
+const LEVEL_LOAD := 4  # limones de más que carga un jardinero por nivel
+
 # --- Lugares (metros). La calle está hacia +z ---
 const PLOTS: Array[Vector3] = [
 	Vector3(-1.6, 0, 4.9), Vector3(-3.7, 0, 4.9), Vector3(-1.6, 0, 2.8), Vector3(-3.7, 0, 2.8),
@@ -210,6 +219,7 @@ var thief := {}
 var truck := {}
 var happening := {}
 var _next_happening := 200.0
+var levels := {"picker": 1, "seller": 1, "helper": 1}
 var seller := {"pos": SELLER_AT, "state": "idle", "t": 0.0}
 var pickers: Array[Dictionary] = []
 var _next_id := 1
@@ -272,6 +282,7 @@ func tick(dt: float) -> void:
 	_tick_truck(dt)
 	_tick_staff(dt)
 	if hatch_open:
+		cellar.helper_speed = work_speed("helper")
 		cellar.tick(dt, special.on)
 		_tick_special()
 		_bank(cellar.wash_step(dt))
@@ -912,14 +923,49 @@ static func _level_name(item: String, l: int) -> String:
 
 # -------------------------------------------------------------- Personal ---
 
+func work_speed(k: String) -> float:
+	return 1.0 + LEVEL_SPEED * (levels[k] - 1)
+
+
+func _load_max() -> int:
+	return PICKER_LOAD + LEVEL_LOAD * (levels.picker - 1)
+
+
+## Cuántos hay de cada oficio, contando los del sótano.
+func crew(k: String) -> int:
+	return cellar.up.helper if k == "helper" else staff[k]
+
+
+## Lo que cuesta el siguiente nivel, o -1 si ya están al máximo.
+func train_cost(k: String) -> int:
+	return TRAIN[k][levels[k] - 1] if levels[k] <= TRAIN[k].size() else -1
+
+
+func _train(k: Variant) -> String:
+	if not k is String or not TRAIN.has(k):
+		return "Ese oficio no existe"
+	if crew(k) < 1:
+		return "Primero contrata a alguien"
+	var c := train_cost(k)
+	if c < 0:
+		return "Ya están al máximo"
+	if money < c:
+		return "Te faltan %s" % euros(c - money)
+	money -= c
+	today.spent += c
+	levels[k] += 1
+	event.emit("trained", {"who": {"picker": "Jardineros", "seller": "Vendedora", "helper": "Ayudantes"}[k], "level": levels[k]})
+	return ""
+
+
 func _tick_staff(dt: float) -> void:
 	for i: int in staff.picker:
-		_tick_picker(pickers[i], dt)
+		_tick_picker(pickers[i], dt * work_speed("picker"))
 	if staff.seller:
 		var w := seller
 		if glasses > 0 and _first_ready():
 			w.state = "serve"
-			w.t += dt
+			w.t += dt * work_speed("seller")
 			if w.t >= 2.6:
 				w.t = 0.0
 				_serve()
@@ -960,12 +1006,12 @@ func _tick_picker(w: Dictionary, dt: float) -> void:
 					spray -= 1
 					p.bugs = 0.0
 					p.protect = SPRAY_PROTECT
-				var n := mini(p.ripe, PICKER_LOAD - w.load)
+				var n := mini(p.ripe, _load_max() - w.load)
 				w.load += n
 				p.ripe -= n
 				stats.harvested += n
 				w.plot = -1
-				if w.load >= PICKER_LOAD or not _send_picker(w):
+				if w.load >= _load_max() or not _send_picker(w):
 					w.path = [CRATE + Vector3(0.55, 0, -0.85)]
 					w.state = "back"
 		"herb":
@@ -1228,6 +1274,8 @@ func act(action: String, arg: Variant = null) -> String:
 			event.emit("workshop", {})
 		"fac_place", "fac_remove":
 			return factory.act(action, arg, self) if workshop else "Todavía no tienes taller"
+		"train":
+			return _train(arg)
 		"style":
 			return _choose_style(arg)
 		"wear":
@@ -1614,7 +1662,7 @@ static func euros(cents: int) -> String:
 
 # --------------------------------------------------------------- Guardado ---
 
-const SAVED: Array[String] = ["workshop", "jobs", "style", "styles", "closet", "wear", "herbs", "home", "special", "rug_moved", "store", "flat", "shipped", "started", "time", "day", "day_t", "today", "money", "price", "lemons", "cups", "glasses", "spray",
+const SAVED: Array[String] = ["levels", "workshop", "jobs", "style", "styles", "closet", "wear", "herbs", "home", "special", "rug_moved", "store", "flat", "shipped", "started", "time", "day", "day_t", "today", "money", "price", "lemons", "cups", "glasses", "spray",
 	"saplings", "rep", "family", "has_key", "shed_open", "hatch_open", "up", "stats", "plots", "staff", "hands", "boxes", "parcels"]
 
 
@@ -1642,7 +1690,7 @@ func _migrate(old: Dictionary) -> Dictionary:
 	d.plots = old.get("plots", plots).duplicate(true)
 	for i in range(d.plots.size(), PLOTS.size()):
 		d.plots.append(plots[i].duplicate())
-	if old.get("version") in [9, 10, 11]:
+	if old.get("version") in [9, 10, 11, 12]:
 		return d
 	if old.get("version") == 8:
 		return _from_two_places(d, old)
@@ -1686,7 +1734,7 @@ func _from_two_places(d: Dictionary, old: Dictionary) -> Dictionary:
 
 ## Devuelve false, sin tocar nada, si los datos no son de una partida válida.
 func from_dict(d: Dictionary) -> bool:
-	if d.get("version") in [3, 4, 5, 6, 7, 8, 9, 10, 11]:
+	if d.get("version") in [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]:
 		d = _migrate(d)
 	if d.get("version") != SAVE_VERSION or not cellar.valid(d.get("cellar")):
 		return false

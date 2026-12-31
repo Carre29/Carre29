@@ -180,6 +180,22 @@ func _initialize() -> void:
 	check(s.lemons >= 8, "el jardinero llena el cajón (%d)" % s.lemons)
 	s.spray = 2; s.plots[0].bugs = 0.5; run(s, 25)
 	check(s.plots[0].bugs == 0.0 and s.spray == 1, "y echa insecticida")
+	# Formación: se paga y van más rápido
+	s = ready_sim(3); s.money = 100000
+	check(s.act("train", "picker") != "" and s.act("train", "rey") != "", "sin jardinero no hay a quien formar")
+	s.staff.picker = 1; var had_ := s.money
+	check(s.act("train", "picker") == "" and s.levels.picker == 2 and s.money == had_ - 6000, "subir de nivel cuesta dinero")
+	for i in 3: s.act("train", "picker")
+	check(s.levels.picker == 5 and s.act("train", "picker") != "" and s.train_cost("picker") == -1, "cinco niveles y se acabó")
+	s.staff.seller = 1; s.money = 10
+	check(s.act("train", "seller") != "" and s.levels.seller == 1, "sin dinero no se sube")
+	var crops := []
+	for lvl in [1, 5]:
+		s = ready_sim(3); s.stats.squeezed = 0; s.up.sprinkler = 1; s.staff.picker = 1; s.levels.picker = lvl; s._next_thief = 1e9; s.shed_open = true; s.stats.harvested = 0
+		for i in 16: s.plots[i].merge({"owned": true, "planted": true, "growth": 1.0, "ripe": 5, "protect": 9999.0}, true)
+		run(s, 240); crops.append(s.stats.harvested)
+	print("un jardinero con 16 árboles, 4 min: nivel 1 %d limones, nivel 5 %d" % crops)
+	check(crops[1] > crops[0] * 1.5, "el de nivel 5 rinde mucho más")
 	# Con ocho árboles, ¿dan abasto?
 	for crew in [1, 2]:
 		s = ready_sim(3); s.stats.squeezed = 0; s.up.sprinkler = 1; s.staff.picker = crew; s._next_thief = 1e9; s.shed_open = true; s.stats.harvested = 0
@@ -246,7 +262,7 @@ func _initialize() -> void:
 	var t := Sim.new(7)
 	check(t.from_dict(bytes_to_var(var_to_bytes(s.to_dict()))), "carga")
 	check(t.to_dict() == s.to_dict(), "carga idéntica")
-	check(not Sim.new().from_dict({}) and not Sim.new().from_dict({"version": 12}), "rechaza basura")
+	check(not Sim.new().from_dict({}) and not Sim.new().from_dict({"version": 13}), "rechaza basura")
 	var old := s.to_dict(); old.version = 3; old.erase("cellar")
 	check(t.from_dict(old) and t.cellar.seeds == {"azul": 2}, "carga partidas de antes del sótano")
 	old = s.to_dict(); old.version = 6; old.family = 2; old.hatch_open = true; old.up.erase("flavor")
@@ -406,6 +422,11 @@ func special_tests() -> void:
 	print("un ayudante, 16 macetas, 7 min: bolsas ", c.bags, " hojas ", c.leaves)
 	check(c.bags.get("azul", 0) >= 5 and c.bags.get("verde", 0) >= 5 and c.leaves.get("azul", 0) >= 2, "el ayudante riega, cosecha, replanta y embolsa")
 	check(c.stats.picked > 8 and (c.bags.has("globo") or c.leaves.has("globo") or c.pots.any(func(p: Dictionary) -> bool: return p.plant == "globo")), "y hace los cruces que ya sabes")
+	var speed_ := c.stats.picked as int
+	s.money = 50000
+	check(s.act("train", "helper") == "" and s.levels.helper == 2, "formar a los ayudantes")
+	s.tick(0.1)
+	check(is_equal_approx(c.helper_speed, 1.2) and speed_ > 0, "y van un 20 % más rápido")
 	c.cash = 1000; s.money = 5000; s.stats.served = 5; s.day_t = Sim.DAY_TIME
 	check(s.act("sleep") == "" and c.cash == 0 and s.money == 3000 and c.up.helper == 1, "cobra al acabar el día, primero en sucio")
 	s.money = 100; s.stats.served = 5; s.day_t = Sim.DAY_TIME
