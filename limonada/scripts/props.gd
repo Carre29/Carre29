@@ -31,6 +31,8 @@ const TEXTURED := {
 	"techo": ["plaster", 3.0, Color(0.72, 0.70, 0.64)],
 	"hormigon": ["plaster", 2.2, Color(0.42, 0.42, 0.41)],
 	"suelo_nave": ["paving", 2.8, Color(0.30, 0.30, 0.31)],
+	"suelo_obrador": ["paving", 1.6, Color(0.78, 0.80, 0.80)],
+	"ladrillo_claro": ["brick", 1.7, Color(0.78, 0.74, 0.68)],
 	"ladrillo_viejo": ["brick", 1.6, Color(0.40, 0.46, 0.50)],
 	"wallroom": ["plaster", 3.0, Color(0.93, 0.80, 0.62)],
 }
@@ -55,7 +57,7 @@ static func mat(n: String) -> Material:
 		texture_set(m, d[0])
 		m.albedo_color = d[2]
 		m.uv1_triplanar = true
-		m.uv1_world_triplanar = n in ["grass", "paving", "asphalt", "parquet", "suelo_casa", "suelo_nave"]
+		m.uv1_world_triplanar = n in ["grass", "paving", "asphalt", "parquet", "suelo_casa", "suelo_nave", "suelo_obrador"]
 		m.uv1_scale = Vector3.ONE / float(d[1])
 		if n == "grass":
 			m.normal_scale = 0.3

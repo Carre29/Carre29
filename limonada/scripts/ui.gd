@@ -32,6 +32,8 @@ var sounds: Sounds
 var terminal := TerminalUI.new()
 var pack := PackOpening.new()
 var duel := DuelGame.new()
+var till := StoreUI.new()
+var arcade := Arcade.new()
 
 var _hud: Control
 var _money: Label
@@ -88,6 +90,8 @@ var packing := false:  # el minijuego de la mesa ocupa la pantalla
 		packing = v
 		_bag.hide()
 		_hud.visible = not v
+		if _toasts:
+			_toasts.visible = not v
 var signal_level := -1.0  # peligro que marca el móvil; -1 si no hay nada que vigilar
 var _signal_box: PanelContainer
 var _signal_text: Label
@@ -150,6 +154,19 @@ func _ready() -> void:
 	_window(_book, _style(Color("f3e6bf"), 8, 30, 20)).add_child(_book_body)
 	_phone = _full(theme)
 	_build_phone()
+	till.sim = sim
+	till.request.connect(func(a: String, v: Variant) -> void: request.emit(a, v))
+	till.closed.connect(func() -> void: closed.emit())
+	add_child(till)
+	arcade.sounds = sounds
+	arcade.closed.connect(func() -> void: closed.emit())
+	arcade.record.connect(func(g: String, n: int) -> void:
+		request.emit("record", [g, n])
+		arcade.records[g] = maxi(arcade.records.get(g, 0), n))
+	arcade.visibility_changed.connect(func() -> void:
+		_hud.visible = not arcade.visible
+		_toasts.visible = not arcade.visible)
+	add_child(arcade)
 	duel.rival = sim.rival
 	duel.sounds = sounds
 	duel.add.connect(func(k: String) -> void: request.emit("duel_add", k))
@@ -172,7 +189,7 @@ func _ready() -> void:
 	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_fade)
-	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pick, _wash, _book, pack, duel, _pause]:
+	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pick, _wash, _book, pack, duel, till, arcade, _pause]:
 		c.hide()
 
 
@@ -510,7 +527,7 @@ func _draw_bag() -> void:
 ## Todo lo que tienes guardado, por sitios: [título, [[icono, nombre, cuánto]...]].
 func _stock() -> Array:
 	var c := sim.cellar
-	var out := [["En el puesto", [["i_limon", "Limones", sim.lemons], ["limonada", "Limonadas", sim.glasses], ["cups", "Vasos", sim.cups], ["spray", "Insecticida", sim.spray], ["sapling", "Limoneros", sim.saplings]]]]
+	var out := [["Para vender", [["i_limon", "Limones", sim.lemons], ["limonada", "Limonadas", sim.glasses], ["cups", "Vasos", sim.cups], ["spray", "Insecticida", sim.spray], ["sapling", "Limoneros", sim.saplings]]]]
 	if sim.shed_open:
 		out[0][1].append(["limones", "Cajas de 100", sim.store])
 	for i: int in sim.up.flavor:
@@ -620,7 +637,7 @@ func phone_open() -> bool:
 func _draw_phone() -> void:
 	var c := sim.cellar
 	var ids := c.orders.map(func(o: Dictionary) -> Array: return [o.id, o.accepted, o.pos == Cellar.PLACES[o.place].pos, c.danger(Cellar.PLACES[o.place].pos) >= 1.0])
-	var now := str([_phone_tab, sim.rival.hold, sim.rival.target, sim.rival.attack.get("place"), sim.rival.challenged, sim.rival.gifts, ids, c.cash, sim.money, c.bags, c.leaves, c.seeds, c.bags_empty, sim.hands, sim.lemons, sim.special, sim.glasses, sim.cups, sim.spray, sim.saplings, sim.store, int(sim.hour() * 6)])
+	var now := str([_phone_tab, sim.rival.hold, sim.rival.targets, sim.rival.attack.get("place"), sim.rival.challenges, sim.rival.gifts, ids, c.cash, sim.money, c.bags, c.leaves, c.seeds, c.bags_empty, sim.hands, sim.lemons, sim.special, sim.glasses, sim.cups, sim.spray, sim.saplings, sim.store, int(sim.hour() * 6)])
 	if now != _phone_shown and (_phone_shown == "" or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		_phone_shown = now
 		_phone_timers.clear()
@@ -688,11 +705,11 @@ func _phone_zones(v: Node) -> void:
 		body.add_child(bar)
 		var low := HBoxContainer.new()
 		body.add_child(low)
-		_label(low, "¡Están aquí ahora!" if hot else "Hoy irán aquí, desde las 13 h" if r.target == i else "Ya no te compran" if r.hold[i] <= 0.0 else Cellar.PLACES[i].name, 14, Color("c0392b") if hot or r.target == i or r.hold[i] <= 0.0 else GREY).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_label(low, "¡Están aquí ahora!" if hot else "Hoy irán aquí, sobre las %d h" % Rival.HOURS[Rival.HOURS.size() - r.targets.size() + r.targets.find(i)] if r.targets.has(i) else "Ya no te compran" if r.hold[i] <= 0.0 else Cellar.PLACES[i].name, 14, Color("c0392b") if hot or r.targets.has(i) or r.hold[i] <= 0.0 else GREY).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var g := _button(low, "Invitar  %s" % Sim.euros(r.gift_cost()), func() -> void: request.emit("zone_gift", i))
 		g.add_theme_font_size_override("font_size", 14)
 		g.disabled = sim.money < r.gift_cost() or r.hold[i] >= 1.0
-	_wrapped(v, "Entregar tú en una zona: +6 %. Ganar un duelo: +15 % o +25 %. Tu repartidor no cuenta. Cada invitación del día cuesta el doble que la anterior.", 14, GREY, 350)
+	_wrapped(v, "Entregar tú en una zona: +6 %. Ganar un duelo: +12 % al defender o +18 % al retar. Tu repartidor no cuenta. Cada invitación del día cuesta el doble que la anterior.", 14, GREY, 350)
 
 
 func _phone_orders(v: Node) -> void:
@@ -1352,8 +1369,8 @@ func open_report(d: Dictionary) -> void:
 	fade()
 	_empty(_report_body)
 	_label(_report_body, "Día %d" % d.day, 38).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_report_row("Limonadas vendidas", str(d.served))
-	_report_row("Ventas", Sim.euros(d.sales + d.loose))
+	_report_row("Ventas hechas" if sim.shop.owned else "Limonadas vendidas", str(d.served))
+	_report_row("Dinero de las ventas", Sim.euros(d.sales + d.loose))
 	if d.laundered > 0:
 		_report_row("Blanqueado", Sim.euros(d.laundered))
 	_report_row("Compras y gastos", Sim.euros(-d.spent))
@@ -1380,8 +1397,12 @@ func open_flat(day: int) -> void:
 
 
 ## La casa, terminada.
+func open_store() -> void:
+	_story("La Limonería", "El local de enfrente es tuyo.\n\nDetrás hay un campo de limoneros. En medio, el obrador, con una máquina que hace limonada. Y delante, la tienda.\n\nRecoge limones, lleva las bandejas a las neveras y atiende en el mostrador. En la caja registradora compras recetas y mejoras, pones los precios y contratas gente.\n\nLa mesa de casa ya no vende: lo que recojan tus jardineros viene aquí.", "Abrir la tienda")
+
+
 func open_rival(b: Dictionary) -> void:
-	_story("Los Agrios", "Esta mañana hay otro puesto de limonada enfrente de tu casa.\n\n%s: «%s»\n\nQuieren quedarse con el barrio, zona a zona. Donde manden ellos vendrá menos gente y te pagarán peor. Cada día atacarán una zona: ve allí y gánales un duelo de limonada.\n\nEn el móvil, en Barrio, ves cómo va todo." % [b.name, b.say], "Que vengan")
+	_story("Los Agrios", "Esta mañana hay otro puesto de limonada enfrente de tu casa.\n\n%s: «%s»\n\nQuieren quedarse con el barrio, zona a zona. Donde manden ellos vendrá menos gente y te pagarán peor. Cada día atacarán dos zonas: ve allí y gánales un duelo de limonada.\n\nEn el móvil, en Barrio, ves cómo va todo." % [b.name, b.say], "Que vengan")
 
 
 func open_duel(d: Dictionary) -> void:
@@ -1777,14 +1798,14 @@ func open_pause() -> void:
 
 
 func close_all() -> void:
-	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pick, _wash, _book, pack, duel, _pause]:
+	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pick, _wash, _book, pack, duel, till, arcade, _pause]:
 		c.hide()
 	_waiting = ""
 	_hud.show()
 
 
 func busy() -> bool:
-	return packing or _shop.visible or _dad.visible or _note.visible or _report.visible or terminal.visible or _phone.visible or _pick.visible or _wash.visible or _book.visible or pack.visible or duel.visible or _pause.visible
+	return packing or _shop.visible or _dad.visible or _note.visible or _report.visible or terminal.visible or _phone.visible or _pick.visible or _wash.visible or _book.visible or pack.visible or duel.visible or till.visible or arcade.visible or _pause.visible
 
 
 func paused() -> bool:

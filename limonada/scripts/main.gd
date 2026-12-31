@@ -11,7 +11,7 @@ const REACH := 3.2
 # Lo que pone la barra mientras se hace cada cosa.
 const WORK := {"plant": "Plantando", "water": "Regando", "spray": "Echando insecticida", "squash": "Quitando bichos", "harvest": "Recogiendo", "drop_lemons": "Dejando limones",
 	"serve": "Sirviendo", "take_box": "Cogiendo la caja", "unpack": "Poniendo las cosas", "pot_plant": "Plantando", "pot_water": "Regando", "pot_pick": "Cosechando", "pot_trim": "Podando", "tape": "Cogiendo la cinta", "safe": "Girando la rueda", "pack": "Embolsando",
-	"take_bag": "Cogiendo", "store_bags": "Guardando las bolsas", "store_leaves": "Guardando las hojas", "deliver": "Entregando", "shed": "Abriendo", "hatch": "Abriendo", "rug": "Apartando la alfombra", "party_start": "Enchufando la gramola", "party_take": "Cogiendo", "party_give": "Dándoselo", "herb": "Recogiendo", "special_load": "Preparando la jarra", "special_toggle": "Moviendo la jarra", "fill_box": "Llenando la caja", "store_box": "Guardando", "unstore_box": "Cogiendo la caja", "empty_box": "Vaciando", "down": "Bajando", "up": "Subiendo"}
+	"take_bag": "Cogiendo", "store_buy": "Firmando", "store_tree": "Recogiendo", "store_drop": "Dejando los limones", "store_tray": "Cogiendo la bandeja", "store_shelf": "Colocando", "store_glass": "Cogiendo", "store_serve": "Sirviendo", "store_bags": "Guardando las bolsas", "store_leaves": "Guardando las hojas", "deliver": "Entregando", "shed": "Abriendo", "hatch": "Abriendo", "rug": "Apartando la alfombra", "party_start": "Enchufando la gramola", "party_take": "Cogiendo", "party_give": "Dándoselo", "herb": "Recogiendo", "special_load": "Preparando la jarra", "special_toggle": "Moviendo la jarra", "fill_box": "Llenando la caja", "store_box": "Guardando", "unstore_box": "Cogiendo la caja", "empty_box": "Vaciando", "down": "Bajando", "up": "Subiendo"}
 
 # Partida aparte para probar el sótano sin tocar la normal. Sobrevive al recargar la escena.
 static var trial := false
@@ -21,6 +21,9 @@ var save_path := TRIAL_PATH if trial else SAVE_PATH
 var cellar_view := CellarView.new()
 var home_view := HomeView.new()
 var pack_game := PackGame.new()
+var store_view := StoreView.new()
+var pool_game := PoolGame.new()
+var _pool_id := -1
 var _after := Callable()  # pantalla que espera a que cierres la de ahora
 var _placing := {}  # mueble que llevas: {id, k, x, y, z, r}
 var me := Person.create("jugador")  # tu personaje, para verte por fuera
@@ -67,6 +70,14 @@ func _ready() -> void:
 	pack_game.done.connect(func(plant: String, n: int, clean: bool) -> void: _act("pack_many", [plant, n, clean]))
 	pack_game.closed.connect(_leave_table)
 	add_child(pack_game)
+	pool_game.sounds = sounds
+	pool_game.closed.connect(_leave_pool)
+	pool_game.finished.connect(func(mode: String, won: bool, shots: int) -> void:
+		if won:
+			_act("record", ["pool_" + mode, shots if mode == "solo" else 1]))
+	add_child(pool_game)
+	store_view.sim = sim
+	add_child(store_view)
 	add_child(me)
 	me.hide()
 	ui.sim = sim
@@ -235,6 +246,24 @@ func _sit_at_table() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
+func _play_pool(id: int) -> void:
+	_pool_id = id
+	var f := sim._piece(id)
+	_set_view(false)
+	ui.packing = true
+	ui.prompt("")
+	hands.hide()
+	home_view.pool_balls(id, false)
+	pool_game.open(Transform3D(Basis(Vector3.UP, f.r), HomeView.AT + Vector3(f.x, 0, f.z)), camera)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _leave_pool() -> void:
+	pool_game.close()
+	home_view.pool_balls(_pool_id, true)
+	_leave_table()
+
+
 func _leave_table() -> void:
 	ui.packing = false
 	cellar_view.playing = false
@@ -246,6 +275,9 @@ func _leave_table() -> void:
 func _resume() -> void:
 	if pack_game.active():
 		pack_game.close()
+		return
+	if pool_game.active():
+		_leave_pool()
 		return
 	ui.close_all()
 	if _after.is_valid():
@@ -309,6 +341,8 @@ func _process(dt: float) -> void:
 		cellar_view.update(dt)
 	elif where == "home":
 		home_view.update(dt)
+	else:
+		store_view.update(dt)
 	# Lo que marca el móvil: peligro en el sitio del comprador más cercano.
 	ui.signal_level = _phone_signal()
 	if _intro == null:
@@ -346,7 +380,7 @@ func _things() -> Array[Dictionary]:
 		out.append({"key": "crate", "pos": Sim.CRATE + Vector3(0, 0.35, 0), "action": "drop_lemons", "arg": null, "label": "Dejar %d limones" % sim.hands.lemons, "time": 0.45})
 	else:
 		var fill: bool = sim.has_key and sim.lemons >= Sim.BOX_LEMONS
-		out.append({"key": "crate", "pos": Sim.CRATE + Vector3(0, 0.35, 0), "action": "fill_box" if fill else "", "arg": null, "label": ("Llenar una caja (%d limones)" if fill else "Cajón: %d limones") % sim.lemons, "time": 1.4})
+		out.append({"key": "crate", "pos": Sim.CRATE + Vector3(0, 0.35, 0), "action": "fill_box" if fill else "", "arg": null, "label": "De aquí van al almacén de la tienda" if sim.shop.owned else ("Llenar una caja (%d limones)" if fill else "Cajón: %d limones") % sim.lemons, "time": 1.4})
 	for i: int in sim.up.flavor:
 		var h: Dictionary = sim.herbs[i]
 		out.append({"key": "herb%d" % i, "pos": Sim.HERBS[i] + Vector3(0, 0.45, 0), "action": "herb" if h.growth >= 1.0 else "", "arg": i,
@@ -354,13 +388,14 @@ func _things() -> Array[Dictionary]:
 	if sim.cellar.delivered >= Sim.SPECIAL_AFTER:
 		out.append_array(_jar_things())
 	out.append({"key": "shelf", "pos": Sim.SHELF + Vector3(0, 1.0, 0), "action": "", "arg": null, "label": "Vasos: %d    Insecticida: %d    Limoneros: %d" % [sim.cups, sim.spray, sim.saplings], "time": 0.0})
-	if sim.up.juicer == 0:
+	if sim.up.juicer == 0 and not sim.shop.owned:
 		var press := {"key": "press", "pos": Garden.PRESS + Vector3(0, 0.25, 0), "action": "press", "arg": null, "label": ["Cortar limones", "Exprimir", "Exprimir otra vez"][_press], "time": 0.42}
 		if sim.lemons < Sim.LEMONS_PER_GLASS:
 			press.merge({"action": "", "label": "Faltan limones en el cajón"}, true)
 		elif sim.cups < 1:
 			press.merge({"action": "", "label": "No te quedan vasos"}, true)
 		out.append(press)
+	out.append_array(_store_things())
 	var stand := {"key": "stand", "pos": Sim.STAND + Vector3(0, 0.95, 0.1), "action": "serve", "arg": null, "label": "Servir (%s)" % Sim.euros(sim.queue()[0].price) if not sim.queue().is_empty() else "", "time": 0.5}
 	if sim.queue().is_empty():
 		stand.merge({"action": "", "label": ""}, true)
@@ -404,8 +439,8 @@ func _things() -> Array[Dictionary]:
 			out.append({"key": "attack", "pos": Cellar.PLACES[r.attack.place].pos + Vector3(0, 1.3, 0), "action": "duel_start", "arg": "defensa", "label": "Defender %s: duelo de limonada" % Rival.ZONES[r.attack.place], "time": 0.3})
 		if r.truce == 0 and not sim.is_night():
 			var last := r.final_ready()
-			out.append({"key": "rival", "pos": Garden.RIVAL + Vector3(0, 1.2, -0.45), "action": "" if r.challenged else "duel_start", "arg": "final" if last else "reto",
-				"label": "«Mañana más, si te atreves»" if r.challenged else "Duelo final contra %s" % r.boss().name if last else "Retar a %s por %s" % [r.boss().name, Rival.ZONES[r.hold.find(r.hold.min())]], "time": 0.3})
+			out.append({"key": "rival", "pos": Garden.RIVAL + Vector3(0, 1.2, -0.45), "action": "" if r.challenged() else "duel_start", "arg": "final" if last else "reto",
+				"label": "«Mañana más, si te atreves»" if r.challenged() else "Duelo final contra %s" % r.boss().name if last else "Retar a %s por %s" % [r.boss().name, Rival.ZONES[r.hold.find(r.hold.min())]], "time": 0.3})
 	for o in sim.cellar.orders:
 		if o.accepted and not o.has("runner"):
 			var have: int = sim.hands.bags.get(o.plant, 0)
@@ -419,6 +454,45 @@ func _things() -> Array[Dictionary]:
 				ready = false
 				text = "Está llegando"
 			out.append({"key": "buyer%d" % o.id, "pos": o.pos + Vector3(0, 1.3, 0), "action": "deliver" if ready else "", "arg": o.id, "label": text, "time": 0.5})
+	return out
+
+
+# El local de enfrente: cartel de venta, o tienda, obrador y campo.
+func _store_things() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var s := sim.shop
+	var at := Store.AT
+	if not s.owned:
+		var why := "Primero necesitas tu casa" if not sim.flat else "Te faltan %s" % Sim.euros(Store.COST - sim.money) if sim.money < Store.COST else ""
+		out.append({"key": "sale", "pos": at + Vector3(-2.6, 1.7, -1.0), "action": "store_buy" if why == "" else "", "arg": null, "label": "Comprar el local: tienda, obrador y campo (%s)" % Sim.euros(Store.COST) if why == "" else "Local en venta: %s. %s" % [Sim.euros(Store.COST), why], "time": 1.5})
+		return out
+	if player.position.distance_to(at + Vector3(0, 0, 13)) > 20.0:
+		return out
+	var h: Dictionary = s.hold
+	out.append({"key": "till", "pos": at + Store.REGISTER + Vector3(0, 1.2, 0), "action": "ui_till", "arg": -1, "label": "Caja: carta, precios, mejoras y equipo", "time": 0.0})
+	var c := s.first()
+	if not c.is_empty():
+		var ready: bool = h.get("k", "") == c.want
+		out.append({"key": "client", "pos": c.pos + Vector3(0, 1.35, 0), "action": "store_serve" if ready else "", "arg": null, "label": "Dárselo (%s)" % Sim.euros(c.pay) if ready else "Quiere %s: cógelo de la nevera" % Store.PRODUCTS[c.want].short if s.have(c.want, sim) > 0 else "Quiere %s y no queda" % Store.PRODUCTS[c.want].short, "time": 0.3})
+	for k: String in s.known:
+		var n := s.have(k, sim)
+		var it := {"key": "slot_" + k, "pos": at + Store.slot(k) + Vector3(0, 1.2, -0.2), "action": "store_glass" if n > 0 else "", "arg": k, "label": "Coger %s (hay %d)" % [Store.PRODUCTS[k].short, n] if n > 0 else "%s: no queda" % Store.PRODUCTS[k].name, "time": 0.2}
+		if not h.is_empty():
+			it.merge({"action": "store_shelf", "arg": null, "label": "Meter %d × %s en la nevera" % [h.n, Store.PRODUCTS[h.k].short]}, true)
+		out.append(it)
+	for i in s.machine_count():
+		var mc: Dictionary = s.machines[i]
+		var it := {"key": "machine%d" % i, "machine": i, "pos": at + Store.machine_at(i) + Vector3(0, 1.1, -0.2), "action": "ui_till", "arg": i, "label": "Elegir qué hace", "time": 0.0}
+		if mc.tray > 0 and h.is_empty():
+			it.merge({"action": "store_tray", "label": "Coger la bandeja: %d × %s      [%s] cambiar" % [mc.tray, Store.PRODUCTS[mc.was].short, Keys.label("alt")], "time": 0.4}, true)
+		elif mc.product != "":
+			it.label = "%s%s" % [Store.PRODUCTS[mc.product].name, ". Faltan limones" if s.lemons < Store.PRODUCTS[mc.product].lemons and mc.t <= 0.0 else ". Cambiar"]
+		out.append(it)
+	out.append({"key": "stock", "pos": at + Vector3(-5.0, 0.8, 9.2), "action": "", "arg": null, "label": "Almacén: %d de %d limones" % [s.lemons, s.storage()], "time": 0.0})
+	out.append({"key": "field_crate", "pos": at + Store.CRATE + Vector3(0, 0.4, 0), "action": "store_drop" if sim.hands.lemons > 0 else "", "arg": null, "label": "Dejar %d limones" % sim.hands.lemons if sim.hands.lemons > 0 else "Almacén: %d de %d limones" % [s.lemons, s.storage()], "time": 0.45})
+	for i in s.tree_count():
+		if s.trees[i].ripe > 0:
+			out.append({"key": "tree%d" % i, "pos": at + Store.tree_at(i) + Vector3(0, 1.1, 0), "action": "store_tree", "arg": i, "label": "Coger %d limones" % s.trees[i].ripe, "time": 0.7})
 	return out
 
 
@@ -477,7 +551,7 @@ func _box_things() -> Array[Dictionary]:
 # Jarra especial: con bolsas encima se rellena; si no, se esconde o se saca.
 func _jar_things() -> Array[Dictionary]:
 	var j := sim.special
-	var item := {"key": "jar", "pos": Garden.JAR + Vector3(0, 1.0, 0), "action": "", "arg": null, "label": "Limonada especial: trae aquí una bolsa del sótano", "time": 0.6}
+	var item := {"key": "jar", "pos": Garden.jar_at(sim) + Vector3(0, 1.0, 0), "action": "", "arg": null, "label": "Limonada especial: trae aquí una bolsa del sótano", "time": 0.6}
 	var fits: Array = sim.hands.bags.keys().filter(func(k: String) -> bool: return j.left == 0 or j.plant == k)
 	if j.left > 0:
 		item.merge({"action": "special_toggle", "label": "%s la jarra de %s (quedan %d)" % ["Esconder" if j.on else "Sacar", Cellar.PLANTS[j.plant].name, j.left]}, true)
@@ -503,8 +577,10 @@ func _home_things() -> Array[Dictionary]:
 			"bed":
 				bed = true
 				it.merge(_bed_offer(), true)
+			"arcade": it.merge({"action": "ui_arcade", "label": "Jugar a la recreativa"}, true)
+			"billiard": it.merge({"action": "ui_pool", "arg": f.id, "label": "Jugar al billar"}, true)
 			"desk": it.merge({"action": "ui_net", "label": "Usar el portátil"}, true)
-			"lamp", "tv", "neon", "arcade", "fish": it.merge({"action": "light", "arg": f.id, "label": ("Apagar: " if f.lit else "Encender: ") + d.name}, true)
+			"lamp", "tv", "neon", "fish": it.merge({"action": "light", "arg": f.id, "label": ("Apagar: " if f.lit else "Encender: ") + d.name}, true)
 		it.label += "      [%s] mover" % Keys.label("alt")
 		out.append(it)
 	if not bed:
@@ -625,7 +701,7 @@ func _cellar_things() -> Array[Dictionary]:
 	if c.up.washer > 0:
 		var on: bool = c.wash.amount > 0
 		out.append({"key": "washer", "pos": CellarView.AT + CellarView.WASHERS[c.up.washer / 2] + Vector3(0, 0.8, 0), "action": "ui_wash", "arg": null, "label": "Meter dinero sucio" + ("      Dentro: %s" % Sim.euros(c.wash.amount) if on else ""), "time": 0.0})
-	for m: Array in [["packer", CellarView.PACKER + Vector3(0, 0.7, 0), "la embolsadora"], ["cutter", CellarView.DOCK + Vector3(0, 0.1, 0), "el dron podador"]]:
+	for m: Array in [["packer", CellarView.PACKER + Vector3(0, 0.7, 0), "la embolsadora"], ["cutter", CellarView.DOCK + Vector3(0, 0.1, 0), "el dron recolector"], ["trimmer", CellarView.TRIMMER + Vector3(0, -0.25, 0), "la podadora"], ["planter", CellarView.PLANTER + Vector3(0, 0.5, 0), "la sembradora"]]:
 		if c.up[m[0]] > 0:
 			out.append({"key": m[0], "pos": CellarView.AT + m[1], "action": "machine", "arg": m[0], "label": ("Apagar " if c.machines[m[0]] else "Encender ") + m[2], "time": 0.2})
 	# Estantería de bolsas: coges solo lo que pide cada pedido.
@@ -746,6 +822,11 @@ func _finish(t: Dictionary) -> void:
 				ui.open_shop("net")
 				ui.show_tab(GameUI.MAIL_TAB))
 		"ui_book": _open(ui.open_book)
+		"ui_arcade": _open(func() -> void:
+			ui.arcade.records = {"maze": sim.stats.get("r_maze", 0), "rocks": sim.stats.get("r_rocks", 0), "bricks": sim.stats.get("r_bricks", 0), "pong": sim.stats.get("r_pong", 0)}
+			ui.arcade.open())
+		"ui_pool": _play_pool(t.arg)
+		"ui_till": _open(func() -> void: ui.till.open(t.arg))
 		"ui_pack": _sit_at_table()
 		"ui_wash": _open(ui.open_wash)
 		"ui_pot": _pick_pot(t.pot)
@@ -776,7 +857,7 @@ func _phone_signal() -> float:
 	if c.up.phone == 0 or not sim.hatch_open:
 		return -1.0
 	if sim.special.on:
-		return c.danger(Sim.STAND)
+		return c.danger(sim.stall())
 	var best := -1.0
 	var near := INF
 	for o in c.orders:
@@ -797,6 +878,8 @@ func _alt(t: Dictionary) -> void:
 		_act("drop_box", Vector3(at.x, 0, at.z))
 	elif t.has("furni"):
 		_start_placing(t.furni)
+	elif t.has("machine"):
+		_open(func() -> void: ui.till.open(t.machine))
 	elif t.has("pot"):
 		_pick_pot(t.pot)
 	elif t.get("key", "") == "jar" and sim.special.left > 0 and sim.hands.bags.has(sim.special.plant):
@@ -977,9 +1060,17 @@ func _on_event(kind: String, data: Dictionary) -> void:
 			_save()
 		"party": ui.toast("¡Empieza la fiesta! Mira qué pide cada uno y llévaselo", good, 7.0)
 		"rival": _after = func() -> void: ui.open_rival(data)  # cuando cierres el resumen del día
+		"store_open":
+			ui.open_store()
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			_save()
+		"store_recipe": ui.toast("Receta nueva: %s" % data.name, good, 5.0)
+		"store_up": ui.toast("Comprado: %s" % data.name, good)
+		"record": ui.toast("¡Récord nuevo en la recreativa! %d puntos" % data.score if data.game != "pool_solo" else "Tu mejor partida de billar: %d tiros" % data.score, good, 5.0)
+		"surplus": ui.toast("No caben más limones: tus jardineros venden las cajas que sobran", good, 7.0)
 		"rival_plan": ui.toast("Los Agrios irán hoy a por %s" % data.name, bad, 8.0)
 		"rival_attack": ui.toast("¡Los Agrios están en %s! %s" % [data.name, data.place], bad, 10.0)
-		"rival_took": ui.toast("Nadie ha defendido %s: -25 %%" % data.name, bad, 7.0)
+		"rival_took": ui.toast("Nadie ha defendido %s: -18 %%" % data.name, bad, 7.0)
 		"zone_lost": ui.toast("En %s ya no te compra nadie. Recupérala" % data.name, bad, 8.0)
 		"zone_gift": ui.toast("Limonada gratis en %s: +12 %%" % data.name, good)
 		"duel":

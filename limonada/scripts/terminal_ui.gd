@@ -172,7 +172,9 @@ func _text(parent: Node, big: String, small: String) -> void:
 	parent.add_child(v)
 	_label(v, big, 21)
 	if small != "":
-		_label(v, small, 16, DIM)
+		var l := _label(v, small, 16, DIM)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 150
 
 
 func _orders(c: Cellar) -> void:
@@ -203,7 +205,7 @@ func _shop(c: Cellar) -> void:
 		_packs(c)
 	# Solo sale lo que se puede comprar hoy, por apartados.
 	var later := 0
-	var groups := [["Semillas", []], ["Sobres sorpresa", ["packet"]], ["Material", ["bags", "pot", "phone", "sack"]], ["Máquinas y ayuda", ["runner", "helper", "packer", "cutter", "drip", "lamp", "washer", "room"]]]
+	var groups := [["Semillas", []], ["Sobres sorpresa", ["packet"]], ["Material", ["bags", "pot", "phone", "sack"]], ["Mejorar el cultivo", ["lamp", "drip", "fan", "rack", "room"]], ["Máquinas y ayuda", ["helper", "planter", "trimmer", "cutter", "packer", "runner", "washer"]]]
 	for k: String in Cellar.PLANTS:
 		if c.seed_for_sale(k):
 			groups[0][1].append("seed:" + k)
@@ -227,9 +229,9 @@ func _shop(c: Cellar) -> void:
 				_icon(h, plant, 60)
 				_text(h, Cellar.PLANTS[plant].name, "Tienes: %d" % c.seeds.get(plant, 0))
 			else:
-				_picture(h, {"packet": "sobre", "bags": "bolsa", "pot": "maceta", "lamp": "foco", "drip": "can", "phone": "movil", "room": "sala", "helper": "ayudante", "packer": "embolsadora", "runner": "repartidor", "washer": "lavadora", "cutter": "dron", "sack": "mochila"}[k], 60)
+				_picture(h, {"packet": "sobre", "bags": "bolsa", "pot": "maceta", "lamp": "foco", "drip": "can", "phone": "movil", "room": "sala", "helper": "ayudante", "packer": "embolsadora", "runner": "repartidor", "washer": "lavadora", "cutter": "dron", "fan": "ventilador", "rack": "estanteria", "trimmer": "podadora", "planter": "sembradora", "sack": "mochila"}[k], 60)
 				var levels: int = Cellar.MARKET[k].cost.size()
-				_text(h, "Tres semillas al azar" if k == "packet" else Cellar.MARKET[k].name, "Brillantes: %d de %d" % [c.shiny.size(), Cellar.PLANTS.size() - 1] if k == "packet" else "Tienes: %d" % c.bags_empty if k == "bags" else "%d de %d" % [c.up[k], levels] if levels > 1 else "")
+				_text(h, "Tres semillas al azar" if k == "packet" else Cellar.MARKET[k].name, "Brillantes: %d de %d" % [c.shiny.size(), Cellar.PLANTS.size() - 1] if k == "packet" else "Tienes: %d" % c.bags_empty if k == "bags" else Cellar.MARKET[k].get("desc", "") + ("  (%d de %d)" % [c.up[k], levels] if levels > 1 else ""))
 			_buy(h, c, k)
 	if later > 0:
 		_label(_body, "Habrá más cosas cuando hagas más entregas y llenes el sótano de macetas.", 16, DIM)

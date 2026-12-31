@@ -10,16 +10,18 @@ const START: Array[float] = [0.65, 0.55, 0.45, 0.60, 0.25, 0.30]
 # pace: segundos que tarda en llenar un vaso. size: ingredientes por vaso.
 const BOSSES := [
 	{"name": "Nico Agrio", "look": "kenji", "wear": {"head": "gorra"}, "pace": 5.0, "size": [3, 4], "hide": 0.0, "say": "Mi padre dice que esta calle es nuestra.", "trick": "Es el pequeño. Va con calma."},
-	{"name": "Doña Vinagreta", "look": "raro2", "wear": {"face": "gafas"}, "pace": 4.9, "size": [4, 5], "hide": 0.0, "say": "Has vencido a mi sobrino. Qué mono.", "trick": "Pide vasos más largos."},
+	{"name": "Doña Vinagreta", "look": "raro2", "wear": {"face": "gafas"}, "pace": 5.1, "size": [4, 5], "hide": 0.0, "say": "Has vencido a mi sobrino. Qué mono.", "trick": "Pide vasos más largos."},
 	{"name": "Don Agrio", "look": "omar", "wear": {"head": "paja", "face": "gafas"}, "pace": 5.2, "size": [4, 5], "hide": 2.6, "say": "Yo ya vendía limonada cuando tu abuelo gateaba.", "trick": "Te tapa la receta a los pocos segundos: memorízala."},
 ]
 const INGREDIENTS: Array[String] = ["limon", "azucar", "hielo", "menta", "fresa", "frambuesa"]
 const DUEL_TIME := 60.0
 const SPILL := 0.7  # segundos perdidos al equivocarse
 const STREAK := 5  # vasos seguidos sin fallar que dan uno de regalo
-const WIN := {"defensa": 0.15, "reto": 0.25, "final": 0.0}
-const LOSE := {"defensa": -0.20, "reto": -0.08, "final": -0.08}
-const IGNORED := -0.25
+const HOURS: Array[float] = [11.0, 16.0]  # a qué hora atacan
+const CHALLENGES := 2  # veces al día que puedes retarles
+const WIN := {"defensa": 0.12, "reto": 0.18, "final": 0.0}
+const LOSE := {"defensa": -0.15, "reto": -0.08, "final": -0.08}
+const IGNORED := -0.18
 const DELIVERY := 0.06
 const NIGHT := 0.03  # lo que se come cada noche en cada zona, más 0,01 por jefe
 const ATTACK_TIME := 150.0
@@ -32,9 +34,9 @@ const PRIZE := 60000
 var on := false
 var level := 0  # jefes vencidos
 var hold: Array[float] = []
-var target := -1  # zona a la que irán hoy
+var targets: Array = []  # zonas a las que irán hoy, por orden
 var attack := {}  # {place, t}
-var challenged := false  # ya le has retado hoy
+var challenges := 0  # retos de hoy
 var gifts := 0
 var truce := 0
 var won := 0
@@ -54,6 +56,10 @@ func boss() -> Dictionary:
 ## Cada vuelta completa a los tres jefes, van más rápidos.
 func pace(kind := "") -> float:
 	return boss().pace * pow(0.9, level / BOSSES.size()) * (0.88 if kind == "final" else 1.0)
+
+
+func challenged() -> bool:
+	return challenges >= CHALLENGES
 
 
 func share() -> float:
@@ -97,7 +103,7 @@ func begin() -> void:
 
 # Cada mañana: han avanzado por la noche y eligen a dónde ir hoy.
 func morning() -> void:
-	challenged = false
+	challenges = 0
 	gifts = 0
 	if not on:
 		return
@@ -105,15 +111,18 @@ func morning() -> void:
 		_ignored()
 	if truce > 0:
 		truce -= 1
-		target = -1
+		targets = []
 		return
 	for i in hold.size():
 		change(i, -NIGHT - 0.01 * minf(level, 5))
 	# Van a por algo que merezca la pena: donde más te compran, casi siempre.
 	var list := range(hold.size())
 	list.sort_custom(func(a: int, b: int) -> bool: return hold[a] > hold[b])
-	target = list[rng.randi() % 3]
-	event.emit("rival_plan", {"name": ZONES[target]})
+	var some := list.slice(0, 4)
+	targets = []
+	for h in HOURS.size():
+		targets.append(some.pop_at(rng.randi() % some.size()))
+	event.emit("rival_plan", {"name": "%s y %s" % [ZONES[targets[0]], ZONES[targets[1]]]})
 
 
 func tick(dt: float, sim: Sim) -> void:
@@ -121,9 +130,8 @@ func tick(dt: float, sim: Sim) -> void:
 		_tick_duel(dt)
 	if not on:
 		return
-	if target >= 0 and sim.hour() >= 13.0 and not sim.is_night() and sim.party == null and duel.is_empty() and not sim.cellar._busy(target):
-		attack = {"place": target, "t": ATTACK_TIME}
-		target = -1
+	if not targets.is_empty() and attack.is_empty() and sim.hour() >= HOURS[HOURS.size() - targets.size()] and not sim.is_night() and sim.party == null and duel.is_empty() and not sim.cellar._busy(targets[0]):
+		attack = {"place": targets.pop_front(), "t": ATTACK_TIME}
 		event.emit("rival_attack", {"name": ZONES[attack.place], "place": Cellar.PLACES[attack.place].name})
 	if not attack.is_empty() and duel.is_empty():
 		attack.t -= dt
@@ -149,14 +157,14 @@ func act(action: String, arg: Variant, sim: Sim) -> String:
 						return "Aquí ya no hay nadie"
 					_start("defensa", attack.place)
 				"reto":
-					if truce > 0 or challenged:
+					if truce > 0 or challenged():
 						return "Por hoy ya ha tenido bastante"
-					challenged = true
+					challenges += 1
 					_start("reto", hold.find(hold.min()))
 				"final":
-					if not final_ready() or challenged:
+					if not final_ready() or challenged():
 						return "Todavía no acepta"
-					challenged = true
+					challenges += 1
 					_start("final", -1)
 				_:
 					return "Ese duelo no existe"
@@ -277,19 +285,19 @@ func _finish(gave_up: bool) -> void:
 # --------------------------------------------------------------- Guardado ---
 
 func to_dict() -> Dictionary:
-	return {"on": on, "level": level, "hold": hold.duplicate(), "target": target, "attack": attack.duplicate(), "challenged": challenged, "gifts": gifts, "truce": truce, "won": won}
+	return {"on": on, "level": level, "hold": hold.duplicate(), "targets": targets.duplicate(), "attack": attack.duplicate(), "challenges": challenges, "gifts": gifts, "truce": truce, "won": won}
 
 
 func from_dict(d: Variant) -> void:
 	if not d is Dictionary:
 		return
-	for k: String in ["on", "level", "target", "challenged", "gifts", "truce", "won"]:
+	for k: String in ["on", "level", "challenges", "gifts", "truce", "won"]:
 		if typeof(d.get(k)) == typeof(get(k)):
 			set(k, d[k])
 	level = clampi(level, 0, 99)
 	gifts = clampi(gifts, 0, 20)
-	if target >= hold.size():
-		target = -1
+	if d.get("targets") is Array:
+		targets = d.targets.filter(func(v: Variant) -> bool: return v is int and v >= 0 and v < hold.size()).slice(0, HOURS.size())
 	if d.get("hold") is Array and d.hold.size() == hold.size() and d.hold.all(func(v: Variant) -> bool: return v is float and is_finite(v)):
 		for i in hold.size():
 			hold[i] = clampf(d.hold[i], 0.0, 1.0)

@@ -67,10 +67,10 @@ const HOME := {
 	"pictures": {"name": "Cuadro", "desc": "Un paisaje que no es de aquí.", "cost": 900, "place": "in", "model": "cuadro", "size": Vector2(0.92, 0.1), "wall": true},
 	"neon": {"name": "Neón de limón", "desc": "Para la pared. Brilla.", "cost": 4500, "place": "in", "model": "neon", "size": Vector2(0.86, 0.1), "wall": true},
 	"fish": {"name": "Acuario", "desc": "Tres peces que no te piden nada.", "cost": 9000, "place": "in", "model": "acuario", "size": Vector2(1.2, 0.46)},
-	"arcade": {"name": "Máquina recreativa", "desc": "La que no te compraron de pequeño.", "cost": 20000, "place": "in", "model": "recreativa", "size": Vector2(0.72, 0.82)},
+	"arcade": {"name": "Máquina recreativa", "desc": "Con cuatro juegos. La que no te compraron de pequeño.", "cost": 20000, "place": "in", "model": "recreativa", "size": Vector2(0.72, 0.82)},
 	"guitar": {"name": "Guitarra y ampli", "desc": "Los vecinos ya lo saben.", "cost": 6000, "place": "in", "model": "guitarra", "size": Vector2(0.56, 0.5)},
 	"bar": {"name": "Mueble bar", "desc": "Aquí la limonada se sirve en copa.", "cost": 9000, "place": "in", "model": "bar", "size": Vector2(1.4, 0.56)},
-	"billiard": {"name": "Billar", "desc": "Ocupa medio salón y merece la pena.", "cost": 25000, "place": "in", "model": "billar", "size": Vector2(2.42, 1.36)},
+	"billiard": {"name": "Billar", "desc": "Juega solo o contra Rulo. Ocupa medio salón.", "cost": 25000, "place": "in", "model": "billar", "size": Vector2(2.42, 1.36)},
 	"desk": {"name": "Escritorio con portátil", "desc": "Para llevar el negocio desde casa.", "cost": 0, "place": "gift", "model": "escritorio", "size": Vector2(1.26, 0.64)},
 	"gnome": {"name": "Gnomo", "desc": "Vigila el jardín. O eso dice.", "cost": 1000, "place": "out", "icon": "gnomo"},
 	"bbq": {"name": "Barbacoa", "desc": "En el jardín de atrás. En las fiestas, los invitados piden hamburguesas.", "cost": 7000, "place": "out", "icon": "barbacoa"},
@@ -126,7 +126,7 @@ const LETTERS := [
 ]
 const LEMON_BOX := "caja de limones"
 const STAFF := {
-	"picker": {"name": "Jardinero", "desc": "Recoge los limones, los guarda en cajas y echa insecticida (del tuyo). Si faltan limones en la mesa, trae una caja del trastero. No riega.", "hire": 6000, "wage": 2000},
+	"picker": {"name": "Jardinero", "desc": "Recoge los limones, los guarda en cajas y echa insecticida (del tuyo). Si no cabe nada más, vende la caja por 8 €. Si faltan limones en la mesa, trae una caja del trastero. No riega.", "hire": 6000, "wage": 2000},
 	"seller": {"name": "Vendedora", "desc": "Atiende la cola mientras haya limonada.", "hire": 8000, "wage": 3000},
 }
 
@@ -227,6 +227,7 @@ var parcels: Array = []  # cajas pagadas que aún no han llegado
 var cellar: Cellar
 var furni: Array = []  # muebles: {id, k, x, y, z, r, on, lit}
 var rival: Rival
+var shop: Store  # el local de enfrente
 var party: Party = null  # fiesta en marcha
 var party_day := 0  # último día que hubo una
 
@@ -253,6 +254,8 @@ func _init(seed_value := -1) -> void:
 		rng.randomize()
 	cellar = Cellar.new(rng)
 	rival = Rival.new(rng)
+	shop = Store.new(rng)
+	shop.event.connect(func(kind: String, data: Dictionary) -> void: event.emit(kind, data))
 	cellar.rival = rival
 	rival.event.connect(_on_rival)
 	cellar.event.connect(func(kind: String, data: Dictionary) -> void: event.emit(kind, data))
@@ -292,7 +295,14 @@ func tick(dt: float) -> void:
 	if _stranded():
 		saplings += 1
 		event.emit("rescue", {})
-	_tick_juicer(dt)
+	if shop.owned:
+		# Lo que se recoge en casa va al almacén del local.
+		if lemons > 0:
+			shop.add_lemons(lemons, self)
+			lemons = 0
+		shop.tick(dt, self)
+	else:
+		_tick_juicer(dt)
 	_tick_jobs()
 	if party:
 		party.tick(dt, self)
@@ -396,7 +406,11 @@ func _tick_happening(dt: float) -> void:
 
 func start_happening(kind: String) -> void:
 	happening = {"kind": kind, "t": HAPPENINGS[kind][0]}
-	if kind == "turistas":
+	if shop.owned and kind in ["turistas", "vip"]:
+		for i in 6 if kind == "turistas" else 1:
+			shop._spawn(self, 1.3, kind == "vip")
+			shop.clients[-1].pos.x += i * 1.3 * shop.clients[-1].side
+	elif kind == "turistas":
 		for i in 6:
 			_add_customer(-1.0, i * 1.3, 1.3)
 	elif kind == "vip":
@@ -441,13 +455,15 @@ static func job_what(j: Dictionary) -> String:
 func job_ready(j: Dictionary) -> int:
 	var left: int = j.n - j.given
 	if j.kind == "box":
-		return mini(left, store)
+		return mini(left, store + shop.lemons / BOX_LEMONS)
 	return mini(left, glasses if j.kind == "" else mini(glasses, herbs[int(j.kind)].stock))
 
 
 func _give(j: Dictionary, n: int) -> void:
 	if j.kind == "box":
-		store -= n
+		var own := mini(n, store)
+		store -= own
+		shop.lemons -= (n - own) * BOX_LEMONS
 	else:
 		glasses -= n
 		if j.kind != "":
@@ -566,7 +582,7 @@ func max_queue() -> int:
 # La fama (0 a 5) trae hasta un 50 % más de gente, que paga hasta un 25 % más.
 func _tick_customers(dt: float) -> void:
 	# Nadie viene hasta que haya limonada: antes hay que comprar y plantar con calma.
-	if stats.squeezed > 0 and day_t < DAY_TIME - 8.0:
+	if stats.squeezed > 0 and day_t < DAY_TIME - 8.0 and not shop.owned:
 		_next_customer -= dt
 	if _next_customer <= 0.0:
 		var pace: float = CROWD[up.sign] * (1.0 + 0.1 * rep) * (HAPPENINGS[happening.kind][1] if not happening.is_empty() else 1.0) * (SPECIAL_CROWD if special.on else 1.0) * (1.25 if style == "fiesta" else 1.0) * (1.1 if wear.body == "limon" else 1.0)
@@ -1022,10 +1038,10 @@ func _tick_picker(w: Dictionary, dt: float) -> void:
 			if w.t > 0.0 or is_night():
 				return
 			_box_up()
-			if lemons < 10 and store > 0 and up.juicer > 0 and not pickers.any(func(o: Dictionary) -> bool: return o.state == "fetch"):
+			if lemons < 10 and store > 0 and up.juicer > 0 and not shop.owned and not pickers.any(func(o: Dictionary) -> bool: return o.state == "fetch"):
 				w.path = [Vector3(4.6, 0, 2.0), SHED_FRONT]
 				w.state = "fetch"
-			elif lemons >= CRATE_MAX or not _send_picker(w):
+			elif (lemons >= CRATE_MAX and not shop.owned) or not _send_picker(w):
 				w.t = 0.5
 		"fetch":
 			if _follow_path(w, PICKER_SPEED * dt):
@@ -1086,10 +1102,52 @@ func _send_picker(w: Dictionary) -> bool:
 	return true
 
 
+## Donde se vende ahora: la mesa o el local.
+func stall() -> Vector3:
+	return Store.AT if shop.owned else STAND
+
+
+# Venta en el local: cuenta igual que las de la mesa.
+func _shop_sale(c: Dictionary) -> void:
+	_earn(c.pay)
+	stats.served += 1
+	today.served += 1
+	today.sales += c.pay
+	rep = minf(5.0, rep + 0.02)
+	var extra := 0
+	if special.on and special.left > 0 and c.want != "tarta":
+		extra = special_extra(special.plant)
+		c.fx = special.plant
+		special.left -= 1
+		stats.special = stats.get("special", 0) + 1
+		_earn(extra)
+		today.sales += extra
+		if special.left == 0:
+			special.on = false
+			event.emit("special_out", {})
+	var clean := cellar.launder(c.pay * 3)
+	_earn(clean)
+	today.laundered += clean
+	event.emit("served", {"id": c.id, "amount": c.pay + extra, "clean": clean, "look": c.look})
+
+
+func _surplus(cents: int) -> void:
+	_earn(cents)
+	today.loose += cents
+	if today.get("surplus", 0) == 0:
+		event.emit("surplus", {})
+	today.surplus = today.get("surplus", 0) + cents
+
+
 func _box_up() -> void:
-	if lemons >= CRATE_MAX and shed_open and store < STORE_MAX:
-		lemons -= BOX_LEMONS
+	if lemons < CRATE_MAX:
+		return
+	lemons -= BOX_LEMONS
+	if shed_open and store < STORE_MAX:
 		store += 1
+	else:
+		# Ya no cabe nada: la caja se vende barata en vez de parar a todos.
+		_surplus(BOX_LEAST)
 
 
 # Primero los bichos, luego el árbol más cargado.
@@ -1133,6 +1191,9 @@ func _sleep(arg: Variant = null) -> String:
 			else:
 				_dismiss(k)
 				quit.append(STAFF[k].name)
+	var crew_ := shop.pay_staff(self)
+	wages += crew_.paid
+	quit.append_array(crew_.quit)
 	var helpers := cellar.pay_helpers(self)
 	wages += helpers.paid
 	if helpers.left > 0:
@@ -1160,6 +1221,7 @@ func _sleep(arg: Variant = null) -> String:
 	if arg == "home" and home.has("bed"):
 		rep = minf(5.0, rep + 0.2)
 	cellar.overnight()
+	shop.overnight()
 	event.emit("day_end", report)
 	# A los Agrios les molesta que te vaya bien: aparecen a la mañana siguiente de mudarte.
 	rival.morning()
@@ -1328,6 +1390,19 @@ func act(action: String, arg: Variant = null) -> String:
 			return party.act(action, arg, self) if party else "Ahora no hay fiesta"
 		"duel_start", "duel_add", "duel_quit", "zone_gift":
 			return rival.act(action, arg, self)
+		"record":
+			# arg = [juego, puntos]. En el billar solo cuentan menos tiros.
+			if not (arg is Array and arg.size() == 2 and arg[0] in ["maze", "rocks", "bricks", "pong", "pool_solo", "pool_rulo"] and arg[1] is int and arg[1] > 0):
+				return "Récord incorrecto"
+			var key: String = "r_" + arg[0]
+			var was: int = stats.get(key, 0)
+			if arg[0] == "pool_rulo":
+				stats[key] = was + 1
+			elif was == 0 or (arg[1] < was if arg[0] == "pool_solo" else arg[1] > was):
+				stats[key] = arg[1]
+				event.emit("record", {"game": arg[0], "score": arg[1]})
+		"store_buy", "store_tree", "store_drop", "store_tray", "store_shelf", "store_glass", "store_serve", "store_set", "store_price", "store_recipe", "store_up", "store_hire", "store_fire":
+			return shop.act(action, arg, self)
 		"train":
 			return _train(arg)
 		"place":
@@ -1613,7 +1688,7 @@ func special_extra(plant: String) -> int:
 
 # Si la policía pasa por delante con la jarra a la vista, adiós jarra.
 func _tick_special() -> void:
-	if not special.on or cellar.cop.is_empty() or cellar.cop.pos.distance_to(STAND) > BUST_AT:
+	if not special.on or cellar.cop.is_empty() or cellar.cop.pos.distance_to(stall()) > BUST_AT:
 		return
 	var fine := mini(money / 5, BUST_FINE) / (2 if cellar.friend("alcaldesa") else 1)
 	money -= fine
@@ -1629,7 +1704,7 @@ func box_price() -> int:
 
 
 func staff_max(k: String) -> int:
-	return (4 if flat else 2) if k == "picker" else 1
+	return (4 if flat else 2) if k == "picker" else 0 if shop.owned else 1
 
 
 # Se va el último que entró y deja lo que llevaba.
@@ -1801,10 +1876,17 @@ func goal() -> String:
 	if not rival.attack.is_empty(): return "¡Los Agrios están en %s! Ve a echarlos: %s" % [Rival.ZONES[rival.attack.place], Cellar.PLACES[rival.attack.place].name]
 	if party: return "Lleva a cada invitado lo que pide"
 	if home.has("pool") and stats.get("parties", 0) == 0: return "Monta una fiesta: desde las 17 h, en la gramola del jardín de atrás"
-	if rival.on and rival.final_ready() and not rival.challenged: return "Todo el barrio está contigo: reta a %s en su puesto, enfrente de tu casa" % rival.boss().name
-	if rival.on and rival.won == 0 and not rival.challenged: return "Reta a %s en su puesto, al otro lado de la calle" % rival.boss().name
+	if rival.on and rival.final_ready() and not rival.challenged(): return "Todo el barrio está contigo: reta a %s en su puesto, enfrente de tu casa" % rival.boss().name
+	if rival.on and rival.won == 0 and not rival.challenged(): return "Reta a %s en su puesto, al otro lado de la calle" % rival.boss().name
+	if flat and hatch_open and not shop.owned and stats.served > 60: return "Ahorra %s y compra el local que se vende enfrente" % euros(Store.COST) if money < Store.COST else "¡Ya puedes comprar el local de enfrente! Está al lado de La Regadera"
+	if shop.owned:
+		if shop.lemons < 20 and shop.staff.farmer == 0: return "Recoge limones en el campo, detrás del local, y déjalos en el cajón"
+		if shop.sold == 0 and shop.hold.is_empty() and shop.known.all(func(k: String) -> bool: return shop.have(k, self) == 0): return "Coge la bandeja de la máquina del obrador y llévala a la tienda"
+		if shop.sold == 0: return "Atiende en el mostrador: coge lo que pidan y dáselo"
+		if shop.known.size() < 2: return "Compra otra receta en la caja del local"
 	var next := cellar.goal(self)
 	if next == "" and rival.on: return "Hazte con el barrio: las seis zonas al 70 % (móvil, Barrio)"
+	if next == "" and shop.owned and shop.known.size() < Store.PRODUCTS.size(): return "Completa la carta del local: %d de %d recetas" % [shop.known.size(), Store.PRODUCTS.size()]
 	if next == "" and flat and home_left() > 0: return "Termina tu casa: faltan %d cosas" % home_left()
 	return next if next != "" else "Lo tienes todo. El abuelo estaría orgulloso"
 
@@ -1829,6 +1911,9 @@ func to_dict() -> Dictionary:
 		d.parcels.append(b.duplicate(true))
 	d.cellar = cellar.to_dict()
 	d.rival = rival.to_dict()
+	d.shop = shop.to_dict()
+	if shop.hold.get("k", "") == "clasica":
+		d.glasses += shop.hold.n
 	return d
 
 
@@ -1938,6 +2023,7 @@ func from_dict(d: Dictionary) -> bool:
 		for b: Dictionary in list:
 			_next_id = maxi(_next_id, int(b.id) + 1)
 	rival.from_dict(d.get("rival"))
+	shop.from_dict(d.get("shop"))
 	cellar.from_dict(d.cellar)
 	return true
 

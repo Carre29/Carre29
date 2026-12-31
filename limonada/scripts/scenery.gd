@@ -29,7 +29,7 @@ static func build(root: Node3D) -> void:
 	Props.wall(root, Vector3(12.4, 6, 7), Vector3(0, 3, -9))
 	Props.wall(root, Vector3(2.4, 2, 2.2), Vector3(3.6, 1, -4.7))
 	var across := ["casa2", "casa3", "casa4", "casa3", "casa2"]
-	for i in [0, 1, 3, 4]:  # enfrente de casa, en lugar de la del medio, está La Regadera
+	for i in [0, 1, 4]:  # enfrente de casa están La Regadera y el local en venta
 		Props.make("props/" + across[i], root, Vector3(-36 + i * 18, 0, 28), PI)
 
 	for x in [-39, 39]:
@@ -133,7 +133,9 @@ static func _bounds(root: Node3D) -> void:
 	# Hueco para entrar en la tienda de enfrente
 	var gap: float = Sim.SHOPS.jardin.pos.x
 	Props.wall(root, Vector3(gap - 4.0 + 31.0, 6, 1), Vector3((gap - 4.0 - 31.0) / 2, 3, 21.4))
-	Props.wall(root, Vector3(59.0 - gap - 4.0, 6, 1), Vector3((59.0 + gap + 4.0) / 2, 3, 21.4))
+	var shop := Store.AT.x
+	Props.wall(root, Vector3(shop - 6.0 - gap - 4.0, 6, 1), Vector3((shop - 6.0 + gap + 4.0) / 2, 3, 21.4))
+	Props.wall(root, Vector3(59.0 - shop - 6.0, 6, 1), Vector3((59.0 + shop + 6.0) / 2, 3, 21.4))
 	# Por detrás solo se pasa al jardín de casa.
 	Props.wall(root, Vector3(21.0, 6, 1), Vector3(-20.6, 3, -16.6))
 	Props.wall(root, Vector3(49.0, 6, 1), Vector3(34.6, 3, -16.6))

@@ -16,6 +16,8 @@ const PACKER := Vector3(-0.45, 0, 3.12)
 const DOCK := Vector3(3.3, 0.98, 3.05)  # el dron duerme encima del bidón
 const WASHERS: Array[Vector3] = [Vector3(5.95, 0, 0.62), Vector3(6.95, 0, 0.62), Vector3(7.95, 0, 0.62)]
 const COUNTER := Vector3(6.5, 0, 3.55)  # mesa con la contadora
+const TRIMMER := Vector3(1.9, 2.3, -3.2)  # la podadora duerme en su raíl
+const PLANTER := Vector3(2.15, 0, 0.1)
 const TAPE := Vector3(4.2, 0.02, -3.32)
 const SAFE := Vector3(-0.4, 1.8, 3.46)
 const BOOK := Vector3(2.55, 0, 0.55)
@@ -45,6 +47,11 @@ var _clutter: Node3D  # báscula y caja de la mesa de embolsar
 var _laundry: Node3D  # sala de blanqueo; no existe hasta que se compra
 var _plug: Node3D  # ladrillos que tapan su puerta
 var _washers: Array[Node3D] = []
+var _gear: Node3D  # riego, ventiladores y luces: se rehace al comprar algo
+var _gear_is := ""
+var _blades: Array[Node3D] = []
+var _trimmer: Node3D
+var _planter: Node3D
 var _drums: Array[Node3D] = []  # billetes que dan vueltas
 var _glow: Array[OmniLight3D] = []
 var _line: Array[Node3D] = []  # billetes tendidos
@@ -263,7 +270,10 @@ func _draw_crew(dt: float) -> void:
 		var step := who.position.move_toward(to, 3.4 * cellar.helper_speed * dt)
 		who.say.text = _level_text(level)
 		var there := who.position.distance_to(to) < 0.25
-		who.gesture = "pick" if there and h.kind in ["pick", "plant", "water"] else "serve" if there and h.kind == "pack" else ""
+		var why := cellar.stopped() if h.kind == "" else ""
+		if why != "":
+			who.say.text = why
+		who.gesture = "pick" if there and h.kind in ["pick", "plant", "water", "trim"] else "serve" if there and h.kind == "pack" else ""
 		# Se mueve por su cuenta: aquí el dibujo manda y las reglas solo dicen adónde.
 		who.move(to if there else who.position + (step - who.position) * 3.0, dt, PI if h.kind != "pack" else 0.0)
 	if cellar.friend("abuelo") and _grandpa == null:
@@ -371,6 +381,75 @@ func _draw_laundry(now: float, dt: float) -> void:
 	_screen.text = "%d" % (cellar.wash.amount / 100) if on else "0"
 
 
+# Tubos de goteo hasta cada maceta, ventiladores en la pared, y las dos máquinas que se mueven.
+func _draw_tools(now: float, dt: float) -> void:
+	var is_ := str([cellar.up.drip, cellar.up.fan, cellar.up.room, cellar.pot_count()])
+	if is_ != _gear_is:
+		_gear_is = is_
+		if _gear:
+			_gear.free()
+		_gear = Node3D.new()
+		add_child(_gear)
+		_blades.clear()
+		if cellar.up.drip > 0:
+			_build_drip()
+		if cellar.up.fan > 0:
+			var spots: Array[Vector3] = [Vector3(-4.42, 1.95, -1.5)]
+			for i: int in cellar.up.room:
+				spots.append(Vector3(-4.42, 1.95, -6.0 - i * ROOM))
+			for at in spots:
+				for side in cellar.up.fan:
+					var f := Props.make("props/ventilador", _gear, at + Vector3(0, 0, -0.75 * side), PI / 2)
+					_blades.append(Props.make("props/aspas", f, Vector3(0, 0, 0.09)))
+	for b in _blades:
+		b.rotation.z += dt * 17.0
+	for d: Array in [["trimmer", "podadora", TRIMMER], ["planter", "sembradora", PLANTER]]:
+		var n: Node3D = _trimmer if d[0] == "trimmer" else _planter
+		if cellar.up[d[0]] < 1:
+			continue
+		if n == null:
+			n = Props.make("props/" + d[1], self, d[2])
+			if d[0] == "trimmer":
+				_trimmer = n
+			else:
+				_planter = n
+		var job: Dictionary = cellar.get(d[0])
+		var to: Vector3 = d[2]
+		if job.pot >= 0:
+			# La podadora baja del techo; la sembradora rueda por el pasillo.
+			to = POTS[job.pot] + (Vector3(0, 1.75 + 0.06 * sin(now * 9.0), 0) if d[0] == "trimmer" else Vector3(0.1, 0, 0.62))
+		n.position = n.position.move_toward(to, (4.5 if d[0] == "trimmer" else 3.2) * dt)
+		if d[0] == "trimmer":
+			n.rotation.y += dt * (9.0 if job.pot >= 0 and n.position.distance_to(to) < 0.3 else 0.0)
+
+
+func _build_drip() -> void:
+	var black := Props.color(Color(0.05, 0.05, 0.06), 0.45)
+	var blue := Props.color(Color(0.12, 0.30, 0.42), 0.4)
+	Props.box(_gear, Vector3(0.34, 0.62, 0.34), Vector3(-4.2, 0.35, -3.2), blue)
+	var rows := {}
+	for i in cellar.pot_count():
+		var at := POTS[i]
+		rows[at.z] = minf(rows.get(at.z, 9.0), at.x)
+		rows["max%.2f" % at.z] = maxf(rows.get("max%.2f" % at.z, -9.0), at.x)
+		Props.box(_gear, Vector3(0.014, 0.34, 0.014), at + Vector3(0.20, 0.42, -0.24), black)
+		Props.box(_gear, Vector3(0.014, 0.014, 0.22), at + Vector3(0.20, 0.59, -0.14), black)
+		if i < 12:
+			var d := Garden.drops(_gear, at + Vector3(0.20, 0.58, -0.04), false)
+			d.amount = 5
+			d.direction = Vector3.DOWN
+			d.initial_velocity_max = 0.4
+			d.initial_velocity_min = 0.1
+			d.emitting = true
+	for z: Variant in rows:
+		if z is float:
+			var x0 := -4.2
+			var x1: float = rows["max%.2f" % z] + 0.22
+			Props.box(_gear, Vector3(x1 - x0, 0.035, 0.035), Vector3((x0 + x1) / 2, 0.26, z - 0.26), black)
+	var far: float = rows.keys().filter(func(k: Variant) -> bool: return k is float).min()
+	Props.box(_gear, Vector3(0.035, 0.035, absf(far + 1.0)), Vector3(-4.2, 0.26, (far - 1.0) / 2 - 0.26), black)
+
+
 func _draw_machines(dt: float) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
 	_draw_laundry(now, dt)
@@ -381,6 +460,7 @@ func _draw_machines(dt: float) -> void:
 	_packer.position.x = PACKER.x + (sin(now * 55.0) * 0.003 if on else 0.0)
 	_packed.visible = on
 	_packed.position.z = lerpf(0.28, 0.56, cellar.packer_t / Cellar.PACKER_TIME)
+	_draw_tools(now, dt)
 	_drone.visible = cellar.up.cutter > 0
 	if not _drone.visible:
 		return
@@ -455,7 +535,7 @@ func update(dt := 0.0) -> void:
 		v.root.visible = i < cellar.pot_count()
 		var p: Dictionary = cellar.pots[i]
 		v.tag.text = "%s\n%d %%" % [Cellar.PLANTS[p.plant].name, int(p.growth * 100)] if p.plant != "" else "Toca:\n%s" % Cellar.PLANTS[p.want].name if p.want != "" else ""
-		v.light.light_energy = 8.0 if cellar.up.lamp > 0 else 5.0
+		v.light.light_energy = 5.0 + 1.8 * cellar.up.lamp
 		var show: String = "" if p.plant == "" else "p_brote" if p.growth < 0.22 else "p_" + p.plant
 		if show != v.shown:
 			v.shown = show

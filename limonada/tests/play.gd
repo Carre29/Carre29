@@ -502,7 +502,7 @@ func _rivals(s: Sim) -> void:
 	await frames(8)
 	check(not g.visible and main.ui._report.visible, "resultado")
 	await press_button("Seguir")
-	check(not main.ui.busy() and r.challenged, "y a seguir")
+	check(not main.ui.busy() and r.challenges == 1, "y a seguir")
 	s.cellar.up.phone = 1; s.money = 900000
 	await tap(KEY_M)
 	await press_button("Barrio")

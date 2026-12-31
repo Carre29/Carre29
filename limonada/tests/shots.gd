@@ -190,12 +190,52 @@ func _run() -> void:
 			"st_playa", "st_retro", "st_fiesta", "st_magico": s.style = n.trim_prefix("st_"); view(Vector3(0.2, 0, 12.2), Vector3(0.4, 1.2, 7.4)); await frames(10)
 			"agua": s.wear.hand = "pistola_agua"; view(Vector3(-1.4, 0, 7.6), Vector3(-1.7, 0.9, 4.6)); main.hands.squirting = true; Input.action_press("kick"); await frames(30)
 			"bate": s.wear.hand = "bate"; view(Vector3(-1, 0, 8.0), Vector3(-1, 1.2, 12)); main.hands.kick(); await frames(14)
+			"arc0", "arc_maze", "arc_rocks", "arc_bricks", "arc_pong":
+				main.ui.arcade.records = {"maze": 2450, "rocks": 0, "bricks": 880, "pong": 415}; main.ui.arcade.open()
+				if n != "arc0":
+					main.ui.arcade.start(n.trim_prefix("arc_")); await frames(12)
+					for i in 150: main.ui.arcade.game.tick(0.03, Vector2(1 if i % 40 < 20 else -1, -1 if n == "arc_rocks" else 0), i % 12 == 0)
+				await frames(6)
+			"billar", "billar2":
+				s.flat = true; s._add_piece("billiard", [0.4, 0.0, 0.3, 0.0]); s._add_piece("sofa", [-3.4, 0.0, -1.0, PI / 2])
+				main._travel("home"); await frames(4); main.ui._fade.color.a = 0.0; view(HomeView.AT + Vector3(0.4, 0, 2.4), HomeView.AT + Vector3(0.4, 0.8, 0.3)); await frames(4)
+				main._play_pool(s.furni[-2].id); main.pool_game.start("rulo"); main.pool_game.aim = Vector2(1, 0.02).normalized()
+				if n == "billar2":
+					main.pool_game.shoot(Vector2(1, 0.03), 0.95)
+					while main.pool_game.phase == "roll": main.pool_game._process(0.05)
+					main.pool_game.turn = 0; main.pool_game.phase = "aim"; main.pool_game.mine = 1
+				await frames(60)
+			"venta", "local", "local2", "local3", "obrador", "campo", "caja1", "caja2":
+				s.flat = true; s.money = 900000; s.customers.clear(); s._next_happening = 1e9
+				if n != "venta":
+					s.act("store_buy"); main._resume(); var p := s.shop; s.money = 5000000
+					for k in ["menta", "rosa", "gas", "granizado"] + (["sorbete", "tarta"] if n != "caja1" else []): s.act("store_recipe", k)
+					for k in ["machine", "machine", "machine", "rows", "rows", "deco", "deco", "deco"]: s.act("store_up", k)
+					for k in ["clerk", "maker", "farmer", "farmer"]: s.act("store_hire", k)
+					for k in ["menta", "rosa", "gas", "granizado", "sorbete", "tarta"]: p.stock[k] = 5 + k.length()
+					s.glasses = 12; p.lemons = 480; s.special.on = false
+					for i in 4: p.machines[i].merge({"product": ["clasica", "rosa", "granizado", "tarta"][i], "was": ["clasica", "rosa", "granizado", "tarta"][i], "tray": [7, 0, 11, 4][i]}, true)
+					for i in 4: p._spawn(s, 9.0); p.clients[-1].merge({"pos": Store.AT + Vector3(0, 0, 3.6 - i), "path": []}, true); p.clients[-1].state = "queue"
+					for i in 3: s.tick(0.1)
+				main.ui.close_all(); main.ui._fade.color.a = 0.0
+				var O := Store.AT
+				var look: Array = {"venta": [Vector3(-5.5, 0, -7.0), Vector3(-0.5, 1.6, 0)], "local": [Vector3(5.0, 0, -7.5), Vector3(0, 1.8, 0)], "local2": [Vector3(-3.4, 0, 1.0), Vector3(1.0, 1.3, 7.0)], "local3": [Vector3(1.6, 0, 6.3), Vector3(-1.2, 1.2, 0.5)], "obrador": [Vector3(4.6, 0, 9.4), Vector3(-2.6, 1.0, 13.4)], "campo": [Vector3(7.8, 0, 16.4), Vector3(-2.0, 0.9, 23.0)], "caja1": [Vector3(1.9, 0, 6.3), Vector3(1.9, 1.1, 5.0)], "caja2": [Vector3(1.9, 0, 6.3), Vector3(1.9, 1.1, 5.0)]}[n]
+				view(O + look[0], O + look[1]); await frames(50)
+				if n.begins_with("caja"): main.ui.till._tab = "Carta" if n == "caja1" else "Mejoras"; main.ui.till.open(); await frames(4)
+			"cultivo", "cultivo2":
+				if not s.hatch_open: main._trial_start()
+				main.ui.close_all()
+				s.cellar.up.merge({"pot": 6, "room": 1, "helper": 2, "lamp": 3, "drip": 1, "fan": 2, "trimmer": 1, "planter": 1, "cutter": 1, "packer": 1}, true)
+				for i in 16: s.cellar.pots[i] = {"plant": ["azul", "verde", "roja", "globo"][i / 4] if i != 6 else "", "growth": 0.4 + 0.07 * (i % 6), "water": 1.0, "want": "azul", "dry": 0.0, "trim": i < 9}
+				main._travel("cellar"); await frames(3); main.ui.close_all(); main.ui._fade.color.a = 0.0
+				view(CellarView.AT + (Vector3(2.1, 0, 0.6) if n == "cultivo" else Vector3(1.6, 0, -3.4)), CellarView.AT + (Vector3(-2.6, 0.9, -2.6) if n == "cultivo" else Vector3(-2.4, 1.0, -7.0))); await frames(70)
+			"tienda_sotano": s.cellar.cash = 90000; s.cellar.delivered = 9; main.ui.open_terminal("Comprar"); await frames(4)
 			"agrios", "ataque", "duelo", "duelo2", "barrio", "agrios3":
 				s.flat = true; s.hatch_open = true; s.money = 60000; s.cellar.up.phone = 1; s.rival.on = true; s.customers.clear()
 				if n in ["duelo2", "agrios3"]: s.rival.level = 2
 				if n == "ataque": s.rival.attack = {"place": 4, "t": 90.0}; view(Vector3(-6.2, 0, 16.4), Vector3(-8, 1.2, 19.7)); await frames(10)
 				else: view(Vector3(-1.6, 0, 15.2), Garden.RIVAL + Vector3(0, 1.2, 0)); await frames(60)
-				if n == "barrio": s.rival.hold.assign([0.82, 0.7, 0.45, 0.6, 0.0, 0.24]); s.rival.target = 1; main.ui._phone_tab = "Barrio"; main.ui.open_phone(); await frames(10)
+				if n == "barrio": s.rival.hold.assign([0.82, 0.7, 0.45, 0.6, 0.0, 0.24]); s.rival.targets = [1, 4]; main.ui._phone_tab = "Barrio"; main.ui.open_phone(); await frames(10)
 				if n.begins_with("duelo"):
 					s.act("duel_start", "reto"); s.rival.duel.wait = 0.0; await frames(2)
 					for k in 2: s.act("duel_add", s.rival.duel.order[k])

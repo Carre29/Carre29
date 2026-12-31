@@ -346,6 +346,11 @@ func _make_shed() -> void:
 
 
 # Mesita con la jarra especial: el icono dice de qué es.
+## La jarra especial está junto a donde vendes.
+static func jar_at(s: Sim) -> Vector3:
+	return Store.AT + Store.JAR if s.shop.owned else JAR
+
+
 func _make_jar() -> void:
 	_jar_table = Node3D.new()
 	_jar_table.position = JAR
@@ -575,6 +580,7 @@ func _draw_home() -> void:
 			for n: Node3D in get_tree().get_nodes_in_group(g):
 				n.visible = (g == "mudado") == sim.flat
 	_jar_table.visible = sim.cellar.delivered >= Sim.SPECIAL_AFTER
+	_jar_table.position = jar_at(sim)
 	_jar.visible = sim.special.left > 0 and sim.special.on
 	_jar_icon.visible = _jar.visible
 	if _jar.visible:

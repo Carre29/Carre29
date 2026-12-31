@@ -87,10 +87,10 @@ func update(dt: float, action: String, t: float, sim: Sim) -> void:
 		d.emitting = false
 	_drops.squirt.emitting = squirting
 	# Al servir o entregar es la otra persona quien coge las cosas.
-	_arm.visible = action not in ["", "serve", "deliver"]
+	_arm.visible = action not in ["", "serve", "deliver", "store_buy", "store_tray", "store_shelf", "store_glass", "store_serve"]
 	if not _arm.visible:
 		return
-	var tool: String = {"pot_water": "water", "pot_pick": "harvest", "pot_plant": "seed", "pot_trim": "cut", "drop_lemons": "harvest"}.get(action, action)
+	var tool: String = {"pot_water": "water", "pot_pick": "harvest", "pot_plant": "seed", "pot_trim": "cut", "drop_lemons": "harvest", "store_tree": "harvest", "store_drop": "harvest"}.get(action, action)
 	for k: String in _tools:
 		_tools[k].visible = k == tool
 	var pos := Vector3(0.24, -0.27, -0.55)
@@ -138,7 +138,7 @@ func update(dt: float, action: String, t: float, sim: Sim) -> void:
 # Las hojas y las bolsas que llevas se ven abajo a la izquierda.
 func _carry(sim: Sim) -> void:
 	var treat: String = sim.party.hold if sim.party else ""
-	var what := str(sim.hands.leaves, sim.hands.bags, treat)
+	var what := str(sim.hands.leaves, sim.hands.bags, treat, sim.shop.hold)
 	if what == _held_what:
 		return
 	_held_what = what
@@ -151,6 +151,12 @@ func _carry(sim: Sim) -> void:
 				var n := _held.size()
 				if n < 8:
 					_held.append(Props.make("props/" + part[0] + k, self, Vector3(-0.42 + (n % 4) * 0.075, -0.40 + (n / 4) * 0.05, -0.62 + (n % 2) * 0.05), n * 0.7, part[2]))
+	if not sim.shop.hold.is_empty():
+		var n: int = sim.shop.hold.n
+		if n > 1:
+			_held.append(Props.make("props/bandeja", self, Vector3(0.0, -0.47, -0.66), 0.0, 1.0))
+		for i in mini(n, 12):
+			_held.append(Props.make("props/z_" + sim.shop.hold.k, self, Vector3(-0.165 + (i % 4) * 0.11, -0.455, -0.76 + (i / 4) * 0.11) if n > 1 else Vector3(0.24, -0.36, -0.52), i * 1.1, 1.0 if n > 1 else 1.2))
 	if treat != "":
 		var model: String = {"limonada": "vaso", "hamburguesa": "hamburguesa"}.get(treat, "b_" + treat)
 		_held.append(Props.make("props/" + model, self, Vector3(0.24, -0.34, -0.52), 0.4, 1.25))

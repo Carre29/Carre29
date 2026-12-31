@@ -167,6 +167,8 @@ func _remove(id: int) -> void:
 func _build(f: Dictionary) -> Node3D:
 	var d: Dictionary = Sim.HOME[f.k]
 	var n := Props.make("props/m_" + d.model, self, Vector3(f.x, f.y, f.z), f.r)
+	if f.k == "billiard":
+		Props.make("props/billar_bolas", n).name = "Bolas"
 	if not d.has("flat") and not d.has("wall"):
 		Props.wall(n, Vector3(d.size.x, 1.2, d.size.y), Vector3(0, 0.6, 0))
 	return n
@@ -184,6 +186,12 @@ static func _lamp_of(k: String) -> Light3D:
 	o.light_energy = def[2]
 	o.omni_range = def[3]
 	return o
+
+
+## Quita o pone las bolas de adorno mientras se juega.
+func pool_balls(id: int, on: bool) -> void:
+	if _made.has(id):
+		_made[id].node.get_node("Bolas").visible = on
 
 
 ## Mueble en el aire mientras se coloca: verde si cabe, rojo si no.

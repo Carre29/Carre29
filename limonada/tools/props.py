@@ -752,10 +752,11 @@ legs(2.3,1.24,.68,'T_veta',.07); box((2.42,1.36,.16),(0,0,.74),'T_veta',.03); bo
 for s in(-1,1): box((2.42,.13,.09),(0,s*.615,.86),'T_veta',.025); box((.13,1.36,.09),(s*1.145,0,.86),'T_veta',.025); box((2.06,.03,.035),(0,s*.535,.85),'felt',.006); box((.03,1.0,.035),(s*1.065,0,.85),'felt',.006)
 for x in(-1.05,0,1.05):
     for s in(-1,1): cyl(.055,.10,(x,s*.53,.866),'black',n=16)
+save('m_billar')
 k=0
 for r_ in range(4):
     for i in range(r_+1): ball(.028,(.45+r_*.05,(i-r_/2)*.058,.863),['wine','wlemon','navy','olive','terra','black'][k%6],n=12); k+=1
-ball(.028,(-.55,.05,.863),'offw',n=12); tube([(-.95,-.22,.846),(.18,.10,.846)],.011,'T_veta',8,.006); save('m_billar')
+ball(.028,(-.55,.05,.863),'offw',n=12); tube([(-.95,-.22,.846),(.18,.10,.846)],.011,'T_veta',8,.006); save('billar_bolas')
 box((1.30,.42,1.02),(0,0,.53),'T_veta',.012); box((1.40,.54,.05),(0,-.02,1.065),'T_veta',.012); [box((.38,.02,.72),(x,-.215,.55),'T_veta',.012) for x in(-.42,0,.42)]; tube([(-.62,-.30,.16),(.62,-.30,.16)],.016,'brass')
 for i,c in enumerate(('olive','leather','navy','terra','wlemon')): lathe([(.036,0),(.038,.16),(.014,.22),(.014,.29)],(-.48+i*.10,.08,1.09),c,14)
 for i in range(3): lathe([(.030,0),(.036,.09),(.034,.09),(.028,.01)],(.18+i*.10,.06,1.09),'clear',14)
@@ -830,3 +831,56 @@ for k in range(7):
 ball(.075,(0,0,.13),'rasp',(1,1,1.4))
 for a in range(0,360,72): leafm((0,0,.265),(math.cos(math.radians(a)),math.sin(math.radians(a)),.25),.09,.035,'fina','leafg',.5)
 save('ing_frambuesa')
+
+# --- máquinas del cultivo (versión 20)
+box((.62,.10,.62),(0,0,0),'iron',.03); lathe([(.255,-.03),(.285,-.03),(.285,.06),(.255,.06)],(0,-.05,0),'inox',32,(90,0,0)); box((.10,.22,.10),(0,.12,-.16),'iron',.01)
+for r in(.09,.165,.235): tube([(r*math.cos(a),-.115,r*math.sin(a)) for a in [i*math.pi/14 for i in range(29)]],.005,'inox',6)
+for a in(0,45,90,135): c,s=math.cos(math.radians(a)),math.sin(math.radians(a)); tube([(-.27*c,-.115,-.27*s),(.27*c,-.115,.27*s)],.005,'inox',6)
+save('ventilador')
+cyl(.05,.05,(0,0,0),'black',(90,0,0),16)
+for a in range(0,360,72): c,s=math.cos(math.radians(a)),math.sin(math.radians(a)); box((.17,.012,.095),(.125*c,0,.125*s),'dirty',.004,(22,-a,0))
+save('aspas')
+cyl(.018,.9,(0,0,.55),'iron',n=12); box((.26,.20,.13),(0,0,.10),'olive',.03); box((.10,.01,.04),(0,-.104,.12),'ledg',.002); cyl(.045,.10,(0,0,0),'inox',n=16)
+for a in range(0,360,90): c,s=math.cos(math.radians(a)),math.sin(math.radians(a)); box((.24,.035,.008),(.13*c,.13*s,-.05),'chrome',.002,(12,0,a))
+save('podadora')
+box((.44,.62,.16),(0,0,.22),'olive',.03); [cyl(.095,.06,(sx*.23,sy*.21,.095),'black',(0,90,0),18) for sx in(-1,1) for sy in(-1,1)]; lathe([(.05,0),(.15,.16),(.17,.30),(.16,.30),(.14,.17),(.04,.02)],(0,.10,.32),'inox',24); cyl(.150,.03,(0,.10,.57),'T_soil'); tube([(0,-.10,.36),(0,-.28,.62),(0,-.46,.60),(0,-.52,.46)],.022,'iron'); cyl(.035,.09,(0,-.52,.43),'chrome',n=14); box((.10,.02,.05),(.10,-.315,.25),'ledg',.004)
+save('sembradora')
+
+# --- La Limonería
+C.update({'jclasica':(.86,.62,.10,.25,0),'jmenta':(.24,.50,.13,.25,0),'jrosa':(.78,.15,.17,.25,0),'jgas':(.70,.76,.42,.2,0),'jgran':(.95,.78,.22,.7,0),'jsorb':(.95,.86,.52,.7,0),'jtarta':(.88,.50,.05,.35,0),'crust':(.45,.24,.08,.85,0),'teal':(.02,.13,.12,.5,0),'cream':(.62,.55,.42,.6,0)})
+def vaso(m,r=.034,h=.12,fill=.88): lathe([(r*.8,0),(r,h),(r*.93,h),(r*.74,.006)],(0,0,0),'clear',18); lathe([(1e-5,.006),(r*.74,.006),(r*.74+(r*.93-r*.74)*fill,h*fill),(1e-5,h*fill)],(0,0,0),m,18)
+def paja(c,h=.17): tube([(.008,0,.02),(-.012,.008,h)],.0035,c,6)
+def rodaja(x,z): cyl(.022,.004,(x,0,z),'wlemon',(90,0,20),18); cyl(.017,.0045,(x,0,z),'offw',(90,0,20),18)
+vaso('jclasica'); paja('wine'); rodaja(.034,.122); save('z_clasica')
+vaso('jmenta'); paja('offw')
+for a in(0,120,240): leafm((0,0,.108),(math.cos(math.radians(a)),math.sin(math.radians(a)),.7),.04,.022,'ancha','leafg',.3)
+save('z_menta')
+vaso('jrosa'); paja('offw'); ball(.014,(.026,0,.122),'berry',(1,1,1.2)); save('z_rosa')
+lathe([(.028,0),(.031,.01),(.031,.085),(.013,.118),(.013,.145)],(0,0,0),'clear',18); lathe([(1e-5,.006),(.028,.006),(.028,.084),(.011,.112),(1e-5,.112)],(0,0,0),'jgas',18); cyl(.0155,.012,(0,0,.150),'wine',n=16); lathe([(.0318,.03),(.0318,.07)],(0,0,0),'cream',18); save('z_gas')
+vaso('jgran',.038,.11,1.0); ball(.036,(0,0,.108),'jgran',(1,1,.8)); paja('ledr',.19); save('z_granizado')
+lathe([(.022,0),(.024,.004),(.006,.012),(.006,.045),(.036,.085),(.034,.085),(.004,.05)],(0,0,0),'clear',18); ball(.031,(0,0,.092),'jsorb'); ball(.022,(.008,0,.122),'jsorb'); leafm((0,0,.135),(.4,.3,.6),.035,.018,'ancha','leafg',.3); save('z_sorbete')
+import math as _m
+w=[(0,0)]+[(.10*_m.cos(_m.radians(a)),.10*_m.sin(_m.radians(a))) for a in range(-24,25,8)]
+def pie(z0,z1,m,k=1.0): n=len(w); v=[(x*k,y*k,z0) for x,y in w]+[(x*k,y*k,z1) for x,y in w]; link(mesh(v,[tuple(range(n))[::-1],tuple(range(n,2*n))]+[(i,(i+1)%n,n+(i+1)%n,n+i) for i in range(n)]),'pie',m)
+cyl(.075,.006,(.05,0,.003),'offw',n=24); pie(.006,.018,'crust',1.05); pie(.018,.045,'jtarta'); pie(.045,.058,'offw',.98); ball(.010,(.075,0,.064),'offw'); save('z_tarta')
+# máquina del obrador: bancada, depósito de cristal, prensa, mandos y bandeja
+box((1.55,.75,.86),(0,0,.46),'inox',.02); box((1.60,.80,.05),(0,0,.90),'inox',.01); box((1.45,.02,.22),(0,-.385,.72),'iron',.004); box((.26,.01,.12),(-.45,-.400,.72),'ledg',.002); [cyl(.024,.03,(-.05+i*.11,-.405,.72),c,(90,0,0),14) for i,c in enumerate(('ledr','wlemon','black','black'))]; box((1.5,.70,.06),(0,.02,.03),'black',.004)
+lathe([(.20,0),(.22,.02),(.22,.60),(.20,.62)],(-.48,.12,.93),'clear',28); cyl(.235,.06,(-.48,.12,1.57),'inox',n=28); cyl(.235,.05,(-.48,.12,.945),'inox',n=28); tube([(-.48,.12,1.60),(-.48,.12,1.78),(.12,.12,1.78),(.12,.12,1.52)],.030,'inox')
+box((.46,.42,.50),(.12,.12,1.28),'teal',.03); box((.34,.02,.10),(.12,-.095,1.40),'offw',.004); cyl(.05,.16,(.12,.10,1.00),'chrome',n=16); lathe([(.10,0),(.24,.20),(.235,.20),(.09,.01)],(.12,.12,1.53),'inox',26)
+[ball(.045,(.12+.10*math.cos(a),.12+.10*math.sin(a),1.70),'wlemon',(1,1.15,1)) for a in(0,1.3,2.5,3.8,5.1)]
+box((.46,.42,.02),(.52,-.10,.935),'black',.006); [box((.46,.015,.03),(.52,-.10+s*.205,.955),'black',.003) for s in(-1,1)]; save('maquina_zumo')
+box((.44,.32,.020),(0,0,.01),'black',.005); [box((.44,.015,.03),(0,s*.155,.03),'black',.003) for s in(-1,1)]; save('bandeja')
+# caja registradora
+box((.36,.34,.12),(0,0,.06),'teal',.02); box((.34,.22,.10),(0,.05,.16),'teal',.02,(-14,0,0)); box((.24,.02,.14),(0,.13,.27),'black',.01,(-10,0,0)); box((.20,.004,.10),(0,.118,.27),'tvon',.002,(-10,0,0))
+for i in range(4):
+    for k in range(3): box((.035,.025,.012),(-.10+i*.055,-.06+k*.045,.205+k*.012),'cream',.004,(-14,0,0))
+save('caja_reg')
+# nevera de productos (abierta por delante), mostrador, cartel de venta y mesa de terraza
+box((1.18,.04,2.0),(0,.26,1.0),'dirty',.006); [box((.04,.54,2.0),(s*.57,0,1.0),'teal',.008) for s in(-1,1)]; box((1.18,.56,.16),(0,0,.08),'teal',.01); box((1.18,.56,.20),(0,0,1.98),'teal',.01); box((1.06,.02,.10),(0,-.275,1.98),'cream',.004)
+for z in(.55,.98,1.41): box((1.10,.48,.018),(0,0,z),'clear',.003); box((1.10,.012,.03),(0,-.24,z),'inox',.003)
+box((1.0,.03,.02),(0,-.20,1.865),'bulb',.002); save('nevera_tienda')
+box((6.0,.62,.95),(0,0,.475),'T_veta',.01); box((6.2,.76,.06),(0,0,.98),'cream',.012); [box((.92,.02,.70),(-2.5+i*1.0,-.315,.50),'teal',.012) for i in range(6)]; box((6.0,.02,.10),(0,-.30,.06),'black',.003); save('mostrador')
+[box((.09,.09,2.6),(s*.85,0,1.3),'T_veta',.01) for s in(-1,1)]; box((1.95,.05,1.15),(0,-.06,1.85),'offw',.01); box((1.95,.02,.36),(0,-.09,2.24),'wine',.004); save('cartel_venta')
+cyl(.36,.03,(0,0,.74),'cream',n=30); cyl(.03,.72,(0,0,.37),'iron',n=14); cyl(.20,.02,(0,0,.01),'iron',n=24)
+for a in(0,180): x=.62*math.cos(math.radians(a)); cyl(.17,.03,(x,0,.47),'teal',n=24); cyl(.018,.46,(x,0,.23),'iron',n=10); cyl(.13,.015,(x,0,.008),'iron',n=20)
+save('mesa_tienda')
