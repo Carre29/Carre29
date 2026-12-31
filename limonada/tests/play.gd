@@ -441,6 +441,60 @@ func _drag(a: Vector3, b: Vector3, steps := 8) -> void:
 	for i in steps: await _mouse_at(a.lerp(b, (i + 1.0) / steps))
 	await _mouse_at(b, -1)
 
+func _over(i: int, press := 0, button := MOUSE_BUTTON_LEFT, held := false) -> void:
+	var v: FactoryView = main.factory_view
+	var p := v.camera.unproject_position(v.to_global(FactoryView.spot(i)))
+	var e: InputEventMouse
+	if press == 0:
+		e = InputEventMouseMotion.new()
+		e.button_mask = MOUSE_BUTTON_MASK_LEFT if held else 0
+	else:
+		e = InputEventMouseButton.new()
+		e.button_index = button; e.pressed = press > 0
+	e.position = p; e.global_position = p
+	Input.parse_input_event(e)
+	await frames(2)
+
+## El taller: comprar, entrar y diseñar desde arriba.
+func _workshop(s: Sim) -> void:
+	await stand_at(Garden.LAPTOP + Vector3(0, -0.76, -1.2), Garden.LAPTOP + Vector3(0, 0.15, 0))
+	await tap(KEY_E)
+	await press_button("Mi casa")
+	await press_button("Comprar\n" + Sim.euros(Sim.WORKSHOP))
+	check(s.workshop and main.garden._shutter.visible, "comprar el taller")
+	await tap(KEY_ESCAPE)
+	await stand_at(Garden.WORKSHOP + Vector3(0, 0, -1.6), Garden.WORKSHOP + Vector3(0, 1.2, -0.2))
+	await tap(KEY_E, 0.5)
+	check(main.where == "factory", "entrar por la persiana")
+	s.store = 6
+	await create_timer(17.0).timeout
+	check(main.factory_view._items.size() >= 2 and s.factory.sold >= 1 and main.factory_view._nodes[Factory.cell(3, 2)] != null, "las cosas corren por las cintas")
+	await stand_at(FactoryView.AT + FactoryView.PANEL * Vector3(1, 0, 1) + Vector3(0, 0, -1.4), FactoryView.AT + FactoryView.PANEL)
+	await tap(KEY_E)
+	await create_timer(1.1).timeout
+	var v: FactoryView = main.factory_view
+	check(v.active() and v.camera.current and v._ui.visible, "ver los planos desde arriba")
+	var f := s.factory
+	await click(v._buttons.cinta)
+	var a := Factory.cell(1, 4)
+	await _over(a); await _over(a, 1)
+	for k in [Factory.cell(2, 4), Factory.cell(3, 4), Factory.cell(3, 5)]: await _over(k, 0, MOUSE_BUTTON_LEFT, true)
+	await _over(Factory.cell(3, 5), -1)
+	check([Factory.cell(1, 4), Factory.cell(2, 4), Factory.cell(3, 4), Factory.cell(3, 5)].map(func(i: int) -> int: return f.cells[i].get("dir", -1)) == [1, 1, 2, 2], "arrastrar dibuja el camino de cintas")
+	await click(v._buttons.prensa)
+	var b := Factory.cell(5, 5)
+	await tap(KEY_R)
+	await _over(b); await _over(b, 1); await _over(b, -1)
+	check(f.cells[b].type == "prensa" and v._ghost != null, "colocar una exprimidora girada")
+	await _over(b, 1, MOUSE_BUTTON_RIGHT); await _over(b, -1, MOUSE_BUTTON_RIGHT)
+	check(f.cells[b].is_empty(), "clic derecho la quita")
+	await tap(KEY_ESCAPE)
+	await create_timer(1.1).timeout
+	check(not v.active() and main.camera.current and not main.ui.busy(), "volver")
+	await stand_at(FactoryView.AT + FactoryView.ENTRY, FactoryView.AT + FactoryView.EXIT)
+	await tap(KEY_E, 0.5)
+	check(main.where == "" and main.player.position.z < -13.0, "salir por detrás de la casa")
+
 func _extras(s: Sim) -> void:
 	var c := s.cellar
 	var V := CellarView
@@ -464,6 +518,7 @@ func _extras(s: Sim) -> void:
 	await tap(KEY_E); await tap(KEY_ESCAPE)
 	await tap(KEY_V)
 	check(not main.me.visible and main.camera.current and main.hands.visible, "y V vuelve")
+	await _workshop(s)
 	# Encargos por carta
 	s.jobs = [{"id": 990, "who": "Club de petanca", "text": "Final del torneo.", "kind": "", "n": 20, "given": 0, "pay": 5000, "days": 2, "until": 0, "accepted": false, "auto": false}]
 	await stand_at(Garden.MAILBOX + Vector3(0, 0, 1.4), Garden.MAILBOX + Vector3(0, 1.0, 0))

@@ -61,6 +61,7 @@ var _style: Node3D
 var _style_now := ""
 var _tapes: Array[Node3D] = []
 var _mail: Sprite3D
+var _shutter: Node3D
 
 
 func _ready() -> void:
@@ -72,6 +73,12 @@ func _ready() -> void:
 	_make_shed()
 	_make_rain()
 	_make_jar()
+	_shutter = Node3D.new()
+	_shutter.position = WORKSHOP
+	_shutter.rotation.y = PI
+	add_child(_shutter)
+	Props.make("props/persiana", _shutter)
+	Scenery._poster(_shutter, Vector3(0, 1.75, 0.10), 0.0, "TALLER", Color(0.12, 0.30, 0.55), Color(0.97, 0.94, 0.84), 44)
 	_mail = icon(self, MAILBOX + Vector3(0, 1.75, 0), 0.40)
 	for at in TAPES:
 		_tapes.append(make_tape(self, at))
@@ -346,6 +353,7 @@ func _make_jar() -> void:
 
 
 # Lo que se compra para el jardín: [modelo, sitio, giro, tamaño, hueco].
+const WORKSHOP := Vector3(0.6, 0, -12.62)  # persiana en la parte de atrás de la casa
 const MAILBOX := Vector3(9.4, 0, 7.05)
 const STYLE_AT := Vector3(-1.35, 0, 7.85)
 # Las cuatro cintas de arriba; la quinta está en el sótano.
@@ -458,6 +466,7 @@ func update(dt: float) -> void:
 	_juicer.visible = sim.up.juicer > 0
 	_juicer.rotation.z = sin(now * 50) * 0.008 if sim.juicer_running() else 0.0
 	_draw_home()
+	_shutter.visible = sim.workshop
 	show_icon(_mail, "carta" if sim.jobs.any(func(j: Dictionary) -> bool: return not j.accepted) else "", now)
 	_draw_shelf()
 	_draw_security(now)

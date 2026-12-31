@@ -21,6 +21,7 @@ var save_path := TRIAL_PATH if trial else SAVE_PATH
 var cellar_view := CellarView.new()
 var home_view := HomeView.new()
 var pack_game := PackGame.new()
+var factory_view := FactoryView.new()
 var me := Person.create("jugador")  # tu personaje, para verte por fuera
 var outside_view := false
 var _far_cam := Camera3D.new()
@@ -32,10 +33,10 @@ var hands := Hands.new()
 var player := CharacterBody3D.new()
 var camera := Camera3D.new()
 var pack_pick := ""
-var where := ""  # "" en la calle, "cellar" en el sótano, "home" en tu casa
+var where := ""  # "" en la calle, "cellar" en el sótano, "home" en tu casa, "factory" en el taller
 var inside: bool:
 	get: return where != ""
-var _envs := {"": null, "cellar": CellarView.environment(), "home": HomeView.environment()}
+var _envs := {"": null, "cellar": CellarView.environment(), "home": HomeView.environment(), "factory": FactoryView.environment()}
 var _job := {}  # acción en marcha: {thing, t, time, anim}
 var _released := true  # hay que soltar la tecla antes de repetir
 var _press := 0  # pasos hechos al exprimir a mano
@@ -64,6 +65,11 @@ func _ready() -> void:
 	pack_game.done.connect(func(plant: String, n: int, clean: bool) -> void: _act("pack_many", [plant, n, clean]))
 	pack_game.closed.connect(_leave_table)
 	add_child(pack_game)
+	factory_view.sim = sim
+	factory_view.sounds = sounds
+	factory_view.ask = _act
+	factory_view.closed.connect(_leave_table)
+	add_child(factory_view)
 	add_child(me)
 	me.hide()
 	ui.sim = sim
@@ -202,12 +208,15 @@ func _travel(to: String) -> void:
 		"cellar":
 			player.position = CellarView.AT + CellarView.ENTRY
 			player.rotation.y = 0.9
+		"factory":
+			player.position = FactoryView.AT + FactoryView.ENTRY
+			player.rotation.y = 0.0
 		"home":
 			player.position = HomeView.AT + HomeView.ENTRY
 			player.rotation.y = 0.55
 		_:
-			player.position = Garden.HATCH + Vector3(-0.2, 0.02, 1.35) if from == "cellar" else Vector3(3.6, 0.02, -2.9)
-			player.rotation.y = PI
+			player.position = Garden.HATCH + Vector3(-0.2, 0.02, 1.35) if from == "cellar" else Garden.WORKSHOP + Vector3(0, 0.02, -1.3) if from == "factory" else Vector3(3.6, 0.02, -2.9)
+			player.rotation.y = PI if from != "factory" else 0.0
 	camera.rotation.x = -0.1
 	camera.environment = _envs[to]
 	for sun: Node3D in get_tree().get_nodes_in_group("sol"):
@@ -228,6 +237,16 @@ func _sit_at_table() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
+# Ver el taller desde arriba y mover sus piezas.
+func _design() -> void:
+	_set_view(false)
+	ui.packing = true
+	ui.prompt("")
+	hands.hide()
+	factory_view.open(camera)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
 func _leave_table() -> void:
 	ui.packing = false
 	cellar_view.playing = false
@@ -239,6 +258,9 @@ func _leave_table() -> void:
 func _resume() -> void:
 	if pack_game.active():
 		pack_game.close()
+		return
+	if factory_view.active():
+		factory_view.close()
 		return
 	ui.close_all()
 	garden.talking = false
@@ -286,6 +308,8 @@ func _process(dt: float) -> void:
 		cellar_view.update(dt)
 	elif where == "home":
 		home_view.update(dt)
+	elif where == "factory":
+		factory_view.update(dt)
 	# Lo que marca el móvil: peligro en el sitio del comprador más cercano.
 	ui.signal_level = _phone_signal()
 	if _intro == null:
@@ -309,7 +333,7 @@ func _things() -> Array[Dictionary]:
 		out.append({"key": "start", "pos": Sim.STAND + Vector3(0, 0.8, 0), "action": "start", "arg": null, "label": "Empezar tu negocio", "time": 0.3})
 		return out
 	if inside:
-		return _cellar_things() if where == "cellar" else _home_things()
+		return _cellar_things() if where == "cellar" else _home_things() if where == "home" else _factory_things()
 	if not sim.hands.box.is_empty():
 		return _box_things()
 	for b: Dictionary in sim.boxes:
@@ -356,6 +380,8 @@ func _things() -> Array[Dictionary]:
 	out.append({"key": "laptop", "pos": Garden.LAPTOP + Vector3(0, 0.15, 0), "action": "ui_net", "arg": null, "label": "Usar el portátil", "time": 0.0})
 	for k: String in Sim.SHOPS:
 		out.append({"key": "shop_" + k, "pos": Sim.shop_point(k, Vector3(0, 1.3, -1.0)), "action": "ui_shop", "arg": k, "label": "Comprar en %s" % Sim.SHOPS[k].name, "time": 0.0})
+	if sim.workshop:
+		out.append({"key": "workshop", "pos": Garden.WORKSHOP + Vector3(0, 1.2, -0.2), "action": "factory", "arg": null, "label": "Entrar en el taller", "time": 0.2})
 	if sim.flat:
 		out.append({"key": "home", "pos": Garden.PORCH + Vector3(0, 1.0, -0.3), "action": "enter", "arg": null, "label": "Entrar en tu casa", "time": 0.2})
 	else:
@@ -434,6 +460,11 @@ func _jar_things() -> Array[Dictionary]:
 	elif fits.size() > 1:
 		item.merge({"action": "ui_jar", "label": "Hacer limonada especial", "time": 0.0}, true)
 	return [item] as Array[Dictionary]
+
+
+func _factory_things() -> Array[Dictionary]:
+	return [{"key": "plans", "pos": FactoryView.AT + FactoryView.PANEL, "action": "ui_design", "arg": null, "label": "Diseñar la fábrica", "time": 0.0},
+		{"key": "leave", "pos": FactoryView.AT + FactoryView.EXIT, "action": "leave", "arg": null, "label": "Salir", "time": 0.2}] as Array[Dictionary]
 
 
 func _home_things() -> Array[Dictionary]:
@@ -602,6 +633,8 @@ func _finish(t: Dictionary) -> void:
 		"ui_bed": _act("sleep", "home")
 		"down": _travel("cellar")
 		"enter": _travel("home")
+		"factory": _travel("factory")
+		"ui_design": _design()
 		"up", "leave": _travel("")
 		_:
 			_act(t.action, t.arg)
@@ -807,6 +840,9 @@ func _on_event(kind: String, data: Dictionary) -> void:
 			_save()
 		"washed":
 			ui.toast("Blanqueo terminado: %s en tu cuenta" % Sim.euros(data.amount), good, 5.0)
+			_save()
+		"workshop":
+			ui.toast("¡Ya tienes taller! La persiana está detrás de tu casa", good, 8.0)
 			_save()
 		"letter": ui.toast("Tienes carta de %s" % data.who, good, 5.0)
 		"job_done":

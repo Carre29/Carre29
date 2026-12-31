@@ -702,7 +702,7 @@ func _sold_here(item: String) -> bool:
 
 # Se rehace solo cuando cambia algo, para no quitar un botón a mitad de un clic.
 func _draw_shop() -> void:
-	var now := str([_where, _tab, _selected, _cart, sim.money, sim.price, sim.lemons >= 5, sim.up, sim.staff, sim.boxes.size(), sim.parcels.size(), sim.hands.box, sim.store, sim.shipped, sim.flat, sim.home, sim.jobs, sim.glasses if _tab == MAIL_TAB else 0, sim.style, sim.styles, sim.closet, sim.wear, sim.today.get("boxes", 0), _stock() if _tab == STOCK_TAB else null])
+	var now := str([_where, _tab, _selected, _cart, sim.money, sim.price, sim.lemons >= 5, sim.up, sim.staff, sim.boxes.size(), sim.parcels.size(), sim.hands.box, sim.store, sim.shipped, sim.flat, sim.home, sim.workshop, sim.jobs, sim.glasses if _tab == MAIL_TAB else 0, sim.style, sim.styles, sim.closet, sim.wear, sim.today.get("boxes", 0), _stock() if _tab == STOCK_TAB else null])
 	if now == _shop_shown or (_shop_shown != "" and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
 		return
 	_shop_shown = now
@@ -996,6 +996,22 @@ func _draw_house(parent: Node) -> void:
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	else:
 		_label(v, "Una casa bonita da buena fama. Con lo que tienes, no bajará de " + ("%.1f" % sim.fame_floor()).replace(".", ","), 17, GREY)
+	if sim.flat:
+		var shop_ := PanelContainer.new()
+		shop_.add_theme_stylebox_override("panel", _style(Color("e3f1e2") if sim.workshop else Color("fff6d6"), 10, 20, 12))
+		v.add_child(shop_)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 20)
+		shop_.add_child(row)
+		_picture(row, "f_prensa", Vector2(110, 90))
+		var words := VBoxContainer.new()
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(words)
+		_label(words, "El taller: tu propia fábrica", 23)
+		_wrapped(words, "Detrás de tu casa. Coloca cintas y máquinas para convertir las cajas de limones en botellas que se venden solas. Viene con una cadena pequeña ya montada.", 16, GREY, 640)
+		var get_ := _button(row, "Ya es tuyo" if sim.workshop else "Comprar\n%s" % Sim.euros(Sim.WORKSHOP), func() -> void: request.emit("workshop", null))
+		get_.disabled = sim.workshop or sim.money < Sim.WORKSHOP
+		get_.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for group: Array in [["Para la casa", "in"], ["Para el jardín", "out"]]:
 		_label(v, group[0] if sim.flat else group[0] + " (cuando te mudes)", 21)
 		var grid := GridContainer.new()

@@ -179,6 +179,23 @@ func _run() -> void:
 			"st_playa", "st_retro", "st_fiesta", "st_magico": s.style = n.trim_prefix("st_"); view(Vector3(0.2, 0, 12.2), Vector3(0.4, 1.2, 7.4)); await frames(10)
 			"agua": s.wear.hand = "pistola_agua"; view(Vector3(-1.4, 0, 7.6), Vector3(-1.7, 0.9, 4.6)); main.hands.squirting = true; Input.action_press("kick"); await frames(30)
 			"bate": s.wear.hand = "bate"; view(Vector3(-1, 0, 8.0), Vector3(-1, 1.2, 12)); main.hands.kick(); await frames(14)
+			"taller", "planos", "planos2":
+				s.flat = true; s.workshop = true; s.store = 9; s.up.flavor = 1; s.herbs[0].stock = 50; s.money = 120000
+				var f := s.factory
+				var row := ["tolva", "divisor", "prensa", "cinta", "mezcla", "embotella", "cinta", "etiqueta", "cinta", "salida"]
+				for k in 10: f.cells[Factory.cell(k, 2)] = Factory.make(row[k], 1)
+				for p: Array in [[1, 3, "cinta", 1], [2, 3, "prensa", 1], [3, 3, "cinta", 0]]: f.cells[Factory.cell(p[0], p[1])] = Factory.make(p[2], p[3])
+				if n == "planos2": f.cells[Factory.cell(3, 3)].dir = 2
+				for i in 420: f.tick(0.1, s)
+				main._travel("factory"); main.ui._fade.color.a = 0.0
+				view(FactoryView.AT + Vector3(-4.2, 0, 3.9), FactoryView.AT + Vector3(0.6, 0.5, -0.6)); await frames(10)
+				if n != "taller":
+					view(FactoryView.AT + Vector3(2.2, 0, 3.9), FactoryView.AT + FactoryView.PANEL); await frames(2)
+					main._design(); await frames(60)
+					main.factory_view._hover = Factory.cell(5, 4) if n == "planos" else Factory.cell(3, 3)
+					if n == "planos": main.factory_view._choose("mezcla")
+					await frames(4)
+			"persiana": s.flat = true; s.workshop = true; view(Vector3(2.8, 0, -15.8), Garden.WORKSHOP + Vector3(0, 1.4, 0)); await frames(10)
 			"correo":
 				s.up.flavor = 1; s.glasses = 13
 				s.jobs = [{"id": 1, "who": "Marta y Luis", "text": Sim.LETTERS[0][1], "kind": "", "n": 40, "given": 18, "pay": 12000, "days": 3, "until": 3, "accepted": true, "auto": true}, {"id": 2, "who": "Club de petanca", "text": Sim.LETTERS[2][1], "kind": "0", "n": 20, "given": 0, "pay": 7500, "days": 2, "until": 0, "accepted": false, "auto": false}, {"id": 3, "who": "Cine de verano", "text": Sim.LETTERS[6][1], "kind": "box", "n": 3, "given": 0, "pay": 8500, "days": 1, "until": 0, "accepted": false, "auto": false}]

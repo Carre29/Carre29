@@ -6,7 +6,7 @@ extends RefCounted
 
 signal event(kind: String, data: Dictionary)
 
-const SAVE_VERSION := 11
+const SAVE_VERSION := 12
 
 # --- Equilibrio ---
 const DAY_TIME := 900.0  # segundos con la calle abierta, de 9 a 21 h
@@ -81,6 +81,7 @@ const CLOTHES := {
 	"pistola_agua": {"name": "Pistola de agua", "desc": "Riega de lejos y moja a quien quieras. Con la tecla de la patada.", "cost": 6000, "slot": "hand"},
 	"bate": {"name": "Bate de goma", "desc": "Como la patada, pero salen volando.", "cost": 8000, "slot": "hand"},
 }
+const WORKSHOP := 80000  # el taller, detrás de tu casa
 const HOME_FAME := 0.2  # fama mínima que da cada cosa de la casa
 const SLEEP_FROM := 18.0  # hora a la que ya puedes terminar el día
 const CRATE_MAX := 150  # limones que caben junto a la mesa
@@ -200,6 +201,8 @@ var hands := {"lemons": 0, "box": {}, "bags": {}, "leaves": {}}
 var boxes: Array = []  # {id, pos, items} en el suelo
 var parcels: Array = []  # cajas pagadas que aún no han llegado
 var cellar: Cellar
+var workshop := false
+var factory := Factory.new()
 
 # Personas y vehículos: no se guardan, vuelven a aparecer solos.
 var customers: Array[Dictionary] = []
@@ -261,6 +264,8 @@ func tick(dt: float) -> void:
 		event.emit("rescue", {})
 	_tick_juicer(dt)
 	_tick_jobs()
+	if workshop:
+		factory.tick(dt, self)
 	_tick_happening(dt)
 	_tick_customers(dt)
 	_tick_thief(dt)
@@ -1211,6 +1216,18 @@ func act(action: String, arg: Variant = null) -> String:
 			return _pick_herb(arg)
 		"job_yes", "job_no", "job_auto", "job_give":
 			return _job_act(action, arg)
+		"workshop":
+			if not flat:
+				return "Primero necesitas tu casa"
+			if workshop or money < WORKSHOP:
+				return "Te faltan %s" % euros(WORKSHOP - money)
+			money -= WORKSHOP
+			today.spent += WORKSHOP
+			workshop = true
+			factory.starter()
+			event.emit("workshop", {})
+		"fac_place", "fac_remove":
+			return factory.act(action, arg, self) if workshop else "Todavía no tienes taller"
 		"style":
 			return _choose_style(arg)
 		"wear":
@@ -1585,6 +1602,7 @@ func goal() -> String:
 	if cellar.delivered >= 2 and cellar.up.phone == 0: return "Compra un móvil en el mercado negro (%s)" % euros(Cellar.MARKET.phone.cost[0])
 	if family == 2 and not flat and (money > DREAM / 3 or cellar.delivered >= 15): return "Ahorra %s para mudarte (portátil, Mi casa)" % euros(DREAM)
 	if flat and not home.has("bed"): return "Entra en tu casa y compra una cama de verdad"
+	if flat and home.has("bed") and not workshop and money > WORKSHOP / 3: return "Ahorra %s para un taller y monta tu fábrica (portátil, Mi casa)" % euros(WORKSHOP)
 	var next := cellar.goal(self)
 	if next == "" and flat and home_left() > 0: return "Termina tu casa: faltan %d cosas" % home_left()
 	return next if next != "" else "Lo tienes todo. El abuelo estaría orgulloso"
@@ -1596,7 +1614,7 @@ static func euros(cents: int) -> String:
 
 # --------------------------------------------------------------- Guardado ---
 
-const SAVED: Array[String] = ["jobs", "style", "styles", "closet", "wear", "herbs", "home", "special", "rug_moved", "store", "flat", "shipped", "started", "time", "day", "day_t", "today", "money", "price", "lemons", "cups", "glasses", "spray",
+const SAVED: Array[String] = ["workshop", "jobs", "style", "styles", "closet", "wear", "herbs", "home", "special", "rug_moved", "store", "flat", "shipped", "started", "time", "day", "day_t", "today", "money", "price", "lemons", "cups", "glasses", "spray",
 	"saplings", "rep", "family", "has_key", "shed_open", "hatch_open", "up", "stats", "plots", "staff", "hands", "boxes", "parcels"]
 
 
@@ -1609,6 +1627,7 @@ func to_dict() -> Dictionary:
 	for b: Dictionary in truck.get("load", []):
 		d.parcels.append(b.duplicate(true))
 	d.cellar = cellar.to_dict()
+	d.factory = factory.to_dict()
 	return d
 
 
@@ -1623,7 +1642,7 @@ func _migrate(old: Dictionary) -> Dictionary:
 	d.plots = old.get("plots", plots).duplicate(true)
 	for i in range(d.plots.size(), PLOTS.size()):
 		d.plots.append(plots[i].duplicate())
-	if old.get("version") in [9, 10]:
+	if old.get("version") in [9, 10, 11]:
 		return d
 	if old.get("version") == 8:
 		return _from_two_places(d, old)
@@ -1667,7 +1686,7 @@ func _from_two_places(d: Dictionary, old: Dictionary) -> Dictionary:
 
 ## Devuelve false, sin tocar nada, si los datos no son de una partida válida.
 func from_dict(d: Dictionary) -> bool:
-	if d.get("version") in [3, 4, 5, 6, 7, 8, 9, 10]:
+	if d.get("version") in [3, 4, 5, 6, 7, 8, 9, 10, 11]:
 		d = _migrate(d)
 	if d.get("version") != SAVE_VERSION or not cellar.valid(d.get("cellar")):
 		return false
@@ -1692,6 +1711,7 @@ func from_dict(d: Dictionary) -> bool:
 		for b: Dictionary in list:
 			_next_id = maxi(_next_id, int(b.id) + 1)
 	cellar.from_dict(d.cellar)
+	factory.from_dict(d.get("factory"))
 	return true
 
 
