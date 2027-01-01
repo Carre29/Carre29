@@ -34,7 +34,7 @@ func mouse(rel: Vector2) -> void:
 	var m := InputEventMouseMotion.new()
 	m.position = root.get_visible_rect().size / 2
 	m.global_position = m.position
-	m.relative = rel
+	m.relative = rel; m.screen_relative = rel
 	Input.parse_input_event(m)
 	await frames(2)
 
@@ -238,9 +238,11 @@ func _run() -> void:
 	await create_timer(0.3).timeout
 	check(s.time == t0, "la pausa para el tiempo")
 	await press_button("Ajustes")
-	await click(main.ui._quality)
-	check(not main.ui.high_quality and root.scaling_3d_scale < 1.0, "calidad baja")
-	await click(main.ui._quality)
+	main.ui._show_picture(); await frames(2)
+	await click(main.ui._options.high)
+	check(not main.screen.high and root.msaa_3d == Viewport.MSAA_DISABLED, "calidad baja")
+	await click(main.ui._options.high)
+	await press_button("Volver")
 	await click(main.ui._keys["jump"])
 	await tap(KEY_G)
 	check(Keys.label("jump") == "G" and Keys.bound.jump == KEY_G, "cambiar la tecla de saltar")

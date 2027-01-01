@@ -24,6 +24,9 @@ var pack_game := PackGame.new()
 var store_view := StoreView.new()
 var pool_game := PoolGame.new()
 var _pool_id := -1
+var screen := Screen.new()
+var _cam_from := Vector3.ZERO  # dónde estabas en los dos últimos pasos de física
+var _cam_to := Vector3.ZERO
 var _after := Callable()  # pantalla que espera a que cierres la de ahora
 var _placing := {}  # mueble que llevas: {id, k, x, y, z, r}
 var me := Person.create("jugador")  # tu personaje, para verte por fuera
@@ -58,6 +61,8 @@ func _ready() -> void:
 	if trial and not sim.started:
 		_trial_start()
 	add_child(sounds)
+	add_child(screen)
+	ui.screen = screen
 	_load_settings()
 	garden.sim = sim
 	add_child(garden)
@@ -85,7 +90,7 @@ func _ready() -> void:
 	ui.sounds = sounds
 	add_child(ui)
 	ui.settings_changed.connect(_save_settings)
-	Scenery.set_quality(get_tree(), ui.high_quality)
+	screen.apply()
 	ui.request.connect(func(a: String, arg: Variant) -> void: _act(a, arg))
 	ui.closed.connect(_resume)
 	ui.new_game.connect(_new_game)
@@ -125,7 +130,7 @@ func _make_player() -> void:
 	camera.rotation.x = -0.12
 	add_child(player)
 	camera.position.y = 1.62
-	camera.fov = 72
+	camera.fov = screen.fov
 	camera.near = 0.05
 	camera.far = 900
 	player.add_child(camera)
@@ -145,8 +150,9 @@ func _input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif e is InputEventMouseMotion and not ui.busy() and _intro == null:
 		var k := lerpf(0.0006, 0.005, ui.sensitivity)
-		player.rotation.y -= e.relative.x * k
-		camera.rotation.x = clampf(camera.rotation.x - e.relative.y * k, -1.45, 1.45)
+		# screen_relative: el ratón gira igual a cualquier resolución.
+		player.rotation.y -= e.screen_relative.x * k
+		camera.rotation.x = clampf(camera.rotation.x - e.screen_relative.y * k, -1.45, 1.45)
 	elif e.is_action_pressed("bag") and _intro == null and not ui.busy():
 		ui.toggle_bag()
 		get_viewport().set_input_as_handled()
@@ -167,6 +173,11 @@ func _input(e: InputEvent) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and (e.physical_keycode == KEY_F11 or (e.physical_keycode == KEY_ENTER and e.alt_pressed)):
+		screen.toggle("full")
+		_save_settings()
+		get_viewport().set_input_as_handled()
+		return
 	if _intro:
 		return
 	if e.is_action_pressed("menu"):
@@ -200,7 +211,7 @@ func _follow_me(dt: float) -> void:
 	var busy: String = _job.get("anim", "")
 	me.gesture = "" if busy == "" else "serve" if busy in ["serve", "press", "cut"] else "pick"
 	me.move(player.position, dt, player.rotation.y + PI, "run" if Vector2(player.velocity.x, player.velocity.z).length() > 5.5 else "walk")
-	var head := player.global_position + Vector3(0, 1.62, 0)
+	var head := camera.global_position
 	var back := camera.global_basis * Vector3(0.45, 0.25, 2.6)
 	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(head, head + back, 0xFFFFFFFF, [player.get_rid()]))
 	_far_cam.global_transform = Transform3D(camera.global_basis, hit.position - back.normalized() * 0.2 if not hit.is_empty() else head + back)
@@ -315,16 +326,15 @@ func _physics_process(dt: float) -> void:
 	if wet != _wet:
 		_wet = wet
 		sounds.play("regar", 0.7 if wet else 1.1)
+	# Si alguien te ha movido de golpe, la cámara no se desliza hasta allí.
+	_cam_from = _cam_to if player.position.is_equal_approx(_cam_to) else player.position
 	player.velocity = flat + Vector3(0, _vy, 0)
 	player.move_and_slide()
 	ground = 0.02 + (Garden.floor_at(player.position) if where == "" and sim.home.has("pool") else 0.0)
 	if player.position.y <= ground:
 		player.position.y = ground
 		_vy = 0.0
-	var moved := Vector2(player.velocity.x, player.velocity.z).length()
-	if on_floor:
-		_bob += dt * moved * 1.9
-	camera.position.y = 1.62 + sin(_bob) * 0.022 + (0.03 * sin(sim.time * 1.8) if wet else 0.0)
+	_cam_to = player.position
 	if sim.started and not sim.shed_open and not _hinted and sim.time > 100.0 and player.position.distance_to(Garden.SHED_DOOR) < 9.0 and free:
 		_hinted = true
 		ui.toast("Del trastero del abuelo sale un zumbido... y una luz morada", Color("e3d0ff"), 6.0)
@@ -334,6 +344,7 @@ func _physics_process(dt: float) -> void:
 
 
 func _process(dt: float) -> void:
+	_smooth_camera(dt)
 	garden.press_step = _press if _job.is_empty() or _job.anim != "press" else _press + 1
 	garden.update(dt)
 	if where == "cellar":
@@ -358,6 +369,19 @@ func _process(dt: float) -> void:
 
 
 # ------------------------------------------------------------- Interacción ---
+
+# La física va a 60 pasos por segundo y el monitor puede ir a más: entre paso y paso la cámara
+# avanza poco a poco, y así no se ven tirones ni imágenes dobles al andar.
+func _smooth_camera(dt: float) -> void:
+	var slip := Vector3.ZERO
+	if player.position.is_equal_approx(_cam_to) and _cam_from.distance_to(_cam_to) < 1.0:
+		slip = _cam_from.lerp(_cam_to, clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0)) - _cam_to
+	var moved := Vector2(player.velocity.x, player.velocity.z).length()
+	if player.position.y <= 0.1 and moved > 0.1:
+		_bob += dt * moved * 1.9
+	var sway := (sin(_bob) * 0.022 if screen.bob else 0.0) + (0.03 * sin(Time.get_ticks_msec() * 0.0018) if _wet else 0.0)
+	camera.position = player.basis.inverse() * slip + Vector3(0, 1.62 + sway, 0)
+
 
 ## Todo lo que se puede mirar ahora: {key, pos, action, arg, label, time}.
 func _things() -> Array[Dictionary]:
@@ -1158,7 +1182,7 @@ func _load_settings() -> void:
 		ui.sensitivity = clampf(float(c.get_value("juego", "raton", 0.5)), 0.0, 1.0)
 		sounds.volume = clampf(float(c.get_value("juego", "volumen", 0.7)), 0.0, 1.0)
 		sounds.music = clampf(float(c.get_value("juego", "musica", 0.5)), 0.0, 1.0)
-		ui.high_quality = bool(c.get_value("juego", "calidad", true))
+		screen.read(c)
 		for a: String in Keys.DEFAULTS:
 			var k: Variant = c.get_value("teclas", a, Keys.DEFAULTS[a])
 			if k is int and k > 0:
@@ -1171,11 +1195,12 @@ func _save_settings() -> void:
 	c.set_value("juego", "raton", ui.sensitivity)
 	c.set_value("juego", "volumen", sounds.volume)
 	c.set_value("juego", "musica", sounds.music)
-	c.set_value("juego", "calidad", ui.high_quality)
+	screen.write(c)
 	for a: String in Keys.bound:
 		c.set_value("teclas", a, Keys.bound[a])
 	c.save("user://ajustes.cfg")
-	Scenery.set_quality(get_tree(), ui.high_quality)
+	screen.apply()
+	camera.fov = screen.fov
 
 
 func _trial_start() -> void:

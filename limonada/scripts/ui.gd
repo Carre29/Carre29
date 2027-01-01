@@ -24,7 +24,7 @@ const MAIL_TAB := "Correo"
 const SHOP_COLORS := {"net": Color("3f8a5b"), "jardin": Color("2f7d4f"), "hogar": Color("b9483b")}
 
 var sensitivity := 0.5
-var high_quality := true
+var screen: Screen
 var inside := false
 var trial_mode := false
 var sim: Sim
@@ -81,7 +81,8 @@ var _pause: Control
 var _pause_menu: VBoxContainer
 var _settings: VBoxContainer
 var _confirm: Button
-var _quality: Button
+var _picture_page: VBoxContainer
+var _options := {}
 var _keys := {}
 var _waiting := ""
 var _fade: ColorRect
@@ -1707,6 +1708,7 @@ func _build_pause() -> void:
 	_confirm = _button(_pause_menu, "Partida nueva", _ask_new)
 	_button(_pause_menu, "Volver a mi partida" if trial_mode else "Probar el sótano (partida aparte)", func() -> void: trial.emit())
 	_button(_pause_menu, "Guardar y salir", func() -> void: quit_game.emit())
+	_build_picture(both)
 	_settings = VBoxContainer.new()
 	_settings.custom_minimum_size.x = 640
 	_settings.add_theme_constant_override("separation", 9)
@@ -1719,10 +1721,7 @@ func _build_pause() -> void:
 		_settings.add_child(h)
 		_label(h, s[0], 18).custom_minimum_size.x = 230
 		_slider(h, s[1], s[2])
-	_quality = _button(_settings, "", func() -> void:
-		high_quality = not high_quality
-		settings_changed.emit()
-		_show_settings(true))
+	_button(_settings, "Imagen y pantalla", _show_picture)
 	_label(_settings, "Controles (pulsa uno para cambiarlo)", 18, GREY)
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -1750,10 +1749,41 @@ func _build_pause() -> void:
 		_show_settings(true)), Color("dfe3e8"), INK)
 
 
+func _build_picture(parent: Node) -> void:
+	_picture_page = VBoxContainer.new()
+	_picture_page.custom_minimum_size.x = 640
+	_picture_page.add_theme_constant_override("separation", 9)
+	parent.add_child(_picture_page)
+	_label(_picture_page, "Imagen y pantalla", 34)
+	for k: String in ["full", "size", "sharp", "high", "vsync", "limit", "bob"]:
+		_options[k] = _button(_picture_page, "", func() -> void:
+			screen.toggle(k)
+			settings_changed.emit()
+			_show_picture())
+		_paint(_options[k], Color("dfe3e8"), INK)
+	var h := HBoxContainer.new()
+	_picture_page.add_child(h)
+	_label(h, "Campo de visión", 18).custom_minimum_size.x = 230
+	_slider(h, (screen.fov - 55.0) / 40.0, func(x: float) -> void:
+		screen.fov = 55.0 + 40.0 * x
+		settings_changed.emit())
+	_wrapped(_picture_page, "Automática ajusta la nitidez a tu gráfica para que vaya fluido. F11 cambia entre ventana y pantalla completa.", 15, GREY, 620)
+	_button(_picture_page, "Volver", _show_settings.bind(true))
+
+
+func _show_picture() -> void:
+	_settings.hide()
+	_pause_menu.hide()
+	_picture_page.show()
+	for k: String in _options:
+		_options[k].text = screen.label(k)
+	_options.size.disabled = screen.full
+
+
 func _show_settings(on: bool) -> void:
+	_picture_page.hide()
 	_settings.visible = on
 	_pause_menu.visible = not on
-	_quality.text = "Calidad gráfica: %s" % ("alta" if high_quality else "baja")
 	for a: String in _keys:
 		_keys[a].text = "Pulsa..." if a == _waiting else Keys.label(a)
 

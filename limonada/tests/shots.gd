@@ -38,6 +38,9 @@ func _run() -> void:
 	root.add_child(main)
 	s = main.sim
 	await frames(5)
+	if a.size() > 2:  # tamaño de pantalla: 1920x1080
+		main.screen.sharp = 100; main.screen.apply()
+		root.mode = Window.MODE_WINDOWED; root.size = Vector2i(int(a[2].split("x")[0]), int(a[2].split("x")[1])); await frames(5)
 	for n in a[1].split(","):
 		if n.begins_with("intro"):
 			main._intro._line = int(n.trim_prefix("intro")) - 1
@@ -190,6 +193,7 @@ func _run() -> void:
 			"st_playa", "st_retro", "st_fiesta", "st_magico": s.style = n.trim_prefix("st_"); view(Vector3(0.2, 0, 12.2), Vector3(0.4, 1.2, 7.4)); await frames(10)
 			"agua": s.wear.hand = "pistola_agua"; view(Vector3(-1.4, 0, 7.6), Vector3(-1.7, 0.9, 4.6)); main.hands.squirting = true; Input.action_press("kick"); await frames(30)
 			"bate": s.wear.hand = "bate"; view(Vector3(-1, 0, 8.0), Vector3(-1, 1.2, 12)); main.hands.kick(); await frames(14)
+			"imagen": main.ui.open_pause(); main.ui._show_picture(); await frames(3)
 			"arc0", "arc_maze", "arc_rocks", "arc_bricks", "arc_pong":
 				main.ui.arcade.records = {"maze": 2450, "rocks": 0, "bricks": 880, "pong": 415}; main.ui.arcade.open()
 				if n != "arc0":

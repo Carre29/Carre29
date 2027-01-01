@@ -80,7 +80,7 @@ func _run() -> void:
 		for i in 4: await process_frame
 		await RenderingServer.frame_post_draw
 		var im := vp.get_texture().get_image()
-		im.resize(192, 192, Image.INTERPOLATE_LANCZOS)
+		im.resize(384, 384, Image.INTERPOLATE_LANCZOS)
 		im.save_png("res://assets/ui/%s.png" % k)
 		n.free()
 	quit()

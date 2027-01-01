@@ -437,7 +437,7 @@ static func set_hour(tree: SceneTree, hour: float, night: float) -> void:
 	_sky.set_shader_parameter("night", night)
 
 
-## Calidad baja: para gráficas integradas.
+## Calidad baja: para gráficas integradas. La resolución del 3D la lleva Screen.
 static func set_quality(tree: SceneTree, high: bool) -> void:
 	for we: WorldEnvironment in tree.get_nodes_in_group("ambiente"):
 		we.environment.ssao_enabled = high
@@ -445,7 +445,7 @@ static func set_quality(tree: SceneTree, high: bool) -> void:
 	for g: GeometryInstance3D in tree.get_nodes_in_group("cesped"):
 		g.visibility_range_end = 24.0 if high else 7.0
 	tree.root.msaa_3d = Viewport.MSAA_4X if high else Viewport.MSAA_DISABLED
-	tree.root.scaling_3d_scale = 1.0 if high else 0.75
+	tree.root.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA
 	RenderingServer.directional_shadow_atlas_set_size(4096 if high else 2048, true)
 
 
