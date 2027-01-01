@@ -13,11 +13,9 @@ const POTS: Array[Vector3] = [Vector3(-1.9, 0, -2.3), Vector3(-0.6, 0, -2.3), Ve
 	Vector3(-3.2, 0, -11.7), Vector3(-1.9, 0, -11.7), Vector3(-0.6, 0, -11.7), Vector3(0.7, 0, -11.7)]
 const ROOM := 4.7  # largo de cada ampliación
 const PACKER := Vector3(-0.45, 0, 3.12)
-const DOCK := Vector3(3.3, 0.98, 3.05)  # el dron duerme encima del bidón
 const WASHERS: Array[Vector3] = [Vector3(5.95, 0, 0.62), Vector3(6.95, 0, 0.62), Vector3(7.95, 0, 0.62)]
 const COUNTER := Vector3(6.5, 0, 3.55)  # mesa con la contadora
-const TRIMMER := Vector3(1.9, 2.3, -3.2)  # la podadora duerme en su raíl
-const PLANTER := Vector3(2.15, 0, 0.1)
+const ARM_HOME := Vector3(1.95, 2.05, -1.3)  # el brazo descansa junto al pasillo
 const TAPE := Vector3(4.2, 0.02, -3.32)
 const SAFE := Vector3(-0.4, 1.8, 3.46)
 const BOOK := Vector3(2.55, 0, 0.55)
@@ -42,7 +40,6 @@ var _crew: Array[Person] = []
 var _grandpa: Person
 var _packer: Node3D
 var _packed: Node3D  # bolsa que sale por la cinta
-var _drone: Node3D
 var _clutter: Node3D  # báscula y caja de la mesa de embolsar
 var _laundry: Node3D  # sala de blanqueo; no existe hasta que se compra
 var _plug: Node3D  # ladrillos que tapan su puerta
@@ -50,8 +47,7 @@ var _washers: Array[Node3D] = []
 var _gear: Node3D  # riego, ventiladores y luces: se rehace al comprar algo
 var _gear_is := ""
 var _blades: Array[Node3D] = []
-var _trimmer: Node3D
-var _planter: Node3D
+var _arms: Array[Dictionary] = []  # un puente por sala: {root, beam, cart, pole, claw, at}
 var _drums: Array[Node3D] = []  # billetes que dan vueltas
 var _glow: Array[OmniLight3D] = []
 var _line: Array[Node3D] = []  # billetes tendidos
@@ -114,7 +110,6 @@ func _room() -> void:
 	add_child(_packer)
 	Props.make("props/embolsadora", _packer)
 	_packed = Props.make("props/bolsita", _packer, Vector3(0, 0.22, 0.3))
-	_drone = Props.make("props/dron", self, DOCK)
 	_clutter = Props.make("props/mesa_bolsas_cosas", self, PACK, PI)
 	_make_racks()
 	Props.make("props/silla", self, Vector3(3.1, 0, -0.55), PI / 2 + 0.3)
@@ -403,24 +398,62 @@ func _draw_tools(now: float, dt: float) -> void:
 					_blades.append(Props.make("props/aspas", f, Vector3(0, 0, 0.09)))
 	for b in _blades:
 		b.rotation.z += dt * 17.0
-	for d: Array in [["trimmer", "podadora", TRIMMER], ["planter", "sembradora", PLANTER]]:
-		var n: Node3D = _trimmer if d[0] == "trimmer" else _planter
-		if cellar.up[d[0]] < 1:
-			continue
-		if n == null:
-			n = Props.make("props/" + d[1], self, d[2])
-			if d[0] == "trimmer":
-				_trimmer = n
-			else:
-				_planter = n
-		var job: Dictionary = cellar.get(d[0])
-		var to: Vector3 = d[2]
+	while cellar.has_arm() and _arms.size() < 1 + cellar.up.room:
+		_arms.append(_build_arm(_arms.size()))
+	for r in _arms.size():
+		var a := _arms[r]
+		var job: Dictionary = cellar.arms[r]
+		var to := Vector3(1.55, 1.95, a.mid)
 		if job.pot >= 0:
-			# La podadora baja del techo; la sembradora rueda por el pasillo.
-			to = POTS[job.pot] + (Vector3(0, 1.75 + 0.06 * sin(now * 9.0), 0) if d[0] == "trimmer" else Vector3(0.1, 0, 0.62))
-		n.position = n.position.move_toward(to, (4.5 if d[0] == "trimmer" else 3.2) * dt)
-		if d[0] == "trimmer":
-			n.rotation.y += dt * (9.0 if job.pot >= 0 and n.position.distance_to(to) < 0.3 else 0.0)
+			# Llega por delante de la maceta, baja y trabaja.
+			var near := Vector2(a.at.x - POTS[job.pot].x, a.at.z - POTS[job.pot].z - 0.30).length() < 0.12
+			to = POTS[job.pot] + Vector3(0, ({"plant": 0.62, "trim": 1.05, "pick": 0.95}[job.kind] + 0.04 * sin(now * 16.0)) if near else 1.75, 0.30)
+		# Primero sube, luego viaja y al final baja.
+		var flat := Vector2(to.x - a.at.x, to.z - a.at.z)
+		var step := flat.limit_length(3.4 * dt) if a.at.y > 1.4 or flat.length() < 0.15 else Vector2.ZERO
+		a.at += Vector3(step.x, 0, step.y)
+		a.at.y = move_toward(a.at.y, to.y if flat.length() < 0.15 else 1.95, 3.0 * dt)
+		a.beam.position.x = a.at.x
+		a.cart.position = Vector3(a.at.x, 2.52, a.at.z)
+		a.pole.scale.y = maxf(0.05, 2.45 - a.at.y)
+		a.pole.position = Vector3(a.at.x, (2.45 + a.at.y) / 2, a.at.z)
+		a.claw.position = a.at
+		if job.pot >= 0 and a.at.y < 1.4:
+			a.claw.rotation.y += dt * 7.0
+		a.lamp.visible = cellar.machines.arm and job.pot >= 0
+
+
+# Dos raíles en el techo, un puente que corre por ellos y una pinza que baja.
+func _build_arm(room: int) -> Dictionary:
+	var root := Node3D.new()
+	add_child(root)
+	var z0 := POTS[room * 8].z
+	var z1 := POTS[room * 8 + 4].z
+	var mid := (z0 + z1) / 2 + 0.3
+	var steel := Props.color(Color(0.42, 0.43, 0.45), 0.35)
+	var dark := Props.color(Color(0.10, 0.10, 0.11), 0.5)
+	var warn := Props.color(Color(0.80, 0.55, 0.06), 0.5)
+	for s in [-1, 1]:
+		Props.box(root, Vector3(5.9, 0.10, 0.08), Vector3(-1.15, 2.62, mid + 1.55 * s), steel)
+		for x in [-3.9, -1.2, 1.6]:
+			Props.box(root, Vector3(0.06, 0.12, 0.14), Vector3(x, 2.70, mid + 1.55 * s), dark)
+	var beam := Node3D.new()
+	root.add_child(beam)
+	Props.box(beam, Vector3(0.13, 0.12, 3.25), Vector3(0, 2.52, mid), warn)
+	for s in [-1, 1]:
+		Props.box(beam, Vector3(0.30, 0.16, 0.14), Vector3(0, 2.58, mid + 1.55 * s), dark)
+	var cart := Node3D.new()
+	root.add_child(cart)
+	Props.box(cart, Vector3(0.26, 0.18, 0.26), Vector3.ZERO, dark)
+	Props.box(cart, Vector3(0.10, 0.05, 0.02), Vector3(0, 0, 0.14), Props.color(Color(0.3, 0.9, 0.45), 0.3))
+	var pole := Props.box(root, Vector3(0.055, 1.0, 0.055), Vector3.ZERO, steel)
+	var claw := Props.make("props/pinza", root, ARM_HOME)
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color(0.6, 1.0, 0.7)
+	lamp.light_energy = 0.5
+	lamp.omni_range = 1.0
+	claw.add_child(lamp)
+	return {"root": root, "beam": beam, "cart": cart, "pole": pole, "claw": claw, "lamp": lamp, "mid": mid, "at": Vector3(1.55, 1.95, mid)}
 
 
 func _build_drip() -> void:
@@ -461,19 +494,6 @@ func _draw_machines(dt: float) -> void:
 	_packed.visible = on
 	_packed.position.z = lerpf(0.28, 0.56, cellar.packer_t / Cellar.PACKER_TIME)
 	_draw_tools(now, dt)
-	_drone.visible = cellar.up.cutter > 0
-	if not _drone.visible:
-		return
-	var to := DOCK
-	if cellar.cutter.pot >= 0:
-		# Vuela alto entre macetas y baja a cortar.
-		var pot := POTS[cellar.cutter.pot]
-		var near := Vector2(_drone.position.x - pot.x, _drone.position.z - pot.z).length() < 0.35
-		to = pot + Vector3(0, 1.45 + 0.05 * sin(now * 6.0) if near else 1.86, 0.1)
-	elif _drone.position.distance_to(DOCK) > 0.5:
-		to = DOCK + Vector3(0, 0.8 if Vector2(_drone.position.x - DOCK.x, _drone.position.z - DOCK.z).length() > 0.3 else 0.0, 0)
-	_drone.position = _drone.position.move_toward(to, 5.0 * dt)
-	_drone.rotation = Vector3(sin(now * 9.0) * 0.06, _drone.rotation.y + dt * 0.6, cos(now * 8.0) * 0.06) if to != DOCK else Vector3.ZERO
 
 
 func _sign(text: String, pos: Vector3, turn: float, back: Color) -> void:

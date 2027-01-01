@@ -34,6 +34,8 @@ var pack := PackOpening.new()
 var duel := DuelGame.new()
 var till := StoreUI.new()
 var arcade := Arcade.new()
+var contract := Contract.new()
+var chest := ChestUI.new()
 
 var _hud: Control
 var _money: Label
@@ -159,6 +161,15 @@ func _ready() -> void:
 	till.request.connect(func(a: String, v: Variant) -> void: request.emit(a, v))
 	till.closed.connect(func() -> void: closed.emit())
 	add_child(till)
+	chest.sim = sim
+	chest.request.connect(func(a: String, v: Variant) -> void: request.emit(a, v))
+	chest.closed.connect(func() -> void: closed.emit())
+	add_child(chest)
+	contract.sounds = sounds
+	contract.signed.connect(func() -> void: request.emit("store_buy", null))
+	contract.closed.connect(func() -> void: closed.emit())
+	contract.visibility_changed.connect(func() -> void: _toasts.visible = not contract.visible)
+	add_child(contract)
 	arcade.sounds = sounds
 	arcade.closed.connect(func() -> void: closed.emit())
 	arcade.record.connect(func(g: String, n: int) -> void:
@@ -174,6 +185,8 @@ func _ready() -> void:
 	duel.visibility_changed.connect(func() -> void:
 		_hud.visible = not duel.visible
 		_toasts.visible = not duel.visible)
+	duel.cut.connect(func() -> void: request.emit("duel_cut", null))
+	duel.press.connect(func(s: String) -> void: request.emit("duel_press", s))
 	duel.quit.connect(func() -> void: request.emit("duel_quit", null))
 	add_child(duel)
 	pack.sounds = sounds
@@ -190,7 +203,7 @@ func _ready() -> void:
 	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_fade)
-	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pick, _wash, _book, pack, duel, till, arcade, _pause]:
+	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pick, _wash, _book, pack, duel, till, arcade, contract, chest, _pause]:
 		c.hide()
 
 
@@ -784,10 +797,10 @@ func _sold_here(item: String) -> bool:
 
 # Se rehace solo cuando cambia algo, para no quitar un botón a mitad de un clic.
 func _draw_shop() -> void:
-	var now := str([_where, _tab, _selected, _cart, sim.money, sim.price, sim.lemons >= 5, sim.up, sim.staff, sim.levels, sim.cellar.up.helper, sim.boxes.size(), sim.parcels.size(), sim.hands.box, sim.store, sim.shipped, sim.flat, sim.home, sim.furni.map(func(f: Dictionary) -> bool: return f.on), sim.jobs, sim.glasses if _tab == MAIL_TAB else 0, sim.style, sim.styles, sim.closet, sim.wear, sim.today.get("boxes", 0)])
+	var now := str([_where, _tab, _selected, _cart, sim.money, sim.price, sim.lemons >= 5, sim.up, sim.staff, sim.levels, sim.cellar.up.helper, sim.boxes.size(), sim.parcels.size(), sim.hands.box, sim.store, sim.shipped, sim.flat, sim.home, sim.furni.map(func(f: Dictionary) -> bool: return f.on), sim.jobs, sim.glasses if _tab == MAIL_TAB else 0, sim.style, sim.styles, sim.closet, sim.wear, sim.today.get("boxes", 0), sim.shop.owned, sim.orchard()])
 	if _tab == HOME:
 		_draw_stock()
-	if now == _shop_shown or (_shop_shown != "" and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
+	if now == _shop_shown or (_shop_shown != "" and (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or _typing())):
 		return
 	_shop_shown = now
 	# Al comprar se rehace la página: la lista sigue por donde iba.
@@ -820,7 +833,9 @@ func _draw_shop() -> void:
 		_paint(_tabs[t], Color.WHITE if t == _tab else color, INK if t == _tab else Color.WHITE)
 	if _tab == HOME:
 		var p := _padded(v)
-		_draw_home(p)
+		_draw_sale(p)
+		if not sim.shop.owned:
+			_draw_home(p)
 		_label(p, "Personal", 26)
 		_draw_staff(p)
 		_label(p, "Lo que tienes", 26)
@@ -1021,7 +1036,10 @@ func _side(parent: Node) -> void:
 	for item: String in _cart:
 		var h := HBoxContainer.new()
 		_cart_list.add_child(h)
-		var l := _label(h, "%d × %s" % [_cart[item], sim.info(item).name], 16)
+		var many := LineEdit.new()
+		_amount_box(many, _cart[item], func(n: int) -> void: _set_amount(item, n))
+		h.add_child(many)
+		var l := _label(h, sim.info(item).name, 16)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		var b := _button(h, "−", _add_to_cart.bind(item, -1))
@@ -1048,6 +1066,44 @@ func _add_to_cart(item: String, n: int) -> void:
 	_draw_shop()
 
 
+## Casilla para escribir una cantidad. Vale con Intro o al salir de ella.
+static func _amount_box(e: LineEdit, n: int, done: Callable) -> void:
+	e.text = str(n)
+	e.max_length = 3
+	e.select_all_on_focus = true
+	e.context_menu_enabled = false
+	e.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	e.custom_minimum_size.x = 52
+	e.add_theme_font_size_override("font_size", 18)
+	var used := [false]
+	var apply := func() -> void:
+		if not used[0] and e.text.strip_edges() != str(n):
+			used[0] = true
+			done.call(maxi(0, int(e.text)))
+	e.text_submitted.connect(func(_t: String) -> void: apply.call())
+	e.focus_exited.connect(apply)
+
+
+## Pone la cantidad pedida, o la mayor que se pueda comprar.
+func _set_amount(item: String, n: int) -> void:
+	var cart := _cart.duplicate()
+	cart.erase(item)
+	while n > 0:
+		cart[item] = n
+		if sim.cart_total(cart, _where) >= 0:
+			break
+		n -= 1
+	if n <= 0:
+		cart.erase(item)
+	_cart = cart
+	_shop_shown = ""
+	_draw_shop()
+
+
+func _typing() -> bool:
+	return get_viewport().gui_get_focus_owner() is LineEdit
+
+
 func _checkout() -> void:
 	var before := sim.money
 	request.emit("checkout", [_where, _cart.duplicate()])
@@ -1061,6 +1117,8 @@ func _draw_staff(p: Node) -> void:
 	p.add_theme_constant_override("separation", 12)
 	_wrapped(p, "Cobran cada noche. Subir de nivel mejora a todos los de ese oficio, también a los que contrates después, y el sueldo no cambia.", 16, GREY, 980)
 	for k: String in Sim.STAFF:
+		if sim.shop.owned and (k == "seller" or sim.orchard() == 0):
+			continue
 		var d: Dictionary = Sim.STAFF[k]
 		var card := PanelContainer.new()
 		card.add_theme_stylebox_override("panel", _style(Color("f0f1ed"), 10, 20, 10))
@@ -1285,6 +1343,33 @@ func _house_card(grid: Node, k: String) -> void:
 		_paint(put, Color("2f8a4a"), Color.WHITE)
 
 
+# Anuncio del local de enfrente; cuando es tuyo, un recordatorio.
+func _draw_sale(p: Node) -> void:
+	var s := sim.shop
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel", _style(Color("dff0ea") if s.owned else Color("fff1c9"), 12, 18, 12))
+	p.add_child(card)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 18)
+	card.add_child(h)
+	_picture(h, "local", Vector2(210, 118))
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(v)
+	if s.owned:
+		_label(v, "La Limonería", 25)
+		_wrapped(v, "Ya es tuya. Los precios, las mejoras y el equipo se llevan desde su caja registradora. Ventas hechas: %d." % s.sold, 17, GREY, 620)
+		return
+	_label(v, "SE VENDE: local enfrente de tu casa", 25)
+	_wrapped(v, "Tienda con escaparate, obrador para hacer siete productos y campo con limoneros. Tu negocio entero se muda allí; el sótano se queda en casa.", 17, GREY, 560)
+	var why := "Primero necesitas tu propia casa" if not sim.flat else "Te faltan %s" % Sim.euros(Store.COST - sim.money) if sim.money < Store.COST else ""
+	if why != "":
+		_label(v, why, 17, Color("b8453b"))
+	var b := _button(h, "%s\nVer el contrato" % Sim.euros(Store.COST), func() -> void: request.emit("ui_contract", null))
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.disabled = why != ""
+
+
 func _draw_home(p: Node) -> void:
 	var a := _home_row(p, "Precio de la limonada")
 	_button(a, "  −  ", func() -> void: request.emit("price", sim.price - 10))
@@ -1398,8 +1483,17 @@ func open_flat(day: int) -> void:
 
 
 ## La casa, terminada.
+func open_contract() -> void:
+	close_all()
+	contract.open()
+
+
 func open_store() -> void:
-	_story("La Limonería", "El local de enfrente es tuyo.\n\nDetrás hay un campo de limoneros. En medio, el obrador, con una máquina que hace limonada. Y delante, la tienda.\n\nRecoge limones, lleva las bandejas a las neveras y atiende en el mostrador. En la caja registradora compras recetas y mejoras, pones los precios y contratas gente.\n\nLa mesa de casa ya no vende: lo que recojan tus jardineros viene aquí.", "Abrir la tienda")
+	_story("¡Es tuyo!", "El local de enfrente ya es tuyo.\n\nAhora toca la mudanza. Junto a tu mesa hay cuatro cajas: crúzalas y déjalas en el despacho del obrador. Las cajas de limones del trastero también caben allí, en las estanterías.\n\nSi no te apetece cargar, apunta a una caja y llama al camión.\n\nEl sótano se queda en casa, claro. Y los limoneros, hasta que los cortes con el hacha del baúl.", "A cargar cajas")
+
+
+func open_moved() -> void:
+	_story("La Limonería", "Todo está en su sitio. En el jardín solo queda el sótano.\n\nRecoge limones en el campo, lleva las bandejas a las neveras y atiende en el mostrador. En la caja registradora pones los precios, compras recetas y mejoras, y contratas gente.\n\nEl abuelo te mira desde la pared del despacho. Parece contento.", "Abrir la tienda")
 
 
 func open_rival(b: Dictionary) -> void:
@@ -1828,14 +1922,14 @@ func open_pause() -> void:
 
 
 func close_all() -> void:
-	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pick, _wash, _book, pack, duel, till, arcade, _pause]:
+	for c: Control in [_shop, _dad, _note, _report, terminal, _phone, _pick, _wash, _book, pack, duel, till, arcade, contract, chest, _pause]:
 		c.hide()
 	_waiting = ""
 	_hud.show()
 
 
 func busy() -> bool:
-	return packing or _shop.visible or _dad.visible or _note.visible or _report.visible or terminal.visible or _phone.visible or _pick.visible or _wash.visible or _book.visible or pack.visible or duel.visible or till.visible or arcade.visible or _pause.visible
+	return packing or _shop.visible or _dad.visible or _note.visible or _report.visible or terminal.visible or _phone.visible or _pick.visible or _wash.visible or _book.visible or pack.visible or duel.visible or till.visible or arcade.visible or contract.visible or chest.visible or _pause.visible
 
 
 func paused() -> bool:

@@ -56,6 +56,9 @@ var _soil := {}
 var _moved := -1
 var _jar_table: Node3D
 var _jar: Node3D
+var _table: Node3D
+var _chest: Node3D
+var _spare: Node3D  # cajón de los jardineros cuando ya no hay mesa
 var _jar_icon: Sprite3D
 var _outside := {}
 var _style: Node3D
@@ -78,9 +81,13 @@ func _ready() -> void:
 		_make_plot(i)
 	_make_stand()
 	_make_shelf()
+	_make_chest()
 	_make_shed()
 	_make_rain()
 	_make_jar()
+	_spare = Props.make("props/caja", self, Sim.CRATE, 0.12, 1.15)
+	for i in 6:
+		Props.make("props/limon", _spare, Vector3(-0.14 + (i % 3) * 0.13, 0.08, -0.06 + (i / 3) * 0.13), i * 1.0)
 	_make_pool()
 	_mail = icon(self, MAILBOX + Vector3(0, 1.75, 0), 0.40)
 	for at in TAPES:
@@ -89,6 +96,7 @@ func _ready() -> void:
 		var bed := Node3D.new()
 		bed.position = Sim.HERBS[i]
 		add_child(bed)
+		Props.solid(bed, Vector3(0.95, 0.5, 0.7))
 		_herbs.append([bed, Props.make("props/mata_" + ["menta", "fresa", "frambuesa"][i], bed), icon(bed, Vector3(0, 1.15, 0), 0.34)])
 	_truck = Props.make("props/camion", self, Vector3(0, -0.12, 12.2), -PI / 2)
 	_truck.hide()
@@ -166,6 +174,7 @@ func _make_plot(i: int) -> void:
 		edges[d] = Props.box(bed, Vector3(c + 0.06 if along_x else 0.05, 0.2, 0.05 if along_x else c + 0.06), d * c / 2 + Vector3(0, 0.08, 0), Props.mat("T_dark"))
 	var lawn := Scenery.grass_patch(self, Sim.PLOTS[i], Vector2(c - 0.25, c - 0.25), 110, func(_p: Vector3) -> bool: return true)
 	var tree := Props.make("props/limonero", root, Vector3(0, 0.05, 0), i * 2.1)
+	Props.solid(tree, Vector3(0.45, 2, 0.45))
 	var young := Props.make("props/plantel", root, Vector3(0, 0.05, 0), i * 1.3)
 	var fruit: Array[Node3D] = []
 	for pos in FRUIT_AT:
@@ -225,9 +234,10 @@ func _make_stand() -> void:
 	var s := Node3D.new()
 	s.position = Sim.STAND
 	add_child(s)
+	_table = s
 	Props.make("props/mesa", s)
 	Props.make("props/silla", s, Vector3(-1.05, 0, -0.95), 0.35)
-	Props.wall(self, Vector3(2.65, 2, 0.8), Sim.STAND + Vector3(0, 1, 0))
+	Props.solid(s, Vector3(2.65, 2, 0.8))
 	# Todo esto aparece al empezar el negocio.
 	_business = Node3D.new()
 	s.add_child(_business)
@@ -281,18 +291,50 @@ func _make_stand() -> void:
 	_bulbs.add_child(glow)
 
 
+# Baúl del huerto: herramientas, limoneros por plantar e insecticida.
+func _make_chest() -> void:
+	_chest = Props.make("props/baul", self, Sim.CHEST, -PI / 2)
+	Props.solid(_chest, Vector3(1.25, 0.7, 0.65))
+	_shelf.spray = []
+	_shelf.sapling = []
+	for i in 3:
+		_shelf.sapling.append(Props.make("props/plantel", _chest, Vector3(-0.38 + i * 0.38, 0, 0.62), i * 2.0, 0.8))
+	for i in 3:
+		_shelf.spray.append(Props.make("props/insecticida", _chest, Vector3(-0.40 + i * 0.22, 0.58, 0.0), 0.3 * i, 1.1))
+	_shelf.can = Props.make("props/regadera", _chest, Vector3(0.95, 0, 0.1), -0.6, 1.0)
+
+
+# El limonero cae hacia un lado, queda la leña un rato y luego desaparece.
+func fell(i: int) -> void:
+	var at := Sim.PLOTS[i]
+	var tree := Props.make("props/limonero", self, at + Vector3(0, 0.05, 0), i * 2.1)
+	var t := tree.create_tween()
+	t.tween_property(tree, "rotation:z", 1.45, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	t.tween_interval(0.5)
+	t.tween_property(tree, "scale", Vector3.ONE * 0.02, 0.35)
+	t.tween_callback(tree.queue_free)
+	for k: Array in [["tocon", Vector3.ZERO], ["lena", Vector3(-0.75, 0, 0.3)]]:
+		var n := Props.make("props/" + k[0], self, at + k[1], i * 1.3)
+		var w := n.create_tween()
+		w.tween_interval(14.0)
+		w.tween_property(n, "scale", Vector3.ONE * 0.02, 0.5)
+		w.tween_callback(n.queue_free)
+	var dust := drops(self, at + Vector3(-1.0, 0.3, 0), false, Color(0.30, 0.50, 0.18, 0.9))
+	dust.one_shot = true
+	dust.amount = 70
+	dust.direction = Vector3.UP
+	dust.spread = 70
+	dust.emitting = true
+	get_tree().create_timer(3.0).timeout.connect(dust.queue_free)
+
+
 # Estantería con lo que queda: se ve de un vistazo.
 func _make_shelf() -> void:
 	var s := Props.make("props/estante", self, Sim.SHELF, -PI / 2)
-	Props.wall(self, Vector3(0.6, 2, 1.7), Sim.SHELF + Vector3(0, 1, 0))
-	_shelf = {"cups": [], "spray": [], "sapling": [], "root": s}
+	Props.solid(s, Vector3(1.7, 2, 0.6))
+	_shelf = {"cups": [], "root": s}
 	for i in 14:
-		_shelf.cups.append(Props.make("props/pila_vasos", s, Vector3(-0.62 + (i % 7) * 0.205, 0.70, 0.08 - (i / 7) * 0.18), i * 1.1, 1.35))
-	for i in 10:
-		_shelf.spray.append(Props.make("props/insecticida", s, Vector3(-0.62 + (i % 5) * 0.24, 1.22, 0.08 - (i / 5) * 0.16), 0.2 * sin(i * 3.0), 1.15))
-	for i in 5:
-		_shelf.sapling.append(Props.make("props/plantel", s, Vector3(-0.60 + i * 0.30, 0.18, 0.02), i * 2.0, 0.62))
-	_shelf.can = Props.make("props/regadera", s, Vector3(0.62, 1.22, 0.0), -0.6, 1.0)
+		_shelf.cups.append(Props.make("props/pila_vasos", s, Vector3(-0.62 + (i % 7) * 0.205, 0.70 if i < 7 else 1.22, 0.08 - (i / 7) * 0.18), i * 1.1, 1.35))
 
 
 # El trastero del abuelo: almacén de limones. La trampilla está dentro, bajo la alfombra.
@@ -441,12 +483,12 @@ func _make_pool() -> void:
 			Props.box(_pool, y[0], y[1], Props.color(Color(0.85, 0.87, 0.9), 0.2))
 	_duck = Props.make("props/pato", _pool, Vector3(-2.4, WATER + 0.05, 1.1))
 	for i in 3:
-		Props.make("props/tumbona", _pool, Vector3(-2.6 + i * 2.6, 0.02, -4.35), PI)
-	Props.make("props/sombrilla", _pool, Vector3(-1.3, 0, -4.7))
-	Props.make("props/sombrilla", _pool, Vector3(1.3, 0, -4.7))
-	Props.make("props/barra", self, BAR, -PI / 2).add_to_group("fiesta")
-	Props.make("props/mesa_flores", self, FLOWERS, -PI / 2).add_to_group("fiesta")
-	Props.make("props/e_retro", self, MUSIC, PI / 2).add_to_group("fiesta")
+		Props.solid(Props.make("props/tumbona", _pool, Vector3(-2.6 + i * 2.6, 0.02, -4.35), PI), Vector3(0.7, 0.8, 1.9))
+	Props.solid(Props.make("props/sombrilla", _pool, Vector3(-1.3, 0, -4.7)), Vector3(0.3, 2, 0.3))
+	Props.solid(Props.make("props/sombrilla", _pool, Vector3(1.3, 0, -4.7)), Vector3(0.3, 2, 0.3))
+	Props.solid(Props.make("props/barra", self, BAR, -PI / 2), Vector3(2.5, 2, 1.0)).add_to_group("fiesta")
+	Props.solid(Props.make("props/mesa_flores", self, FLOWERS, -PI / 2), Vector3(1.3, 1.2, 0.65)).add_to_group("fiesta")
+	Props.solid(Props.make("props/e_retro", self, MUSIC, PI / 2), Vector3(0.85, 1.5, 0.6)).add_to_group("fiesta")
 	# Bombillas de lado a lado
 	for row in 2:
 		for i in 15:
@@ -458,6 +500,7 @@ func _make_pool() -> void:
 			Props.box(_pool, Vector3(0.09, 0.12, 0.09), Vector3(lerpf(-5.8, 5.8, k), 2.9 - 1.6 * k * (1.0 - k), -3.2 + row * 6.4), bulb)
 		for s in [-1, 1]:
 			Props.box(_pool, Vector3(0.09, 3.0, 0.09), Vector3(5.8 * s, 1.5, -3.2 + row * 6.4), Props.mat("T_dark"))
+			Props.wall(_pool, Vector3(0.25, 3.0, 0.25), Vector3(5.8 * s, 1.5, -3.2 + row * 6.4))
 	for x in [-3.0, 3.0]:
 		var o := OmniLight3D.new()
 		o.position = Vector3(x, 2.3, 0)
@@ -518,10 +561,10 @@ func _draw_rival(dt: float, now: float) -> void:
 
 func _draw_party(dt: float, now: float) -> void:
 	var on: bool = sim.home.has("pool")
-	_pool.visible = on
+	Props.toggle(_pool, on)
 	_pool_lid.visible = not on
 	for n: Node3D in get_tree().get_nodes_in_group("fiesta"):
-		n.visible = on
+		Props.toggle(n, on)
 	if not on:
 		return
 	_duck.position = Vector3(-2.4 + 0.5 * sin(now * 0.31), WATER + 0.05 + 0.025 * sin(now * 1.7), 1.1 + 0.3 * sin(now * 0.23))
@@ -572,6 +615,7 @@ func _draw_home() -> void:
 			_style = null
 		if sim.style != "":
 			_style = Props.make("props/e_" + sim.style, self, STYLE_AT)
+			Props.solid(_style, Vector3(0.7, 1.2, 0.6))
 	for i in _tapes.size():
 		_tapes[i].visible = sim.hatch_open and not sim.cellar.tapes.has(i)
 	if _moved != int(sim.flat):
@@ -581,6 +625,9 @@ func _draw_home() -> void:
 				n.visible = (g == "mudado") == sim.flat
 	_jar_table.visible = sim.cellar.delivered >= Sim.SPECIAL_AFTER
 	_jar_table.position = jar_at(sim)
+	if _style:
+		_style.position = Store.AT + Vector3(-5.1, 0, -0.9) if sim.shop.owned else STYLE_AT
+		_style.rotation.y = PI if sim.shop.owned else 0.0
 	_jar.visible = sim.special.left > 0 and sim.special.on
 	_jar_icon.visible = _jar.visible
 	if _jar.visible:
@@ -630,7 +677,13 @@ func _make_stairs() -> void:
 func update(dt: float) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
 	Scenery.set_hour(get_tree(), sim.hour(), clampf((sim.day_t - Sim.DAY_TIME) / 14.0, 0.0, 1.0))
+	# Con la tienda comprada, aquí no queda nada del negocio: solo lo que no hayas cortado.
+	var here := not sim.shop.owned
 	_business.visible = sim.started
+	Props.toggle(_table, here)
+	Props.toggle(_shelf.root, here)
+	Props.toggle(_chest, sim.started and (here or sim.orchard() > 0))
+	_spare.visible = not here and sim.orchard() > 0
 	for i in _plots.size():
 		_draw_plot(i, now)
 	# El vaso sigue en la mesa hasta que el cliente lo coge.
@@ -669,7 +722,7 @@ func update(dt: float) -> void:
 		_store[i].visible = i < sim.store
 	for i in _herbs.size():
 		var h: Array = _herbs[i]
-		h[0].visible = i < sim.up.flavor
+		Props.toggle(h[0], i < sim.up.flavor and here)
 		if h[0].visible:
 			var g: float = sim.herbs[i].growth
 			h[1].scale = Vector3(1.0, lerpf(0.45, 1.0, g), 1.0)
@@ -734,7 +787,7 @@ func _draw_plot(i: int, now: float) -> void:
 		for d: Vector3 in v.edges:
 			v.edges[d].visible = not _owned_at(Sim.PLOTS[i] + d * Scenery.CELL)
 	v.young.visible = p.planted and p.growth < 0.35
-	v.tree.visible = p.planted and p.growth >= 0.35
+	Props.toggle(v.tree, p.planted and p.growth >= 0.35)
 	v.young.scale = Vector3.ONE * lerpf(0.8, 1.5, p.growth / 0.35)
 	var size := lerpf(0.35, 1.0, clampf((p.growth - 0.35) / 0.65, 0.0, 1.0))
 	v.tree.scale = Vector3.ONE * size

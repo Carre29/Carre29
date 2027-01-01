@@ -50,7 +50,10 @@ func step(s: Sim, st: Dictionary, r: RandomNumberGenerator, wish: Array, m: Dict
 	var c := s.cellar
 	if not s.hands.box.is_empty():
 		for t in ["shelf", "table", "garden"]:
-			if not s.box_for(t).is_empty(): s.act("unpack", t); return act("colocar", 4.0)
+			if not s.box_for(t).is_empty():
+				s.act("unpack", t)
+				for i in 16: s.act("dig", i)
+				return act("colocar", 4.0)
 	if not s.boxes.is_empty():
 		if s.hands.lemons > 0: s.act("drop_lemons"); return act("dejar limones", 2.5)
 		s.act("take_box", s.boxes[0].id); return act("coger caja", 3.0)

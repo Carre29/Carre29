@@ -17,6 +17,8 @@ func _run() -> void:
 	main.ui.close_all(); main._resume()
 	await frames(10)
 	await _picture(s)
+	await _solid(s)
+	await _chest_plan(s)
 	await _local(s)
 	await _arcade(s)
 	await _pool(s)
@@ -25,6 +27,7 @@ func _run() -> void:
 
 ## Imagen: ajustes, ratón a cualquier resolución y cámara suave entre pasos de física.
 func _picture(s: Sim) -> void:
+	main.screen.sharp = 0; main.screen.full = true
 	await tap(KEY_ESCAPE); await press_button("Ajustes"); await press_button("Imagen y pantalla")
 	check(main.ui._picture_page.visible and not main.ui._settings.visible and main.ui._options.size.disabled, "página de imagen")
 	await press_button("Nitidez: automática"); check(main.screen.sharp == 100 and find_button("Nitidez: 100 %") != null, "elegir nitidez")
@@ -59,12 +62,41 @@ func _local(s: Sim) -> void:
 	check(main.store_view._closed.visible, "local en venta desde el principio")
 	await stand_at(O + Vector3(0, 0, -2.0), O + Vector3(0, 1.5, 3)); await hold(KEY_W, 1.2)
 	check(main.player.position.z < O.z + 0.1, "cerrado no se entra")
+	s.plots[0].merge({"owned": true, "planted": true, "growth": 1.0, "ripe": 0}, true)
+	for i in range(1, 16): s.plots[i].owned = false
+	s.up.kit = 0; s.saplings = 0
 	await stand_at(O + Vector3(-2.6, 0, -2.9), O + Vector3(-2.6, 1.7, -1.0))
 	await tap(KEY_E, 0.3); check(not p.owned, "sin dinero no se compra")
-	s.money = 900000; await frames(3)
-	await hold(KEY_E, 1.8)
-	check(p.owned and main.ui._report.visible, "comprar el local en el cartel")
-	await press_button("Abrir la tienda")
+	# Por el portátil: anuncio, contrato, firma con el ratón y sello
+	await stand_at(Garden.LAPTOP + Vector3(0, -0.76, -1.2), Garden.LAPTOP + Vector3(0, 0.15, 0)); await tap(KEY_E)
+	s.money = 900000; await frames(3); await press_button("Mi negocio")
+	await press_button(Sim.euros(Store.COST) + "\nVer el contrato")
+	var paper: Contract = main.ui.contract
+	check(paper.visible and not main.ui._shop.visible and paper._ok.disabled, "el contrato sale en pantalla")
+	await create_timer(0.8).timeout
+	var o: Vector2 = paper._origin()
+	await _swipe(o + Vector2(90, 510), o + Vector2(250, 540)); await _swipe(o + Vector2(250, 500), o + Vector2(430, 545))
+	check(paper._strokes.size() == 2 and not paper._ok.disabled, "firmar con el ratón")
+	await press_button("Entregar el contrato"); await create_timer(2.0).timeout
+	check(p.owned and main.ui._report.visible and not paper.visible, "sellado: el local es tuyo")
+	await press_button("A cargar cajas"); await frames(5)
+	check(not main.garden._table.visible and not main.garden._shelf.root.visible and s.boxes.size() == 4, "la mesa se ha recogido en cuatro cajas")
+	# Llevar una a mano y las demás en camión
+	var b: Dictionary = s.boxes[0]
+	await stand_at(b.pos + Vector3(0, 0, 1.4), b.pos + Vector3(0, 0.3, 0)); await tap(KEY_E, 0.5)
+	check(Sim.MOVE.has(s.hands.box.keys()[0]), "coger una caja de la mudanza")
+	await stand_at(O + StoreView.OFFICE + Vector3(0, 0, 1.6), O + StoreView.OFFICE + Vector3(0, 1.0, 0)); await tap(KEY_E, 1.3)
+	check(p.placed.size() == 1 and s.hands.box.is_empty(), "colocarla en el despacho")
+	b = s.boxes[0]; await stand_at(b.pos + Vector3(0, 0, 1.4), b.pos + Vector3(0, 0.3, 0)); await tap(KEY_Q, 0.3)
+	check(p.placed.size() == 4 and s.boxes.is_empty() and main.ui._report.visible, "el camión lleva el resto")
+	await press_button("Abrir la tienda"); await frames(4)
+	# Cortar un limonero que quedaba
+	await stand_at(Sim.CHEST + Vector3(1.4, 0, 0), Sim.CHEST + Vector3(0, 0.5, 0)); await tap(KEY_E)
+	check(main.ui.chest.visible, "abrir el baúl"); await press_button("Coger el hacha")
+	check(s.hands.tool == "hacha" and not main.ui.busy(), "hacha en mano")
+	await stand_at(Sim.PLOTS[0] + Vector3(0, 0, 1.7), Sim.PLOTS[0] + Vector3(0, 1.0, 0)); await tap(KEY_E, 3.2)
+	check(s.orchard() == 0 and s.hands.tool == "", "cortar el último limonero"); await frames(3)
+	check(not main.garden._chest.visible, "y el baúl se va con el huerto")
 	p._next_client = 1e9; p.rng.seed = 5
 	# Andando: puerta, tienda, obrador y campo
 	await stand_at(O + Vector3(0, 0, -2.0), O + Vector3(0, 1.5, 3)); await hold(KEY_W, 1.3)
@@ -91,7 +123,7 @@ func _local(s: Sim) -> void:
 	# Caja registradora
 	await stand_at(O + Store.REGISTER + Vector3(0, 0, 1.0), O + Store.REGISTER + Vector3(0, 1.2, 0))
 	await tap(KEY_E); check(main.ui.till.visible and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "abrir la caja")
-	s.money = 5000000; await frames(4)
+	s.money = 5000000; p.price.clasica = 300; await frames(4)
 	await press_button("Comprar receta  " + Sim.euros(25000)); check(p.known.has("menta"), "comprar una receta")
 	await press_button(" + "); check(p.price.clasica == 320, "subir un precio")
 	await press_button("Mejoras"); await frames(3); await press_button("Comprar  " + Sim.euros(80000)); check(p.up.machine == 1 and p.machines[1].product == "menta", "otra máquina, y ya hace la receta nueva")
@@ -108,6 +140,44 @@ func _local(s: Sim) -> void:
 	check(p.sold > 3 and main.store_view._crew.size() == 7 and main.store_view._deco_is == 3, "la tienda llena de gente (%d ventas)" % p.sold)
 	main._save(); var again := Sim.new(1)
 	check(again.from_dict(s.to_dict()) and again.shop.owned, "se guarda")
+
+## Nada se atraviesa: se anda contra cada cosa y hay que quedarse fuera.
+func _solid(s: Sim) -> void:
+	s.home = {"pool": true, "bbq": true}; s.started = true; s.style = "playa"; s.up.flavor = 3; s.plots[5].merge({"owned": true, "planted": true, "growth": 1.0}, true); s.plots[0].planted = false
+	await frames(4)
+	var bad := []
+	for it: Array in [["árbol", Vector3(13.8, 0, -4), 0.35], ["hidrante", Vector3(16, 0, 19.3), 0.2], ["farola", Vector3(8, 0, 10.05), 0.15], ["buzón", Garden.MAILBOX, 0.2], ["papelera", Vector3(-5.2, 0, 7.45), 0.25], ["banco", Vector3(-3.6, 0, 7.45), 0.25],
+			["barra de la piscina", Garden.BAR, 0.5], ["mesa de flores", Garden.FLOWERS, 0.3], ["gramola", Garden.MUSIC, 0.3], ["tumbona", Vector3(0, 0, -20.5 - 4.35), 0.3], ["sombrilla", Vector3(1.3, 0, -20.5 - 4.7), 0.1], ["poste", Vector3(24, 0, 20.6), 0.15],
+			["baúl", Sim.CHEST, 0.25], ["limonero", Sim.PLOTS[5], 0.2], ["bancal", Sim.HERBS[1], 0.3], ["adorno", Garden.STYLE_AT, 0.25], ["mesa", Sim.STAND, 0.35]]:
+		var near := INF
+		for side in 4:
+			var d := Vector3(0, 0, 1).rotated(Vector3.UP, side * PI / 2)
+			main.player.position = it[1] + d * 2.3; main.player.velocity = Vector3.ZERO; main.player.position.y = 0.02
+			var body: CharacterBody3D = main.player
+			for k in 40: body.velocity = -d * 5.0; body.move_and_slide(); near = minf(near, Vector2(body.position.x - it[1].x, body.position.z - it[1].z).length())
+			await frames(1)
+		if near < it[2]: bad.append("%s (%.2f)" % [it[0], near])
+	check(bad.is_empty(), "nada se atraviesa: %s" % str(bad))
+	s.home = {}; s.style = ""; s.up.flavor = 0; s.plots[5].planted = false; await frames(3)
+
+func _chest_plan(s: Sim) -> void:
+	s.up.kit = 1; s.saplings = 1; for p in s.plots: p.merge({"owned": false, "planted": false}, true)
+	await stand_at(Sim.CHEST + Vector3(1.4, 0, 0), Sim.CHEST + Vector3(0, 0.5, 0)); await tap(KEY_E); await frames(4)
+	var c: ChestUI = main.ui.chest
+	check(c.visible and c.cells.size() == 16, "el plano del huerto")
+	await click(c.cells[6]); check(s.plots[6].owned and s.up.kit == 0, "montar una parcela desde el baúl"); await frames(4)
+	await press_button("Plantar limonero"); await frames(4); await click(c.cells[6]); check(s.plots[6].planted and s.saplings == 0, "y plantar")
+	await tap(KEY_ESCAPE); check(not main.ui.busy(), "cerrar el baúl")
+	# Escribir cantidades en el mercado
+	s.cellar.cash = 900000; main._open(func() -> void: main.ui.open_terminal("Comprar")); await frames(4)
+	var e: LineEdit = main.ui.terminal._body.find_children("*", "LineEdit", true, false)[0]
+	await click(e); e.text = "20"; e.text_submitted.emit("20"); await frames(3)
+	check(main.ui.terminal._cart.values() == [20], "escribir 20 en el mercado negro"); await tap(KEY_ESCAPE)
+	s.money = 900000; main._open(func() -> void: main.ui.open_shop("net")); await frames(3); await press_button("Comprar")
+	main.ui._add_to_cart("sapling", 1); await frames(3); e = main.ui._cart_list.find_children("*", "LineEdit", true, false)[0]
+	await click(e); e.text = "12"; e.text_submitted.emit("12"); await frames(3)
+	check(main.ui._cart.sapling == 12, "y en la tienda"); await tap(KEY_ESCAPE)
+	s.cellar.cash = 0; s.money = 100000
 
 func _arcade(s: Sim) -> void:
 	s._add_piece("arcade", [0.0, 0.0, 0.0, 0.0]); s._add_piece("billiard", [-2.4, 0.0, 2.3, 0.0])

@@ -62,7 +62,7 @@ func _initialize() -> void:
 	check(s.act("unpack", "shelf") != "", "sin caja no se desempaqueta")
 	var id: int = s.boxes[0].id
 	check(s.act("take_box", id) == "" and s.act("take_box", id) != "" and s.act("water", 0) != "", "coger caja ocupa las manos")
-	check(s.act("unpack", "shelf") != "" and s.act("unpack", "garden") == "" and s.up.plot == 2 and s.plots[3].owned and s.hands.box.is_empty(), "montar en el huerto")
+	check(s.act("unpack", "shelf") != "" and s.act("unpack", "garden") == "" and s.up.plot == 2 and s.up.kit == 2 and s.act("dig", 2) == "" and s.act("dig", 3) == "" and s.act("dig", 4) != "" and s.plots[3].owned and s.hands.box.is_empty(), "montar en el huerto")
 	check(s.act("take_box", s.boxes[0].id) == "" and s.act("drop_box", Vector3(1, 5, 7)) == "" and s.boxes.size() == 1, "dejar la caja en el suelo")
 	check(s.act("take_box", s.boxes[0].id) == "" and s.act("unpack", "shelf") == "" and s.cups == 30, "vasos a la estantería")
 	for bad: Variant in [null, [], ["net", {}], ["net", {"plot": 99}], ["net", {"cups": -1}], ["net", {"nada": 1}], ["net", {"cups": "x"}], ["luna", {"cups": 1}], ["jardin", {"cups": 1}]]:
@@ -126,7 +126,7 @@ func _initialize() -> void:
 	s.money = Sim.DREAM
 	check(s.act("flat") == "" and s.flat and s.money == 0 and s.plots[8].owned and s.plots[9].owned and not s.plots[10].owned and s.act("flat") != "", "mudarse")
 	s.money = 30000
-	check(s.act("checkout", ["jardin", {"plot2": 1}]) == "" and s.act("unpack", "garden") == "" and s.plots[10].owned and s.up.plot == 0, "ampliar el huerto nuevo")
+	check(s.act("checkout", ["jardin", {"plot2": 1}]) == "" and s.act("unpack", "garden") == "" and s.up.kit == 1 and s.act("dig", 10) == "" and s.plots[10].owned and s.up.plot == 0, "ampliar el huerto nuevo")
 	s.money = 900000; s.rep = 0.0
 	s.money = 9000000
 	for k: String in Sim.HOME: check(Sim.HOME[k].place == "gift" or s.act("furnish", k) == "", "comprar " + k)
@@ -160,6 +160,8 @@ func _initialize() -> void:
 	rival_tests()
 	grow_tests()
 	shop_tests()
+	move_tests()
+	duel_kinds()
 	home_tests()
 	extras_tests()
 	# Día y noche
@@ -506,6 +508,8 @@ func home_tests() -> void:
 
 # Juega un duelo como una persona: un ingrediente cada `each` segundos, y falla uno de cada `miss`.
 func play_duel(s: Sim, each: float, miss := 0) -> void:
+	if s.rival.duel.get("game", "recetas") != "recetas":  # estas pruebas miran las recetas
+		s.rival.duel.game = "recetas"; s.rival.duel.t = 60.0
 	var n := 0
 	var wait := 0.0
 	while not s.rival.duel.is_empty():
@@ -555,11 +559,11 @@ func rival_tests() -> void:
 	for b in 3:
 		var wins := 0
 		for k in 12:
-			r.challenges = 0; r.truce = 0; r.attack = {"place": 0, "t": 99.0}; s.act("duel_start", "defensa"); play_duel(s, [1.0, 0.92, 0.85][b], 14)
+			r.challenges = 0; r.truce = 0; r.attack = {"place": 0, "t": 99.0}; r.last_game = "x"; s.act("duel_start", "defensa"); play_duel(s, [1.0, 0.92, 0.85][b], 14)
 			if ends[-1].win: wins += 1
 		print("jefe %d, manos normales: gana %d de 12, último %d a %d" % [b + 1, wins, ends[-1].mine, ends[-1].theirs])
 		check(wins >= 7, "se le puede ganar")
-		r.attack = {"place": 0, "t": 99.0}; s.act("duel_start", "defensa"); play_duel(s, 1.6, 8)
+		r.attack = {"place": 0, "t": 99.0}; r.last_game = "x"; s.act("duel_start", "defensa"); play_duel(s, 1.6, 8)
 		check(not ends[-1].win, "pero no con los ojos cerrados")
 		for i in 6: r.hold[i] = 0.7
 		r.challenges = 0; r.attack = {}; var had := s.money
@@ -661,12 +665,66 @@ func grow_tests() -> void:
 	for i in 4000: c.tick(0.1)
 	print("sótano 400 s: %d plantas con lo básico; %d con luces, y %d hojas por planta" % [plain, c.stats.picked, c.harvest_size()])
 	check(c.stats.picked > plain * 1.5 and c.harvest_size() == 5, "luces y ventiladores se notan")
-	c.machines.planter = false; c.planter.pot = -1; c.tick(0.1); check(c.planter.pot == -1, "se pueden apagar")
+	c.machines.arm = false; c.tick(0.1); c.tick(0.1); check(c.arms.all(func(a: Dictionary) -> bool: return a.pot == -1) and Cellar.new().act("machine", "arm", ready_sim(74)) != "", "el brazo se puede parar")
 	# Jardineros con todo lleno
 	s = ready_sim(73); s.flat = true; s.shed_open = true; s.staff.picker = 4; s.store = Sim.STORE_MAX; s.lemons = Sim.CRATE_MAX; s.stats.squeezed = 0; s._next_happening = 1e9
 	for i in 16: s.plots[i].merge({"owned": true, "planted": true, "growth": 1.0, "ripe": 5, "protect": 999.0, "water": 99.0}, true)
 	had = s.money; var got: int = s.stats.harvested; run(s, 200)
 	check(s.stats.harvested > got + 250 and s.money > had + 1500 and s.lemons <= Sim.CRATE_MAX + 60, "con todo lleno los jardineros siguen y venden lo que sobra")
+
+func duel_kinds() -> void:
+	var s := ready_sim(91); var r := s.rival; r.on = true; s._next_happening = 1e9; var ends := []
+	s.event.connect(func(k: String, d: Dictionary) -> void:
+		if k == "duel_end": ends.append(d))
+	var seen := {}
+	for k in 12:
+		r.attack = {"place": 1, "t": 9.0}; s.act("duel_start", "defensa"); var g: String = r.duel.game
+		check(not (k > 0 and seen.get("last", "") == g), "no se repite") if seen.get("last", "") == g else null
+		seen.last = g; seen[g] = true; s.act("duel_quit")
+	check(seen.has("recetas") and seen.has("cortar") and seen.has("exprimir"), "tres duelos distintos")
+	# sloppy: cuánto se desvía la mano al cortar. gap: segundos entre apretones.
+	for skill: Array in [["normal", 0.045, 0.16], ["torpe", 0.11, 0.26]]:
+		for g in ["cortar", "exprimir"]:
+			var wins := 0
+			for k in 10:
+				r.attack = {"place": 1, "t": 9.0}; r.hold[1] = 0.5; r.last_game = "recetas"; s.act("duel_start", "defensa")
+				r.duel.game = g; r.duel.t = Rival.GAMES[g].time; var wait := 0.0; var side := "a"; var aim := 0.0
+				while not r.duel.is_empty():
+					s.tick(1.0 / 60.0); wait -= 1.0 / 60.0
+					if r.duel.is_empty() or r.duel.wait > 0.0 or r.duel.stuck > 0.0 or wait > 0.0: continue
+					if g == "exprimir":
+						wait = skill[2] * s.rng.randf_range(0.8, 1.2); side = "d" if side == "a" else "a"; s.act("duel_press", side)
+					elif r.duel.lemons.any(func(l: Dictionary) -> bool: return not l.bad and l.cut <= 0.0 and absf(l.x - Rival.KNIFE - aim) < 0.008):
+						s.act("duel_cut"); wait = 0.12; aim = s.rng.randfn(0.0, skill[1])
+				if ends[-1].win: wins += 1
+			print("duelo de %s, %s: gana %d de 10, último %d a %d" % [g, skill[0], wins, ends[-1].mine, ends[-1].theirs])
+			check(wins >= 7 if skill[0] == "normal" else wins <= 3, "%s: %s" % [g, skill[0]])
+	r.attack = {"place": 1, "t": 9.0}; s.act("duel_start", "defensa"); r.duel.game = "exprimir"; r.duel.wait = 0.0
+	s.act("duel_press", "a"); s.act("duel_press", "d"); s.act("duel_press", "d")
+	check(r.duel.press == 0 and r.duel.stuck > 0.0 and s.act("duel_cut") != "" and s.act("duel_press", "x") != "", "repetir lado resbala"); s.act("duel_quit")
+
+func move_tests() -> void:
+	var s := ready_sim(92); s._next_happening = 1e9; s.flat = true; s.shed_open = true; s.money = 900000; s.stats.squeezed = 0
+	# Hacha
+	check(s.act("chop", 0) != "" and s.act("tool", "sierra") != "" and s.act("tool", "hacha") == "" and s.plot_option(0).action == "chop", "hace falta el hacha")
+	check(s.act("chop", 0) == "" and not s.plots[0].planted and s.plots[0].owned and s.act("plant", 0) == "" and s.plots[0].planted, "cortar y volver a plantar")
+	check(s.act("undig", 1) == "" and s.up.kit == 1 and s.act("dig", 12) == "" and s.up.kit == 0 and s.plots[12].owned, "mover una parcela de sitio")
+	s.staff.picker = 2; s.store = 3; s.plots[3].merge({"owned": true, "planted": true, "growth": 1.0, "ripe": 4}, true)
+	s.act("store_buy"); var p := s.shop
+	var mv := s.boxes.filter(func(b: Dictionary) -> bool: return Sim.MOVE.has(b.items.keys()[0]))
+	check(mv.size() == 4 and p.placed.is_empty() and not s.plots[12].owned and s.orchard() == 2 and s.staff.picker == 2, "al comprar: cuatro cajas, y los limoneros siguen")
+	check(s.act("take_box", mv[0].id) == "" and s.act("settle") == "" and p.placed.size() == 1 and s.act("settle") != "", "colocar una caja")
+	var had := p.lemons; check(s.act("unstore_box") == "" and s.act("settle") == "" and p.lemons == had + 100 and s.store == 2, "y una de limones")
+	var t := Sim.new(4); check(t.from_dict(bytes_to_var(var_to_bytes(s.to_dict()))) and t.shop.placed == p.placed and t.boxes.size() == 3, "la mudanza a medias se guarda")
+	var old := s.to_dict(); old.shop.erase("placed"); old.up.erase("kit"); old.hands.erase("tool"); t = Sim.new(4); check(t.from_dict(old) and t.shop.placed.size() == 4, "una tienda de antes ya está mudada")
+	had = s.money; check(s.act("movers") == "" and s.money == had - Sim.MOVERS and p.placed.size() == 4 and s.boxes.is_empty() and s.store == 0 and s.act("movers") != "", "el camión lo lleva todo")
+	check(s.cost("cups") < 0 and s.cost("plot") < 0 and s.cost("sapling") > 0 and s.act("dig", 5) != "", "lo de la mesa ya no se vende")
+	s.act("tool", "hacha"); check(s.act("chop", 0) == "" and not s.plots[0].owned and s.orchard() == 1, "cortar deja césped")
+	check(s.act("clear_orchard") == "" and s.orchard() == 0 and s.staff.picker == 0 and p.staff.farmer == 2 and s.cost("sapling") < 0, "sin huerto, los jardineros van al campo")
+	run(s, 30); p.known.append("menta"); s.jobs.assign([{"id": 9, "kind": "menta", "n": 3, "given": 0, "pay": 900, "accepted": true, "who": "x", "day": 9, "days": 2, "until": 99, "auto": false, "text": ""}]); p.stock.menta = 5
+	check(s.job_ready(s.jobs[0]) == 3 and Sim.job_what(s.jobs[0]).contains("menta"), "encargos con productos de la tienda")
+	s._give(s.jobs[0], 3); check(s.jobs.is_empty() and p.stock.menta == 2, "y se entregan")
+	for k in 60: s.jobs.clear(); s._new_job()
 
 func party_tests() -> void:
 	# Repartidor
@@ -891,7 +949,10 @@ func bot(seed_value: int) -> void:
 		if busy > 0: continue
 		if not s.hands.box.is_empty():
 			for t in ["shelf", "table", "garden"]:
-				if not s.box_for(t).is_empty(): s.act("unpack", t); busy = 4.0; break
+				if not s.box_for(t).is_empty():
+					s.act("unpack", t); busy = 4.0
+					for i in 16: s.act("dig", i)
+					break
 			continue
 		if not s.boxes.is_empty() and s.hands.lemons == 0: s.act("take_box", s.boxes[0].id); busy = 3.0; continue
 		if s.is_night() and s.act("sleep") == "": busy = 5.0; continue

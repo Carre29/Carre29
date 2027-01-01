@@ -29,9 +29,9 @@ const MARKET := {
 	"room": {"name": "Ampliar el sótano (8 macetas)", "cost": [30000, 50000]},
 	"helper": {"name": "Ayudante (30 € al día)", "desc": "Hace de todo: planta, riega, poda, recoge y embolsa.", "cost": [15000, 25000, 40000], "cred": 6},
 	"packer": {"name": "Embolsadora", "desc": "Mete las hojas en bolsitas, sola.", "cost": [12000], "cred": 4},
-	"cutter": {"name": "Dron recolector", "desc": "Cosecha las plantas en cuanto están listas.", "cost": [16000], "cred": 5},
-	"trimmer": {"name": "Podadora automática", "desc": "Poda cada planta en su momento: mejor calidad.", "cost": [14000], "cred": 5},
-	"planter": {"name": "Sembradora", "desc": "Planta en cada maceta lo que hayas elegido.", "cost": [18000], "cred": 6},
+	"cutter": {"name": "Brazo: recoger", "desc": "Un brazo que corre por un raíl del techo. Cosecha en cuanto están listas.", "cost": [16000], "cred": 5},
+	"trimmer": {"name": "Brazo: podar", "desc": "El brazo del techo poda cada planta en su momento: mejor calidad.", "cost": [14000], "cred": 5},
+	"planter": {"name": "Brazo: sembrar", "desc": "El brazo del techo planta en cada maceta lo que hayas elegido.", "cost": [18000], "cred": 6},
 	"runner": {"name": "Repartidor (se queda el 20 %)", "cost": [15000], "cred": 7},
 	"sack": {"name": "Bolsa de deporte (llevas 40)", "cost": [8000], "cred": 4},
 	"lamp": {"name": "Luces de cultivo", "desc": "Cada nivel, las plantas crecen un 40 % más rápido.", "cost": [12000, 25000, 45000]},
@@ -102,14 +102,13 @@ const SAFE_CASH := 50000
 const PACKER_TIME := 2.5
 const RUN_TIME := 14.0  # lo que tarda el repartidor en cada pedido
 const RUN_CUT := 0.2
-const CUTTER_TIME := 3.0
 const HELP_KEEP := 4  # hojas de cada planta que ni ayudantes ni máquina embolsan, para cruces
 const HELP_LEAVES := 40
 const HELP_BAGS := 15  # bolsas de cada planta que llega a guardar
 const BULK_PAY := 0.75
 const YIELD := 3
-const TRIMMER_TIME := 1.6
-const PLANTER_TIME := 2.0
+const ARM_TIME := {"pick": 1.7, "trim": 1.2, "plant": 1.5}  # segundos, contando el viaje
+const ARM_NEEDS := {"pick": "cutter", "trim": "trimmer", "plant": "planter"}
 const BAG_PACK := 10  # bolsitas que compran solos cuando se acaban
 const LEAF_CARRY := 12  # hojas que te caben encima
 const CARRY := 10  # bolsas que te puedes llevar encima...
@@ -141,7 +140,7 @@ var shiny := {}  # plantas brillantes encontradas
 var wash := {"amount": 0, "t": 0.0, "done": 0}  # céntimos dentro, resto y lo limpiado en esta tanda
 var tapes := {}
 var safe_open := false  # y con ella, la regadera dorada
-var machines := {"packer": true, "cutter": true, "runner": true, "trimmer": true, "planter": true}  # encendidas o apagadas
+var machines := {"packer": true, "cutter": true, "runner": true, "trimmer": true, "planter": true, "arm": true}  # encendidas o apagadas
 var story := {}  # pasos hechos de cada cliente de STORY
 var rival: Rival = null  # quién manda en cada zona
 var stats := {"planted": 0, "picked": 0, "packed": 0, "failed": 0, "caught": 0, "laundered": 0}
@@ -161,9 +160,7 @@ var _no_bags := false
 var runner := {"id": -1, "t": 0.0, "qty": 0, "plant": ""}  # pedido que lleva
 var helper_speed := 1.0  # según su nivel; lo pone Sim
 var packer_t := 0.0  # cuánto lleva con la bolsa de ahora; 0 si está parada
-var cutter := {"pot": -1, "t": 0.0}  # maceta a la que va el dron
-var trimmer := {"pot": -1, "t": 0.0}
-var planter := {"pot": -1, "t": 0.0}
+var arms: Array[Dictionary] = []  # un brazo por sala: {pot, kind, t}
 
 
 func _init(random: RandomNumberGenerator = null) -> void:
@@ -171,6 +168,7 @@ func _init(random: RandomNumberGenerator = null) -> void:
 	for i in 24:
 		pots.append({"plant": "", "growth": 0.0, "water": 0.0, "want": "", "dry": 0.0, "trim": false})
 	for i in 3:
+		arms.append({"pot": -1, "kind": "", "t": 0.0})
 		helpers.append({"kind": "", "pot": -1, "plant": "", "t": 0.0})
 
 
@@ -376,24 +374,13 @@ func _tick_machines(dt: float) -> void:
 			bags_empty -= 1
 			_add(bags, job.plant, 1)
 			stats.packed += 1
-	_tick_tool("trimmer", TRIMMER_TIME, dt, _needs_trim, func(i: int) -> void: pots[i].trim = true)
-	_tick_tool("planter", PLANTER_TIME, dt, _needs_seed, func(i: int) -> void: _help({"kind": "plant", "pot": i, "plant": pots[i].want}))
-	if up.cutter < 1 or not machines.cutter:
-		cutter.pot = -1
-		return
-	if cutter.pot >= 0:
-		cutter.t += dt
-		var p: Dictionary = pots[cutter.pot]
-		if p.plant == "" or p.growth < 1.0:
-			cutter.pot = -1  # alguien se ha adelantado
-		elif cutter.t >= CUTTER_TIME:
-			_harvest_to_rack(p)
-			cutter.pot = -1
-	if cutter.pot < 0:
-		for i in pot_count():
-			if pots[i].plant != "" and pots[i].growth >= 1.0 and leaves.get(pots[i].plant, 0) < leaves_max() and not helpers.any(func(o: Dictionary) -> bool: return o.kind != "" and o.pot == i):
-				cutter = {"pot": i, "t": 0.0}
-				break
+	for i: int in 1 + up.room:
+		_tick_arm(i, dt)
+
+
+## ¿Hay brazo? Cada compra le enseña una tarea más.
+func has_arm() -> bool:
+	return up.cutter + up.trimmer + up.planter > 0
 
 
 func _needs_trim(i: int) -> bool:
@@ -405,24 +392,36 @@ func _needs_seed(i: int) -> bool:
 	return pots[i].plant == "" and pots[i].want != "" and _can_seed(pots[i].want)
 
 
-# Máquina de una sola tarea: va a la primera maceta que la necesita, tarda lo suyo y sigue.
-func _tick_tool(k: String, time: float, dt: float, needs: Callable, work: Callable) -> void:
-	var m: Dictionary = get(k)
-	if up[k] < 1 or not machines[k]:
-		m.pot = -1
+func _needs_pick(i: int) -> bool:
+	return pots[i].plant != "" and pots[i].growth >= 1.0 and leaves.get(pots[i].plant, 0) < leaves_max()
+
+
+func _arm_can(kind: String, i: int) -> bool:
+	return up[ARM_NEEDS[kind]] > 0 and (_needs_pick(i) if kind == "pick" else _needs_trim(i) if kind == "trim" else _needs_seed(i))
+
+
+# El brazo de una sala va de maceta en maceta haciendo lo que sepa hacer.
+func _tick_arm(room: int, dt: float) -> void:
+	var a := arms[room]
+	if not machines.arm:
+		a.pot = -1
 		return
-	if m.pot >= 0:
-		m.t += dt
-		if not needs.call(m.pot):
-			m.pot = -1
-		elif m.t >= time:
-			work.call(m.pot)
-			m.pot = -1
-	if m.pot < 0:
-		for i in pot_count():
-			if needs.call(i) and not helpers.any(func(o: Dictionary) -> bool: return o.kind != "" and o.pot == i):
-				m.merge({"pot": i, "t": 0.0}, true)
-				return
+	if a.pot >= 0:
+		a.t += dt
+		if not _arm_can(a.kind, a.pot):
+			a.pot = -1  # alguien se ha adelantado
+		elif a.t >= ARM_TIME[a.kind]:
+			match a.kind:
+				"pick": _harvest_to_rack(pots[a.pot])
+				"trim": pots[a.pot].trim = true
+				"plant": _help({"kind": "plant", "pot": a.pot, "plant": pots[a.pot].want})
+			a.pot = -1
+	if a.pot < 0:
+		for kind: String in ARM_TIME:
+			for i in range(room * 8, mini(room * 8 + 8, pot_count())):
+				if _arm_can(kind, i) and not helpers.any(func(o: Dictionary) -> bool: return o.kind != "" and o.pot == i):
+					a.merge({"pot": i, "kind": kind, "t": 0.0}, true)
+					return
 
 
 ## Lo que sale limpio en este rato, en céntimos. Sim lo ingresa en el banco.
@@ -517,7 +516,7 @@ func _harvest_to_rack(p: Dictionary) -> void:
 
 
 func _help_job() -> Dictionary:
-	var taken := func(i: int) -> bool: return cutter.pot == i or trimmer.pot == i or planter.pot == i or helpers.any(func(o: Dictionary) -> bool: return o.kind != "" and o.pot == i)
+	var taken := func(i: int) -> bool: return arms.any(func(a: Dictionary) -> bool: return a.pot == i) or helpers.any(func(o: Dictionary) -> bool: return o.kind != "" and o.pot == i)
 	# Si se amontonan hojas, primero se embolsa; y con la estantería a tope se deja la planta en la maceta.
 	var pile := _pack_job(HELP_KEEP + 8)
 	if pile.kind != "":
@@ -746,7 +745,7 @@ func act(action: String, arg: Variant, sim: Sim) -> String:
 		"pack_many":
 			return _pack_many(arg, sim)
 		"machine":
-			if not arg is String or not machines.has(arg) or up[arg] < 1:
+			if not arg is String or not machines.has(arg) or (not has_arm() if arg == "arm" else up[arg] < 1):
 				return "No tienes esa máquina"
 			machines[arg] = not machines[arg]
 		"take_bag":

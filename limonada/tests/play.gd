@@ -158,7 +158,7 @@ func _run() -> void:
 	await frames(3)
 	await click(main.ui._rows["juicer"].card)
 	check(main.ui._selected == "juicer", "tocar un producto lo explica")
-	await click(main.ui._cart_list.get_child(1).get_child(1))
+	await click(main.ui._cart_list.get_child(1).get_child(2))
 	await click(main.ui._pay)
 	check(main.ui._cart.is_empty() and s.money == 1500 - 750 and s.shipped == 1 and s.fee() == Sim.FEE and s.cups == 0, "comprar; el primer envío es gratis")
 	await tap(KEY_ESCAPE)
@@ -179,7 +179,10 @@ func _run() -> void:
 	await tap(KEY_E, 0.4)
 	await stand_at(Sim.SHELF + Vector3(-1.5, 0, 0), Sim.SHELF + Vector3(0, 1.0, 0))
 	await tap(KEY_E, 1.6)
-	check(s.saplings == 2 and s.cups == 10 and main.garden._shelf.cups[0].visible and not main.garden._shelf.cups[1].visible, "a la estantería, y se ve")
+	check(s.cups == 10 and main.garden._shelf.cups[0].visible and not main.garden._shelf.cups[1].visible, "a la estantería, y se ve")
+	await stand_at(Sim.CHEST + Vector3(1.6, 0, 0), Sim.CHEST + Vector3(0, 0.5, 0))
+	await tap(KEY_E, 1.5)
+	check(s.saplings == 2 and s.hands.box.is_empty() and main.garden._shelf.sapling[0].visible, "los limoneros, al baúl del huerto")
 	# Huerto
 	for i in 2:
 		var p := Sim.PLOTS[i]
@@ -438,7 +441,7 @@ func _run() -> void:
 	await create_timer(6.0).timeout
 	s.cellar.up.merge({"packer": 1, "cutter": 1}, true); s.cellar.pots[23].merge({"plant": "azul", "growth": 1.0}, true); s.cellar.pots[22].want = ""
 	await create_timer(2.0).timeout
-	check(main.cellar_view._drone.visible and main.cellar_view._packer.visible, "la embolsadora y el dron")
+	check(main.cellar_view._arms.size() == 3 and main.cellar_view._packer.visible, "la embolsadora y el brazo")
 	check(main.cellar_view._crew.size() == 3 and main.cellar_view._grandpa != null and main.cellar_view._pots[23].root.visible, "24 macetas, tres ayudantes y el abuelo")
 	check(s.cellar.pots.filter(func(p: Dictionary) -> bool: return p.plant != "").size() >= 5, "los ayudantes plantan")
 	await stand_at(CellarView.AT + Vector3(1.8, 0, -2.6), CellarView.AT + Vector3(1.8, 1.5, -12))

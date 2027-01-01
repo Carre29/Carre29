@@ -13,13 +13,13 @@ static func build(root: Node3D) -> void:
 	_last_step = -1.0
 	_light(root)
 	_ground(root, Rect2(-65, -39, 130, 46), 0.0)
-	Props.box(root, Vector3(130, 0.2, 3.3), Vector3(0, -0.09, 8.65), Props.mat("paving"))
-	Props.box(root, Vector3(130, 0.24, 0.16), Vector3(0, -0.1, 10.38), Props.mat("T_concrete"))
-	Props.box(root, Vector3(130, 0.2, 8.0), Vector3(0, -0.22, 14.4), Props.mat("asphalt"))
-	Props.box(root, Vector3(130, 0.24, 0.16), Vector3(0, -0.1, 18.42), Props.mat("T_concrete"))
-	Props.box(root, Vector3(130, 0.2, 2.6), Vector3(0, -0.09, 19.8), Props.mat("paving"))
+	Props.box(root, Vector3(260, 0.2, 3.3), Vector3(0, -0.09, 8.65), Props.mat("paving"))
+	Props.box(root, Vector3(260, 0.24, 0.16), Vector3(0, -0.1, 10.38), Props.mat("T_concrete"))
+	Props.box(root, Vector3(260, 0.2, 8.0), Vector3(0, -0.22, 14.4), Props.mat("asphalt"))
+	Props.box(root, Vector3(260, 0.24, 0.16), Vector3(0, -0.1, 18.42), Props.mat("T_concrete"))
+	Props.box(root, Vector3(260, 0.2, 2.6), Vector3(0, -0.09, 19.8), Props.mat("paving"))
 	Props.box(root, Vector3(130, 0.2, 40), Vector3(0, -0.1, 41), Props.mat("grass"))
-	for i in range(-12, 13):
+	for i in range(-25, 26):
 		Props.box(root, Vector3(2.2, 0.01, 0.13), Vector3(i * 5.0, -0.117, 14.4), Props.color(Color(0.92, 0.88, 0.78)))
 
 	for moved in [false, true]:
@@ -38,28 +38,25 @@ static func build(root: Node3D) -> void:
 	Props.wall(root, Vector3(13.4, 6, 7.4), Vector3(18.5, 3, -10))
 	for k: String in Sim.SHOPS:
 		_shop(root, k)
-	for x in [-58, 58]:
-		Props.make("props/casa2", root, Vector3(x, 0, 14), -PI / 2 if x > 0 else PI / 2)
+	_town(root)
 	for at: Vector3 in [Vector3(-13.6, 0, -2), Vector3(13.8, 0, -4), Vector3(12.6, 0, -21), Vector3(-27, 0, 22.6), Vector3(9, 0, 22.6), Vector3(30.8, 0, -5), Vector3(-31, 0, -2)]:
-		Props.make("props/arbol", root, at, at.x, 1.05)
+		Props.solid(Props.make("props/arbol", root, at, at.x, 1.05), Vector3(0.75, 3, 0.75))
 	for at: Vector3 in [Vector3(-12.6, 0, -20.5), Vector3(-5.0, 0, -32.5), Vector3(4.0, 0, -33), Vector3(-12.4, 0, -27), Vector3(-9, 0, 23), Vector3(27, 0, 23), Vector3(-16, 0, -14), Vector3(28.5, 0, -14), Vector3(-45, 0, 23), Vector3(45, 0, 23), Vector3(14.5, 0, -27), Vector3(-29.5, 0, -14), Vector3(27.6, 0, -9), Vector3(20, 0, -17)]:
-		Props.make("props/pino", root, at, at.x, 1.15)
+		Props.solid(Props.make("props/pino", root, at, at.x, 1.15), Vector3(0.7, 3, 0.7))
 	_horizon(root)
 	for at: Vector3 in [Vector3(-7.2, 0, 7.35), Vector3(16, 0, 19.3)]:
-		Props.make("props/hidrante", root, at)
-	Props.make("props/papelera", root, Vector3(-5.2, 0, 7.45))
-	Props.make("props/papelera", root, Vector3(-4.4, 0, -13.0))
-	Props.make("props/bidon", root, Vector3(-3.6, 0, -13.05), 0.4)
-	Props.make("props/caja", root, Vector3(3.0, 0, -13.1), 0.3, 1.3)
+		Props.solid(Props.make("props/hidrante", root, at), Vector3(0.42, 1, 0.42))
+	for it: Array in [["papelera", Vector3(-5.2, 0, 7.45), 0.0, 1.0, 0.5], ["papelera", Vector3(-4.4, 0, -13.0), 0.0, 1.0, 0.5], ["bidon", Vector3(-3.6, 0, -13.05), 0.4, 1.0, 0.6], ["caja", Vector3(3.0, 0, -13.1), 0.3, 1.3, 0.6]]:
+		Props.solid(Props.make("props/" + it[0], root, it[1], it[2], it[3]), Vector3(it[4], 1, it[4]))
 	_wires(root)
 	for side in [-1, 1]:
 		for i in 5:
 			Props.make("props/seto", root, Vector3(11.0 * side, 0, -11.5 + i * 1.95), PI / 2, 1.05)
 		for x in [-5.0, -1.1]:
 			if side > 0:
-				Props.make("props/seto", root, Vector3(x, 0, -5.0), 0.0, 0.62)
+				Props.solid(Props.make("props/seto", root, Vector3(x, 0, -5.0), 0.0, 0.62), Vector3(1.25, 1, 0.6))
 	for x in [-14.0, 8.0, 31.6, 49.0]:
-		Props.make("props/farola", root, Vector3(x, 0, 10.05), PI)
+		Props.solid(Props.make("props/farola", root, Vector3(x, 0, 10.05), PI), Vector3(0.3, 4, 0.3))
 		var o := OmniLight3D.new()
 		o.position = Vector3(x, 4.6, 11.2)
 		o.light_color = Color(1.0, 0.78, 0.48)
@@ -68,10 +65,10 @@ static func build(root: Node3D) -> void:
 		o.visible = false
 		o.add_to_group("farolas")
 		root.add_child(o)
-	Props.make("props/buzon", root, Garden.MAILBOX)
+	Props.solid(Props.make("props/buzon", root, Garden.MAILBOX), Vector3(0.4, 1.3, 0.4))
 	Props.make("props/coche1", root, Vector3(-9.5, -0.12, 11.9), PI / 2)
 	Props.make("props/coche2", root, Vector3(13.5, -0.12, 17.1), -PI / 2)
-	Props.make("props/banco", root, Vector3(-3.6, 0, 7.45), 0.0)
+	Props.solid(Props.make("props/banco", root, Vector3(-3.6, 0, 7.45), 0.0), Vector3(1.5, 0.9, 0.55))
 
 	# Camino de losas de la puerta a la acera
 	for i in 8:
@@ -237,16 +234,61 @@ static func _poster(root: Node3D, pos: Vector3, turn: float, text: String, back:
 	return b
 
 
+# El resto del pueblo: más calles por delante y por detrás. No se llega andando, solo se ve.
+static func _town(root: Node3D) -> void:
+	var grass := Props.mat("grass")
+	for r: Rect2 in [Rect2(-130, -97, 260, 58), Rect2(-130, -39, 65, 46), Rect2(65, -39, 65, 46), Rect2(-130, 21, 65, 40), Rect2(65, 21, 65, 40), Rect2(-130, 61, 260, 45)]:
+		Props.box(root, Vector3(r.size.x, 0.2, r.size.y), Vector3(r.get_center().x, -0.1, r.get_center().y), grass)
+	# Dos calles paralelas más
+	for z in [-54.0, 60.0]:
+		Props.box(root, Vector3(260, 0.04, 7.0), Vector3(0, 0.02, z), Props.mat("asphalt"))
+		for s in [-1, 1]:
+			Props.box(root, Vector3(260, 0.10, 2.0), Vector3(0, 0.03, z + 4.5 * s), Props.mat("paving"))
+		for i in range(-25, 26):
+			Props.box(root, Vector3(2.2, 0.01, 0.13), Vector3(i * 5.0, 0.045, z), Props.color(Color(0.92, 0.88, 0.78)))
+	var r := RandomNumberGenerator.new()
+	r.seed = 11
+	var houses := {"casa": [], "casa2": [], "casa3": [], "casa4": [], "casa5": []}
+	var kinds := houses.keys()
+	var trees := {"arbol": [], "pino": []}
+	var lamps := []
+	var hedges := []
+	# [z, mirando a la calle, hueco sin casas]
+	for row: Array in [[-43.5, PI, []], [-66.0, 0.0, []], [48.5, 0.0, [4.0, 32.0]], [71.5, PI, []], [-10.0, 0.0, [-66.0, 66.0]], [28.0, PI, [-46.0, 46.0]]]:
+		for i in range(-6, 7):
+			var x: float = i * 18.0 + (9.0 if row[0] in [-66.0, 71.5] else 0.0) + r.randf_range(-1.0, 1.0)
+			if not row[2].is_empty() and x > row[2][0] - 1.0 and x < row[2][1] + 1.0:
+				continue
+			houses[kinds[r.randi() % kinds.size()]].append(Transform3D(Basis(Vector3.UP, row[1]), Vector3(x, 0, row[0] + r.randf_range(-0.8, 0.8))))
+			var out := 1.0 if row[1] == 0.0 else -1.0
+			trees["arbol" if r.randf() < 0.6 else "pino"].append(Transform3D(Basis(Vector3.UP, x).scaled(Vector3.ONE * r.randf_range(0.85, 1.25)), Vector3(x + 9.0, 0, row[0] + out * r.randf_range(-5.5, 4.0))))
+			for k in 3:
+				hedges.append(Transform3D(Basis(), Vector3(x - 5.0 + k * 1.95, 0, row[0] - out * 7.2)))
+	for z in [-49.3, 55.3]:
+		for i in range(-5, 6):
+			lamps.append(Transform3D(Basis(Vector3.UP, PI if z < 0 else 0.0), Vector3(i * 24.0 + 6.0, 0.06, z)))
+	for k: String in houses:
+		_forest(root, k, houses[k], true)
+	for k: String in trees:
+		_forest(root, k, trees[k], true)
+	_forest(root, "farola", lamps)
+	_forest(root, "seto", hedges)
+	# Siluetas altas al fondo
+	for b: Array in [["iglesia", Vector3(-34, 0, 88), 0.0, 1.0], ["bloque", Vector3(44, 0, 92), 0.1, 1.1], ["bloque2", Vector3(8, 0, 91), 0.0, 1.0], ["bloque", Vector3(-72, 0, 90), -0.1, 1.0], ["deposito_agua", Vector3(68, 0, -84), 0.0, 1.15],
+			["bloque2", Vector3(-30, 0, -86), 0.0, 1.1], ["bloque", Vector3(22, 0, -88), 0.05, 1.0], ["bloque2", Vector3(104, 0, 40), PI / 2, 1.0], ["bloque", Vector3(-108, 0, -32), PI / 2, 1.0], ["deposito_agua", Vector3(-100, 0, 62), 0.0, 0.9]]:
+		Props.make("props/" + b[0], root, b[1], b[2], b[3])
+
+
 # Bosque de pinos y tres filas de montañas, cada vez más claras por la neblina.
 static func _horizon(root: Node3D) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 3
 	# Muchos árboles iguales: se dibujan de una vez por modelo.
 	var spots := {"pino": [], "pino2": []}
-	for i in 110:
-		var a := TAU * i / 110.0
+	for i in 190:
+		var a := TAU * i / 190.0
 		var d := r.randf_range(0.0, 16.0)
-		var at := Vector3(cos(a) * (62 + d), 0, sin(a) * (50 + d) + 4)
+		var at := Vector3(cos(a) * (128 + d), 0, sin(a) * (106 + d) + 4)
 		spots["pino" if i % 2 else "pino2"].append(Transform3D(Basis(Vector3.UP, i * 2.4).scaled(Vector3.ONE * r.randf_range(1.5, 2.4)), at))
 	for kind: String in spots:
 		_forest(root, kind, spots[kind])
@@ -279,7 +321,9 @@ static func _horizon(root: Node3D) -> void:
 		root.add_child(n)
 
 
-static func _forest(root: Node3D, kind: String, at: Array) -> void:
+static func _forest(root: Node3D, kind: String, at: Array, shade := false) -> void:
+	if at.is_empty():
+		return
 	var sample := Props.make("props/" + kind)
 	var src: MeshInstance3D = sample if sample is MeshInstance3D else sample.find_children("*", "MeshInstance3D", true, false)[0]
 	var mesh: Mesh = src.mesh.duplicate()
@@ -293,7 +337,8 @@ static func _forest(root: Node3D, kind: String, at: Array) -> void:
 		mm.set_instance_transform(i, at[i])
 	var n := MultiMeshInstance3D.new()
 	n.multimesh = mm
-	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if not shade:
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(n)
 	sample.free()
 
@@ -301,7 +346,7 @@ static func _forest(root: Node3D, kind: String, at: Array) -> void:
 static func _wires(root: Node3D) -> void:
 	var xs := [-54.0, -28.0, -2.0, 24.0, 50.0]
 	for x in xs:
-		Props.make("props/poste", root, Vector3(x, 0, 20.6), PI / 2)
+		Props.solid(Props.make("props/poste", root, Vector3(x, 0, 20.6), PI / 2), Vector3(0.35, 4, 0.35))
 	var black := Props.color(Color(0.08, 0.07, 0.08))
 	for i in xs.size() - 1:
 		for off in [-0.8, 0.0, 0.8]:

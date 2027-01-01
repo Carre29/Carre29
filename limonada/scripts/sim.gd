@@ -125,6 +125,9 @@ const LETTERS := [
 	["Asociación de vecinos", "Reunión de tres horas sobre los contenedores. Hace falta moral."],
 ]
 const LEMON_BOX := "caja de limones"
+# Lo que hay que llevar a la tienda al comprarla.
+const MOVE := {"mv_portatil": "el portátil", "mv_vasos": "los vasos y las jarras", "mv_cocina": "los cuchillos y el exprimidor", "mv_abuelo": "las fotos del abuelo"}
+const MOVERS := 6000
 const STAFF := {
 	"picker": {"name": "Jardinero", "desc": "Recoge los limones, los guarda en cajas y echa insecticida (del tuyo). Si no cabe nada más, vende la caja por 8 €. Si faltan limones en la mesa, trae una caja del trastero. No riega.", "hire": 6000, "wage": 2000},
 	"seller": {"name": "Vendedora", "desc": "Atiende la cola mientras haya limonada.", "hire": 8000, "wage": 3000},
@@ -153,6 +156,7 @@ const HERB_NAMES: Array[String] = ["menta", "fresas", "frambuesas"]
 const HERB_GROW := 70.0
 const HERB_GLASSES := 20
 const CRATE := Vector3(4.15, 0, 7.45)
+const CHEST := Vector3(0.45, 0, 1.2)  # baúl con las herramientas del huerto
 const SHED_FRONT := Vector3(5.6, 0, -0.65)
 const SHELF := Vector3(5.72, 0, 5.3)
 const SELLER_AT := Vector3(2.4, 0, 6.75)
@@ -172,12 +176,12 @@ const SHOPS := {
 
 # dest: dónde se coloca al abrir la caja. shop: en qué tienda de la calle se vende.
 const SHOP := {
-	"sapling": {"tab": "Plantas", "shop": "jardin", "dest": "shelf", "name": "Limonero", "desc": "Se planta en el huerto y da limones para siempre.", "cost": [300], "stock": 1},
-	"spray": {"tab": "Plantas", "shop": "jardin", "dest": "shelf", "name": "Insecticida", "desc": "Mata los bichos al instante y protege el árbol 45 segundos. Trae 5 usos.", "cost": [250], "stock": 5},
-	"plot": {"tab": "Plantas", "shop": "jardin", "dest": "garden", "name": "Ampliar huerto", "desc": "Sitio para un limonero más.", "cost": [800, 1400, 2200, 3200, 4500, 6000]},
-	"plot2": {"tab": "Plantas", "shop": "jardin", "dest": "garden", "needs": "flat", "name": "Más huerto", "desc": "Sitio para un limonero más en el jardín de tu casa.", "cost": [3000, 4000, 5000, 6000, 7000, 8000]},
+	"sapling": {"tab": "Plantas", "shop": "jardin", "dest": "garden", "name": "Limonero", "desc": "Va al baúl del huerto. Da limones hasta que lo cortes.", "cost": [300], "stock": 1},
+	"spray": {"tab": "Plantas", "shop": "jardin", "dest": "garden", "name": "Insecticida", "desc": "Mata los bichos al instante y protege el árbol 45 segundos. Trae 5 usos.", "cost": [250], "stock": 5},
+	"plot": {"tab": "Plantas", "shop": "jardin", "dest": "garden", "name": "Parcela de huerto", "desc": "Se guarda en el baúl y la montas donde tú quieras.", "cost": [800, 1400, 2200, 3200, 4500, 6000]},
+	"plot2": {"tab": "Plantas", "shop": "jardin", "dest": "garden", "needs": "flat", "name": "Más parcelas", "desc": "Otra parcela para el jardín de tu casa. Se monta desde el baúl.", "cost": [3000, 4000, 5000, 6000, 7000, 8000]},
 	"basket": {"tab": "Plantas", "shop": "jardin", "dest": "shelf", "levels": ["Cesta", "Mochila"], "descs": ["Llevas 12 limones a la vez, en lugar de 5.", "Llevas 30 limones a la vez."], "cost": [800, 3500]},
-	"can": {"tab": "Riego", "shop": "jardin", "dest": "shelf", "name": "Regadera grande", "desc": "El agua dura el doble.", "cost": [2000]},
+	"can": {"tab": "Riego", "shop": "jardin", "dest": "garden", "name": "Regadera grande", "desc": "El agua dura el doble.", "cost": [2000]},
 	"sprinkler": {"tab": "Riego", "shop": "jardin", "dest": "garden", "name": "Riego automático", "desc": "No tienes que regar más el huerto.", "cost": [7000]},
 	"cups": {"tab": "Puesto", "shop": "hogar", "dest": "shelf", "name": "Vasos", "desc": "10 vasos. Gastas uno por limonada.", "cost": [150], "stock": 10},
 	"juicer": {"tab": "Puesto", "shop": "hogar", "dest": "table", "name": "Exprimidora", "desc": "Hace una limonada cada 3 segundos, sola, con los limones del cajón.", "cost": [3000]},
@@ -210,7 +214,7 @@ var special := {"plant": "", "left": 0, "on": false}  # jarra especial del puest
 var home := {}  # lo comprado de HOME: {clave: true}
 var shipped := 0  # envíos de hoy: el primero es gratis
 var hatch_open := false
-var up := {"plot": 0, "plot2": 0, "can": 0, "sign": 0, "juicer": 0, "fence": 0, "sprinkler": 0, "basket": 0, "flavor": 0}
+var up := {"kit": 0, "plot": 0, "plot2": 0, "can": 0, "sign": 0, "juicer": 0, "fence": 0, "sprinkler": 0, "basket": 0, "flavor": 0}
 var stats := {"harvested": 0, "squeezed": 0, "served": 0, "lost": 0, "earned": 0, "watered": 0, "planted": 0, "stolen": 0, "kicked": 0}
 var plots: Array[Dictionary] = []
 var herbs: Array = []  # bancales de sabores: {growth, stock}; stock son limonadas con sabor
@@ -221,7 +225,7 @@ var wear := {"head": "", "face": "", "body": "", "hand": ""}
 var jobs: Array = []  # {id, who, text, kind, n, given, pay, days, until, accepted, auto}
 var staff := {"picker": 0, "seller": 0}  # cuántos hay de cada
 # Lo que lleva el jugador. Con más jugadores habrá uno por persona.
-var hands := {"lemons": 0, "box": {}, "bags": {}, "leaves": {}}
+var hands := {"tool": "", "lemons": 0, "box": {}, "bags": {}, "leaves": {}}
 var boxes: Array = []  # {id, pos, items} en el suelo
 var parcels: Array = []  # cajas pagadas que aún no han llegado
 var cellar: Cellar
@@ -435,7 +439,10 @@ func _new_job() -> void:
 		kind = "box"
 		n = rng.randi_range(2, 3 + big)
 		each = BOX_SALE * 1.35
-	elif up.flavor > 0 and rng.randf() < 0.4:
+	elif shop.owned and shop.known.size() > 1 and rng.randf() < 0.6:
+		kind = shop.known[1 + rng.randi() % (shop.known.size() - 1)]
+		each = shop.price[kind] * 0.9
+	elif up.flavor > 0 and not shop.owned and rng.randf() < 0.4:
 		kind = str(rng.randi() % up.flavor)
 		each *= 1.3
 	jobs.append({"id": _next_id, "who": letter[0], "text": letter[1], "kind": kind, "n": n, "given": 0, "pay": int(n * each / 500.0) * 500,
@@ -448,6 +455,8 @@ func _new_job() -> void:
 static func job_what(j: Dictionary) -> String:
 	if j.kind == "box":
 		return "%d cajas de limones" % j.n
+	if Store.PRODUCTS.has(j.kind):
+		return "%d × %s" % [j.n, Store.PRODUCTS[j.kind].short]
 	return "%d limonadas%s" % [j.n, "" if j.kind == "" else " de " + HERB_NAMES[int(j.kind)]]
 
 
@@ -456,6 +465,10 @@ func job_ready(j: Dictionary) -> int:
 	var left: int = j.n - j.given
 	if j.kind == "box":
 		return mini(left, store + shop.lemons / BOX_LEMONS)
+	if Store.PRODUCTS.has(j.kind):
+		return mini(left, shop.stock[j.kind])
+	if shop.owned:
+		return mini(left, glasses)
 	return mini(left, glasses if j.kind == "" else mini(glasses, herbs[int(j.kind)].stock))
 
 
@@ -464,9 +477,11 @@ func _give(j: Dictionary, n: int) -> void:
 		var own := mini(n, store)
 		store -= own
 		shop.lemons -= (n - own) * BOX_LEMONS
+	elif Store.PRODUCTS.has(j.kind):
+		shop.stock[j.kind] -= n
 	else:
 		glasses -= n
-		if j.kind != "":
+		if j.kind != "" and not shop.owned:
 			herbs[int(j.kind)].stock -= n
 	j.given += n
 	if j.given >= j.n:
@@ -843,6 +858,8 @@ func info(item: String) -> Dictionary:
 
 ## Hay cosas que solo se venden cuando ya te has mudado.
 func on_sale(item: String) -> bool:
+	if shop.owned:  # lo de la mesa ya no hace falta; lo del huerto, mientras quede huerto
+		return item == "basket" or (orchard() > 0 and item in ["sapling", "spray", "can", "sprinkler", "fence"])
 	return not SHOP[item].has("needs") or flat
 
 
@@ -916,7 +933,7 @@ func _send(cart: Dictionary) -> void:
 	if parcels.is_empty():
 		_next_truck = 3.0
 	for item: String in cart:
-		if SHOP[item].dest == "shelf":
+		if SHOP[item].has("stock") or SHOP[item].dest == "shelf":
 			small[item] = cart[item]
 		else:
 			parcels.append({"id": _next_id, "pos": Vector3.ZERO, "items": {item: cart[item]}})
@@ -928,6 +945,59 @@ func _send(cart: Dictionary) -> void:
 
 func box_for(target: String) -> Array:
 	return hands.box.keys().filter(func(k: String) -> bool: return SHOP.has(k) and SHOP[k].dest == target)
+
+
+# Caja de la mudanza, o de limones, que se deja en el obrador.
+func _settle() -> String:
+	if not shop.owned:
+		return "Aquí no hay nada tuyo"
+	if hands.box.has(LEMON_BOX):
+		hands.box.erase(LEMON_BOX)
+		shop.add_lemons(BOX_LEMONS, self)
+		event.emit("box_down", {})
+		return ""
+	var mine: Array = hands.box.keys().filter(func(k: String) -> bool: return MOVE.has(k))
+	if mine.is_empty():
+		return "Eso no va aquí"
+	for k: String in mine:
+		hands.box.erase(k)
+		shop.placed.append(k)
+		event.emit("settled", {"name": MOVE[k], "left": MOVE.size() - shop.placed.size()})
+	_moved_in()
+	return ""
+
+
+func _moved_in() -> void:
+	if shop.placed.size() == MOVE.size():
+		rep = minf(5.0, rep + 0.3)
+		event.emit("move_done", {})
+
+
+func _start_move() -> void:
+	var i := 0
+	for k: String in MOVE:
+		boxes.append({"id": _next_id, "pos": Vector3(1.3 + (i % 2) * 0.95, 0, 7.15 + (i / 2) * 0.75), "items": {k: 1}})
+		_next_id += 1
+		i += 1
+
+
+# El camión lo lleva todo de una vez.
+func _movers() -> String:
+	if not shop.owned or (shop.placed.size() == MOVE.size() and store == 0):
+		return "No queda nada que llevar"
+	if money < MOVERS:
+		return "Te faltan %s" % euros(MOVERS - money)
+	money -= MOVERS
+	today.spent += MOVERS
+	boxes = boxes.filter(func(b: Dictionary) -> bool: return not MOVE.has(b.items.keys()[0]))
+	if MOVE.has(hands.box.keys()[0] if not hands.box.is_empty() else ""):
+		hands.box = {}
+	shop.add_lemons(store * BOX_LEMONS, self)
+	store = 0
+	if shop.placed.size() < MOVE.size():
+		shop.placed = MOVE.keys()
+		_moved_in()
+	return ""
 
 
 func _unpack(target: Variant) -> String:
@@ -946,10 +1016,8 @@ func _unpack(target: Variant) -> String:
 				"sapling": saplings += 1
 				_:
 					up[item] += 1
-					if item == "plot":
-						plots[1 + up.plot].owned = true
-					elif item == "plot2":
-						plots[FIRST + 1 + up.plot2].owned = true
+					if item in ["plot", "plot2"]:
+						up.kit += 1
 		hands.box.erase(item)
 	event.emit("unpacked", {"text": ", ".join(names), "items": items})
 	return ""
@@ -1258,12 +1326,14 @@ func dad_talk() -> Dictionary:
 ## Con action vacía, label solo informa.
 func plot_option(i: int) -> Dictionary:
 	var p := plots[i]
+	if hands.tool == "hacha":
+		return {"action": "chop", "label": "Cortar el limonero", "time": 2.6} if p.planted else {"action": "", "label": "", "time": 0.0}
 	if not p.owned:
 		return {"action": "", "label": "", "time": 0.0}
 	if not p.planted:
 		if saplings > 0:
 			return {"action": "plant", "label": "Plantar limonero", "time": 0.9}
-		return {"action": "", "label": "Falta un limonero", "time": 0.0}
+		return {"action": "", "label": "Parcela vacía: falta un limonero", "time": 0.0}
 	if p.bugs > 0.0:
 		if spray > 0:
 			return {"action": "spray", "label": "Echar insecticida", "time": 0.6}
@@ -1289,7 +1359,7 @@ func carry_max() -> int:
 func act(action: String, arg: Variant = null) -> String:
 	if not started and action != "start":
 		return "Primero empieza el negocio en la mesa"
-	if not hands.box.is_empty() and action in ["plant", "spray", "squash", "harvest", "water", "press", "serve", "drop_lemons", "shoo", "kick", "take_box"]:
+	if not hands.box.is_empty() and action in ["plant", "spray", "squash", "harvest", "water", "chop", "press", "serve", "drop_lemons", "shoo", "kick", "take_box"]:
 		return "Tienes las manos ocupadas con la caja"
 	match action:
 		"start":
@@ -1298,7 +1368,7 @@ func act(action: String, arg: Variant = null) -> String:
 			started = true
 			money = START_MONEY
 			event.emit("start", {})
-		"plant", "spray", "squash", "harvest", "water":
+		"plant", "spray", "squash", "harvest", "water", "dig", "undig", "chop":
 			if not (arg is int) or arg < 0 or arg >= plots.size():
 				return "Parcela incorrecta"
 			if not _plot_allows(action, arg):
@@ -1313,6 +1383,19 @@ func act(action: String, arg: Variant = null) -> String:
 			lemons += n
 			hands.lemons -= n
 			event.emit("drop_lemons", {"n": n})
+		"tool":
+			if not arg in ["", "hacha"] or not hands.box.is_empty():
+				return "Tienes las manos ocupadas"
+			hands.tool = arg
+			event.emit("tool", {})
+		"clear_orchard":
+			# Cuando ya vendes enfrente, tus jardineros pueden vaciar lo que quede.
+			if not shop.owned or orchard() == 0:
+				return "No hay nada que quitar"
+			for p in plots:
+				p.merge({"owned": false, "planted": false, "growth": 0.0, "ripe": 0, "bugs": 0.0, "water": 0.0}, true)
+			_orchard_gone()
+			event.emit("orchard_gone", {})
 		"fill_box":
 			if lemons < BOX_LEMONS:
 				return "Hacen falta %d limones para llenar una caja" % BOX_LEMONS
@@ -1388,7 +1471,7 @@ func act(action: String, arg: Variant = null) -> String:
 			event.emit("party", {})
 		"party_take", "party_give", "party_music":
 			return party.act(action, arg, self) if party else "Ahora no hay fiesta"
-		"duel_start", "duel_add", "duel_quit", "zone_gift":
+		"duel_start", "duel_add", "duel_cut", "duel_press", "duel_quit", "zone_gift":
 			return rival.act(action, arg, self)
 		"record":
 			# arg = [juego, puntos]. En el billar solo cuentan menos tiros.
@@ -1456,12 +1539,16 @@ func act(action: String, arg: Variant = null) -> String:
 		"drop_box":
 			if hands.box.is_empty() or not arg is Vector3 or not arg.is_finite():
 				return "No llevas ninguna caja"
-			boxes.append({"id": _next_id, "pos": Vector3(clampf(arg.x, -12.0, 52.0), 0, clampf(arg.z, -15.0, 20.0)), "items": hands.box})
+			boxes.append({"id": _next_id, "pos": Vector3(clampf(arg.x, -12.0, 52.0), 0, clampf(arg.z, -15.0, 48.0)), "items": hands.box})
 			_next_id += 1
 			hands.box = {}
 			event.emit("box_down", {})
 		"unpack":
 			return _unpack(arg)
+		"settle":
+			return _settle()
+		"movers":
+			return _movers()
 		"hire":
 			if not STAFF.has(arg) or staff[arg] >= staff_max(arg):
 				return "No necesitas más gente"
@@ -1517,15 +1604,39 @@ func act(action: String, arg: Variant = null) -> String:
 
 # Regar se permite aunque haya limones o bichos: con varios jugadores la
 # planta puede cambiar mientras uno está haciendo la acción.
+## Huecos del jardín donde cabe una parcela.
+func plot_room(i: int) -> bool:
+	return i >= 0 and i < plots.size() and (i < FIRST or flat) and not (shop.owned and not plots[i].owned)
+
+
+## Limoneros y parcelas que quedan en casa.
+func orchard() -> int:
+	return plots.filter(func(p: Dictionary) -> bool: return p.owned).size()
+
+
 func _plot_allows(action: String, i: int) -> bool:
 	var p := plots[i]
 	match action:
+		"dig": return not p.owned and up.kit > 0 and plot_room(i) and not shop.owned
+		"undig": return p.owned and not p.planted
+		"chop": return p.planted and hands.tool == "hacha"
 		"plant": return p.owned and not p.planted and saplings > 0
 		"spray": return p.planted and p.bugs > 0.0 and spray > 0
 		"squash": return p.planted and p.bugs > 0.0
 		"harvest": return p.ripe > 0 and hands.lemons < carry_max()
 		"water": return p.planted
 	return false
+
+
+# Sin huerto no hay jardineros: los que caben se van al campo de la tienda.
+func _orchard_gone() -> void:
+	if not shop.owned or orchard() > 0:
+		return
+	hands.tool = ""
+	while staff.picker > 0:
+		_dismiss("picker")
+		if shop.staff.farmer < Store.STAFF.farmer.max:
+			shop.staff.farmer += 1
 
 
 func _do_plot(action: String, i: int) -> void:
@@ -1551,6 +1662,19 @@ func _do_plot(action: String, i: int) -> void:
 		"water":
 			p.water = 1.0
 			stats.watered += 1
+		"dig":
+			up.kit -= 1
+			p.owned = true
+		"undig":
+			p.owned = false
+			if not shop.owned:
+				up.kit += 1
+		"chop":
+			# Con el negocio ya enfrente, donde se corta vuelve a haber césped.
+			hands.lemons = mini(carry_max(), hands.lemons + p.ripe)
+			p.merge({"planted": false, "growth": 0.0, "ripe": 0, "bugs": 0.0, "water": 0.0, "owned": not shop.owned}, true)
+			stats.chopped = stats.get("chopped", 0) + 1
+			_orchard_gone()
 	event.emit(action, {"plot": i})
 
 
@@ -1849,7 +1973,7 @@ func goal() -> String:
 	if not started: return "Ve a la mesa y empieza tu negocio"
 	if hands.box.has(LEMON_BOX): return "Lleva la caja al trastero o al cajón de la mesa"
 	if not hands.box.is_empty():
-		for t: Array in [["shelf", "Deja la caja en la estantería"], ["table", "Lleva la caja a la mesa"], ["garden", "Lleva la caja al huerto"]]:
+		for t: Array in [["shelf", "Deja la caja en la estantería"], ["table", "Lleva la caja a la mesa"], ["garden", "Lleva la caja al baúl del huerto"]]:
 			if not box_for(t[0]).is_empty(): return t[1]
 	if is_night() and stats.served > 0: return "Es de noche. Entra en casa para terminar el día" if not hatch_open else "Es de noche: buen momento para el sótano. Entra en casa para dormir"
 	if stats.planted == 0 and saplings == 0:
@@ -1878,8 +2002,9 @@ func goal() -> String:
 	if home.has("pool") and stats.get("parties", 0) == 0: return "Monta una fiesta: desde las 17 h, en la gramola del jardín de atrás"
 	if rival.on and rival.final_ready() and not rival.challenged(): return "Todo el barrio está contigo: reta a %s en su puesto, enfrente de tu casa" % rival.boss().name
 	if rival.on and rival.won == 0 and not rival.challenged(): return "Reta a %s en su puesto, al otro lado de la calle" % rival.boss().name
-	if flat and hatch_open and not shop.owned and stats.served > 60: return "Ahorra %s y compra el local que se vende enfrente" % euros(Store.COST) if money < Store.COST else "¡Ya puedes comprar el local de enfrente! Está al lado de La Regadera"
+	if flat and hatch_open and not shop.owned and stats.served > 60: return "Ahorra %s y compra el local de enfrente (portátil, Mi negocio)" % euros(Store.COST) if money < Store.COST else "¡Ya puedes comprar el local de enfrente! Portátil, Mi negocio"
 	if shop.owned:
+		if shop.placed.size() < MOVE.size(): return "Mudanza: lleva las cajas al obrador de la tienda (%d de %d)" % [shop.placed.size(), MOVE.size()]
 		if shop.lemons < 20 and shop.staff.farmer == 0: return "Recoge limones en el campo, detrás del local, y déjalos en el cajón"
 		if shop.sold == 0 and shop.hold.is_empty() and shop.known.all(func(k: String) -> bool: return shop.have(k, self) == 0): return "Coge la bandeja de la máquina del obrador y llévala a la tienda"
 		if shop.sold == 0: return "Atiende en el mostrador: coge lo que pidan y dáselo"

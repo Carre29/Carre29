@@ -147,6 +147,18 @@ static func label(parent: Node3D, text: String, pos: Vector3, size := 48, col :=
 
 
 ## Muro invisible para que el jugador no atraviese las cosas.
+## Objeto macizo: caja de colisión que se quita si el objeto se esconde.
+static func solid(n: Node3D, size: Vector3, off := Vector3.ZERO) -> Node3D:
+	wall(n, size / maxf(0.01, n.scale.x), Vector3(off.x, size.y / 2 / maxf(0.01, n.scale.x), off.z))
+	return n
+
+
+## Muestra u oculta algo junto con sus colisiones.
+static func toggle(n: Node3D, on: bool) -> void:
+	n.visible = on
+	n.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+
+
 static func wall(parent: Node3D, size: Vector3, pos: Vector3) -> void:
 	var body := StaticBody3D.new()
 	var shape := CollisionShape3D.new()

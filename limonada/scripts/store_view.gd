@@ -6,6 +6,7 @@ const W := 12.0
 const SHOP_D := 8.0
 const DEEP := 15.0
 const HIGH := 3.2
+const OFFICE := Vector3(2.45, 0, 8.55)
 const TAGS := {"clasica": "Clásica", "menta": "Menta", "rosa": "Rosa", "gas": "Con gas", "granizado": "Granizado", "sorbete": "Sorbete", "tarta": "Tarta"}
 const ROOM := Rect2(-5.9, 0.1, 11.8, 14.8)
 const SPOTS: Array[Vector3] = [Vector3(-4.6, 0, 1.7), Vector3(4.6, 0, 1.7), Vector3(-4.6, 0, 3.2), Vector3(-4.3, 0, -1.2), Vector3(4.3, 0, -1.2)]
@@ -25,6 +26,7 @@ var _fruit_base: Array[Transform3D] = []
 var _fruit_is := ""
 var _pile: Array[Node3D] = []
 var _deco: Node3D
+var _settled := {}  # caja de la mudanza: lo que aparece al colocarla
 var _deco_is := -1
 var _people := {}
 var _crew := {}
@@ -165,15 +167,64 @@ func _build_works() -> void:
 		var text := Props.label(root, "", Vector3(0.12, 1.40, 0.109), 17, Color(0.12, 0.12, 0.12), false)
 		_machines.append({"root": root, "tank": tank, "tray": tray, "text": text, "is": ""})
 	Props.wall(_open, Vector3(9.6, 3, 0.8), Vector3(-1.2, 1.5, 14.35))
-	# Almacén de cajas contra la pared
-	for i in 12:
-		var c := Props.make("props/caja_limones", _open, Vector3(-5.35 + (i / 6) * 0.72, 0.02 + (i % 3) * 0.33, 8.75 + ((i / 3) % 2) * 0.85), PI / 2 + 0.05 * sin(i * 3.0), 1.3)
-		_crates.append(c)
-	Props.wall(_open, Vector3(1.6, 2, 1.9), Vector3(-5.0, 1, 9.15))
-	Props.make("props/mesa_metal", _open, Vector3(-1.2, 0, 8.55), PI)
-	for i in 3:
-		Props.make("props/bandeja", _open, Vector3(-1.7 + i * 0.5, 0.89, 8.55), 0.1 * i)
-	Props.wall(_open, Vector3(1.9, 2, 0.8), Vector3(-1.2, 1, 8.55))
+	_furnish_works()
+
+
+# Almacén y rincón de despacho: estanterías llenas, sacos, garrafas, fregadero, tubos de luz...
+func _furnish_works() -> void:
+	# Tres estanterías de cajas contra la pared izquierda: se llenan con los limones que hay.
+	for r in 2:
+		var rack := Props.make("props/rack_almacen", _open, Vector3(-5.55, 0, 9.75 + r * 2.0), PI / 2)
+		Props.solid(rack, Vector3(1.95, 2.2, 0.55))
+		for k in 12:
+			var lemon := Props.make("props/caja_limones", rack, Vector3(-0.62 + (k % 3) * 0.62, [0.18, 0.80, 1.42, 2.04][k / 3], 0), 0.04 * sin(k * 2.0 + r), 1.12)
+			_crates.append(lemon)
+	# Contra la pared de la tienda: género, azúcar y garrafas
+	for r in 2:
+		var rack := Props.make("props/rack_almacen", _open, Vector3(-3.6 + r * 2.1, 0, 8.42))
+		Props.solid(rack, Vector3(1.95, 2.2, 0.55))
+		for k in 7:
+			Props.make("props/pila_vasos", rack, Vector3(-0.72 + k * 0.24, 1.42, 0.06 * (k % 2)), k * 1.3, 1.35)
+		for k in 3:
+			Props.make("props/saco_azucar" if r == 0 else "props/garrafa", rack, Vector3(-0.58 + k * 0.58, 0.18, 0), 0.15 * (k - 1), 0.92)
+			Props.make("props/garrafa" if r == 0 else "props/caja_envio", rack, Vector3(-0.58 + k * 0.58, 0.80, 0), 0.2 * k, 0.95 if r == 0 else 0.55)
+		for k in 4:
+			Props.make("props/jarra" if r == 0 else "props/saco", rack, Vector3(-0.66 + k * 0.44, 2.04, 0), k * 0.9, 1.1 if r == 0 else 0.62)
+	# Palé con sacos y una carretilla
+	Props.solid(Props.make("props/pale", _open, Vector3(-5.2, 0, 13.1), 0.06), Vector3(1.1, 0.9, 0.95))
+	for k in 5:
+		Props.make("props/saco_azucar", _open, Vector3(-5.5 + (k % 3) * 0.32, 0.15 + (k / 3) * 0.36, 13.1), PI / 2 + 0.1 * k, 0.85)
+	Props.solid(Props.make("props/carretilla", _open, Vector3(-3.9, 0, 9.2), 2.5), Vector3(0.5, 1.2, 0.4))
+	# Mesa de trabajo en medio
+	Props.solid(Props.make("props/mesa_metal", _open, Vector3(-2.3, 0, 10.75)), Vector3(1.9, 0.95, 0.75))
+	for k in 2:
+		Props.make("props/bandeja", _open, Vector3(-2.85 + k * 0.5, 0.89, 10.75), 0.1 * k)
+	Props.make("props/medio_limon", _open, Vector3(-1.75, 0.91, 10.7), 0.4)
+	Props.make("props/medio_limon", _open, Vector3(-1.62, 0.91, 10.85), 2.0)
+	Props.make("props/cuchillo", _open, Vector3(-1.9, 0.91, 10.9), 1.1)
+	Props.solid(Props.make("props/fregadero", _open, Vector3(3.75, 0, 14.5), PI), Vector3(0.8, 1, 0.62))
+	Props.make("props/extintor", _open, Vector3(5.72, 0.75, 9.6), -PI / 2)
+	Props.make("props/tablon", _open, Vector3(5.86, 1.6, 11.4), -PI / 2)
+	for p: Array in [[Vector3(5.86, 1.65, 13.0), -PI / 2, "LÁVATE\nLAS MANOS", Color("1d5f5a")], [Vector3(-1.2, 2.66, 14.90), PI, "OBRADOR", Color("8c3b2e")], [Vector3(-5.86, 2.72, 10.7), PI / 2, "LIMONES", Color("b98a14")]]:
+		Scenery._poster(_open, p[0], p[1], p[2], p[3], Color("f4ead0"), 40)
+	# Tubos de luz, conducto de ventilación y tuberías hasta las máquinas
+	for x in [-3.6, 0.0]:
+		for z in [10.2, 12.6]:
+			Props.make("props/tubo_luz", _open, Vector3(x, HIGH - 0.30, z))
+	var steel := Props.color(Color(0.50, 0.51, 0.52), 0.35)
+	Props.box(_open, Vector3(10.6, 0.34, 0.42), Vector3(-0.4, HIGH - 0.2, 13.75), steel)
+	for k in 4:
+		Props.box(_open, Vector3(0.30, 0.10, 0.30), Vector3(-4.7 + k * 2.35, HIGH - 0.42, 13.75), Props.color(Color(0.16, 0.16, 0.17)))
+		Props.box(_open, Vector3(0.05, 1.5, 0.05), Vector3(-5.18 + k * 2.35, 2.45, 14.72), steel)
+	# Despacho: aquí acaban las cajas de la mudanza
+	Props.solid(Props.make("props/mesa_metal", _open, OFFICE, 0.0), Vector3(1.9, 0.95, 0.75))
+	Props.make("props/m_silla", _open, OFFICE + Vector3(0.1, 0, 0.85), PI)
+	_settled = {
+		"mv_portatil": [Props.make("props/portatil", _open, OFFICE + Vector3(0.1, 0.89, 0.02), 0.0, 1.15)],
+		"mv_vasos": [Props.make("props/jarra", _open, OFFICE + Vector3(-0.65, 0.89, 0.0), 0.6), Props.make("props/pila_vasos", _open, OFFICE + Vector3(-0.42, 0.89, 0.12), 0.0, 1.3)],
+		"mv_cocina": [Props.make("props/exprimidor", _open, OFFICE + Vector3(0.72, 0.89, -0.05), 0.0), Props.make("props/cuchillo", _open, OFFICE + Vector3(0.50, 0.90, 0.2), 0.7)],
+		"mv_abuelo": [Props.make("props/cuadro1", _open, Vector3(OFFICE.x - 0.45, 1.75, 8.10), 0.0, 1.1), Props.make("props/cuadro2", _open, Vector3(OFFICE.x + 0.45, 1.70, 8.10), 0.0, 1.0)],
+	}
 
 
 func _build_field() -> void:
@@ -189,7 +240,7 @@ func _build_field() -> void:
 	for r in 3:
 		_soil.append(Props.box(self, Vector3(17.6, 0.06, 1.25), Vector3(0, 0.02, 19.2 + r * 3.3), Props.mat("T_soil")))
 	for i in Store.ROW * 3:
-		_trees.append(Props.make("props/limonero", self, Store.tree_at(i), i * 2.1, 0.98))
+		_trees.append(Props.solid(Props.make("props/limonero", self, Store.tree_at(i), i * 2.1, 0.98), Vector3(0.45, 2, 0.45)))
 	# Todos los limones del campo se dibujan de una vez.
 	var lemon := Props.make("props/limon")
 	var part: MeshInstance3D = lemon.find_children("*", "MeshInstance3D", true, false)[0]
@@ -250,7 +301,10 @@ func update(dt: float) -> void:
 	for i in 4:
 		_draw_machine(i, s)
 	for i in _crates.size():
-		_crates[i].visible = i < ceili(12.0 * s.lemons / s.storage())
+		_crates[i].visible = i < ceili(float(_crates.size()) * s.lemons / s.storage())
+	for k: String in _settled:
+		for n: Node3D in _settled[k]:
+			n.visible = s.placed.has(k)
 	if _deco_is != s.up.deco:
 		_build_deco(s.up.deco)
 	_draw_people(dt, s)
@@ -288,7 +342,7 @@ func _draw_trees(s: Store) -> void:
 		return
 	_fruit_is = now
 	for i in _trees.size():
-		_trees[i].visible = i < s.tree_count()
+		Props.toggle(_trees[i], i < s.tree_count())
 		for k in Store.RIPE * 2:
 			var on: bool = i < s.tree_count() and k / 2 < s.trees[i].ripe
 			_fruit.multimesh.set_instance_transform(i * Store.RIPE * 2 + k, _fruit_base[i * Store.RIPE * 2 + k] if on else Transform3D(Basis().scaled(Vector3.ZERO), Vector3.ZERO))
@@ -308,13 +362,13 @@ func _build_deco(n: int) -> void:
 			Props.make("props/mesa_tienda", _deco, SPOTS[i], PI / 2)
 			solid.call(SPOTS[i], 0.75)
 		for x in [-5.4, 5.4]:
-			Props.make("props/m_planta", _deco, Vector3(x, 0, 0.7), x)
+			Props.solid(Props.make("props/m_planta", _deco, Vector3(x, 0, 0.7), x), Vector3(0.45, 1, 0.45))
 	if n >= 2:
 		for i in range(2, 5):
 			Props.make("props/mesa_tienda", _deco, SPOTS[i], 0.4 * i)
 			solid.call(SPOTS[i], 0.75)
 		for x in [-4.3, 4.3]:
-			Props.make("props/sombrilla", _deco, Vector3(x, 0, -1.2))
+			Props.solid(Props.make("props/sombrilla", _deco, Vector3(x, 0, -1.2)), Vector3(0.3, 2, 0.3))
 		Props.make("props/m_cuadro", _deco, Vector3(5.86, 1.75, 3.4), -PI / 2)
 	if n >= 3:
 		Props.make("props/m_neon", _deco, Vector3(-5.84, 1.95, 2.5), PI / 2, 1.5)

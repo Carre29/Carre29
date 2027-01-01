@@ -58,6 +58,7 @@ var staff := {"clerk": 0, "maker": 0, "farmer": 0}
 var machines: Array = []  # {product, t, tray, was}
 var trees: Array = []  # {ripe, t}
 var sold := 0
+var placed: Array = []  # cajas de la mudanza ya colocadas
 # No se guardan
 var hold := {}  # lo que llevas: {k, n}
 var clients: Array[Dictionary] = []
@@ -271,7 +272,7 @@ func _tick_maker(w: Dictionary, dt: float, sim: Sim) -> void:
 			if Sim._follow_path(w, SPEED * dt):
 				_put(w.k, w.n, sim)
 				w.n = 0
-				w.path = [AT + GATE + Vector3(0, 0, -1.3), AT + GATE + Vector3(0, 0, 0.8), AT + Vector3(3.6, 0, 11.0)]
+				w.path = [AT + GATE + Vector3(0, 0, -1.3), AT + GATE + Vector3(0, 0, 0.8), AT + Vector3(3.6, 0, 11.4)]
 				w.state = "back"
 		"back":
 			if Sim._follow_path(w, SPEED * dt):
@@ -578,14 +579,20 @@ func _buy(sim: Sim) -> String:
 	if sim.staff.seller > 0:
 		sim.staff.seller = 0
 		staff.clerk = 1
+	# Las parcelas vacías desaparecen; los limoneros los cortas tú, o los dejas.
+	for q in sim.plots:
+		if not q.planted:
+			q.owned = false
+	sim._orchard_gone()
 	sim.customers.clear()
+	sim._start_move()
 	event.emit("store_open", {})
 	return ""
 
 
 # --------------------------------------------------------------- Guardado ---
 
-const SAVED: Array[String] = ["owned", "lemons", "stock", "price", "known", "up", "staff", "machines", "trees", "sold"]
+const SAVED: Array[String] = ["owned", "lemons", "stock", "price", "known", "up", "staff", "machines", "trees", "sold", "placed"]
 
 
 func to_dict() -> Dictionary:
@@ -620,6 +627,7 @@ func from_dict(d: Variant) -> void:
 						get(k)[i].merge(d[k][i], true)
 			_:
 				set(k, d[k])
+	placed = placed.filter(func(v: Variant) -> bool: return v is String and Sim.MOVE.has(v)) if d.get("placed") is Array else Sim.MOVE.keys()
 	for k: String in up:
 		up[k] = mini(up[k], UPGRADES[k].cost.size())
 	for k: String in staff:

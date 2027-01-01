@@ -119,7 +119,7 @@ func refresh() -> void:
 	_title.visible = _tab == CROSS
 	var ids := c.orders.map(func(o: Dictionary) -> Array: return [o.id, o.accepted, o.pos == Cellar.PLACES[o.place].pos])
 	var now := str([_tab, ids, c.cash, sim.money, c.seeds, c.leaves, c.bags, c.bags_empty, c.known, c.up, c.delivered, _mix, _cart, c.packets, c.shiny, c.machines])
-	if now != _drawn and (_drawn == "" or not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)):
+	if now != _drawn and (_drawn == "" or not (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or get_viewport().gui_get_focus_owner() is LineEdit)):
 		_drawn = now
 		_timers.clear()
 		for box: Node in [_body, _foot]:
@@ -229,7 +229,7 @@ func _shop(c: Cellar) -> void:
 				_icon(h, plant, 60)
 				_text(h, Cellar.PLANTS[plant].name, "Tienes: %d" % c.seeds.get(plant, 0))
 			else:
-				_picture(h, {"packet": "sobre", "bags": "bolsa", "pot": "maceta", "lamp": "foco", "drip": "can", "phone": "movil", "room": "sala", "helper": "ayudante", "packer": "embolsadora", "runner": "repartidor", "washer": "lavadora", "cutter": "dron", "fan": "ventilador", "rack": "estanteria", "trimmer": "podadora", "planter": "sembradora", "sack": "mochila"}[k], 60)
+				_picture(h, {"packet": "sobre", "bags": "bolsa", "pot": "maceta", "lamp": "foco", "drip": "can", "phone": "movil", "room": "sala", "helper": "ayudante", "packer": "embolsadora", "runner": "repartidor", "washer": "lavadora", "cutter": "brazo_recoger", "fan": "ventilador", "rack": "estanteria", "trimmer": "brazo_podar", "planter": "brazo_sembrar", "sack": "mochila"}[k], 60)
 				var levels: int = Cellar.MARKET[k].cost.size()
 				_text(h, "Tres semillas al azar" if k == "packet" else Cellar.MARKET[k].name, "Brillantes: %d de %d" % [c.shiny.size(), Cellar.PLANTS.size() - 1] if k == "packet" else "Tienes: %d" % c.bags_empty if k == "bags" else Cellar.MARKET[k].get("desc", "") + ("  (%d de %d)" % [c.up[k], levels] if levels > 1 else ""))
 			_buy(h, c, k)
@@ -245,7 +245,10 @@ func _buy(h: Node, c: Cellar, item: String) -> void:
 	_label(h, Sim.euros(cost), 18)
 	var less := _button(h, "−", _change.bind(item, -1))
 	less.disabled = n == 0
-	_label(h, str(n), 21).custom_minimum_size.x = 18
+	var many := LineEdit.new()
+	GameUI._amount_box(many, n, func(want: int) -> void: _set_amount(item, want))
+	many.size_flags_vertical = SIZE_SHRINK_CENTER
+	h.add_child(many)
 	var more := _button(h, "+", _change.bind(item, 1))
 	more.disabled = _with(item, 1).is_empty()
 	for b in [less, more]:
@@ -257,6 +260,17 @@ func _with(item: String, n: int) -> Dictionary:
 	var cart := _cart.duplicate()
 	cart[item] = cart.get(item, 0) + n
 	return cart if sim.cellar.cart_total(cart) >= 0 else {}
+
+
+# Cantidad escrita a mano: la que pides, o la mayor que se venda.
+func _set_amount(item: String, n: int) -> void:
+	_cart.erase(item)
+	while n > 0 and _with(item, n).is_empty():
+		n -= 1
+	if n > 0:
+		_cart = _with(item, n)
+	_drawn = ""
+	refresh()
 
 
 func _change(item: String, n: int) -> void:

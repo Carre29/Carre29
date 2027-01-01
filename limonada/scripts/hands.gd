@@ -28,7 +28,7 @@ func _ready() -> void:
 	# herramienta: [modelo, posición en la mano, giro, tamaño]
 	var defs := {"water": ["regadera", Vector3(0, -0.20, -0.05), PI, 0.9], "spray": ["insecticida", Vector3(0, -0.10, -0.04), PI, 1.0], "harvest": ["limon", Vector3(0, 0, -0.09), 0.0, 1.0],
 		"plant": ["plantel", Vector3(0, -0.05, -0.06), 0.0, 0.8], "cut": ["cuchillo", Vector3(0, 0.0, -0.05), PI / 2, 1.0],
-		"pack": ["bolsita", Vector3(0, -0.10, -0.06), 0.4, 1.4], "seed": ["p_brote", Vector3(0, -0.02, -0.06), 0.0, 0.9]}
+		"pack": ["bolsita", Vector3(0, -0.10, -0.06), 0.4, 1.4], "seed": ["p_brote", Vector3(0, -0.02, -0.06), 0.0, 0.9], "chop": ["hacha", Vector3(0, 0.05, -0.02), -PI / 2, 0.75]}
 	for k: String in defs:
 		var d: Array = defs[k]
 		_tools[k] = Props.make("props/" + d[0], _grip, d[1], d[2], d[3])
@@ -46,6 +46,9 @@ func _ready() -> void:
 	for k: String in ["bate", "pistola_agua"]:
 		_toys[k] = Props.make("props/" + k, self, Vector3(0.30, -0.30, -0.55), 0.0, 1.0)
 		_toys[k].hide()
+	_toys.hacha = Props.make("props/hacha", self, Vector3(0.34, -0.36, -0.58), -PI / 2, 0.72)
+	_toys.hacha.rotation = Vector3(0.15, -PI / 2, -0.35)
+	_toys.hacha.hide()
 	_drops.squirt = Garden.drops(self, Vector3(0.24, -0.20, -0.85), false, Color(0.55, 0.85, 1.0, 0.9))
 	_drops.squirt.local_coords = false
 	_drops.squirt.amount = 160
@@ -69,6 +72,7 @@ func update(dt: float, action: String, t: float, sim: Sim) -> void:
 	var toy: String = sim.wear.hand
 	_leg.visible = kicking() and toy != "bate"
 	_toys.pistola_agua.visible = toy == "pistola_agua" and (squirting or action == "")  and sim.hands.box.is_empty()
+	_toys.hacha.visible = sim.hands.get("tool", "") == "hacha" and action != "chop" and sim.hands.box.is_empty()
 	_toys.bate.visible = toy == "bate" and (kicking() or action == "") and sim.hands.box.is_empty()
 	_toys.pistola_agua.position = Vector3(0.24, -0.26 + (0.006 * sin(_kick_t * 60.0) if squirting else 0.0), -0.52)
 	# El bate se lleva apoyado y cruza la pantalla al golpear.
@@ -124,6 +128,11 @@ func update(dt: float, action: String, t: float, sim: Sim) -> void:
 		"pack":
 			pos += Vector3(-0.10, 0.05 * absf(sin(t * 14.0)), -0.12)
 			rot.z = 0.25 * sin(t * 20.0)
+		"chop":  # tres hachazos
+			var blow := fmod(t * 3.0, 1.0)
+			var hit := smoothstep(0.0, 0.45, blow) - smoothstep(0.45, 0.62, blow)
+			pos += Vector3(-0.05 + 0.26 * hit, 0.20 + 0.16 * hit, -0.18)
+			rot = Vector3(0.2, -0.9 * hit + 0.5, -0.9 * hit - 0.5)
 		"squash", "shake":
 			pos += Vector3(0.22 * sin(t * 16.0), 0.12 + 0.05 * sin(t * 23.0), -0.20)
 			rot.y = 0.6 * sin(t * 16.0)
